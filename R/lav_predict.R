@@ -1884,7 +1884,7 @@ lav_predict_batch_obj <- function(eta = NULL, dat = NULL, deriv = FALSE) {
       yhat = yhat[unit$rows, v, drop = FALSE],
       lower = dat$lower[unit$rows, v, drop = FALSE],
       upper = dat$upper[unit$rows, v, drop = FALSE],
-      deriv = deriv
+      npoints = dat$npoints, deriv = deriv
     )
     logp[unit$rows, v] <- 0
     logp[unit$rows, v[1L]] <- extra[[b]]$logp
@@ -1954,11 +1954,10 @@ lav_predict_batch_units <- function(dat = NULL) {
 # log of the joint density of the items of a block (see
 # lav_predict_theta_block_logp()) for all cases at once, with its first
 # derivatives (s1: ncase x nitem) and minus its second derivatives
-# (w: ncase x nitem^2) with respect to the linear predictor; at most two of the
-# items are ordered
+# (w: ncase x nitem^2) with respect to the linear predictor
 lav_predict_batch_block <- function(block = NULL, y = NULL, yhat = NULL,
                                     lower = NULL, upper = NULL,
-                                    deriv = FALSE) {
+                                    npoints = NULL, deriv = FALSE) {
   c_idx <- block$c_idx
   o_idx <- block$o_idx
   nitem <- length(block$idx)
@@ -1992,8 +1991,14 @@ lav_predict_batch_block <- function(block = NULL, y = NULL, yhat = NULL,
     up <- upper[, o_idx, drop = FALSE] - m_o
     rect <- if (length(o_idx) == 1L) {
       lav_predict_batch_rect1(lo, up, sd = block$sd_oo)
-    } else {
+    } else if (length(o_idx) == 2L) {
       lav_predict_batch_rect2(lo, up, sd = block$sd_oo, rho = block$rho)
+    } else {
+      u <- block$ghk_u
+      if (!is.null(npoints)) {
+        u <- u[seq_len(min(npoints, nrow(u))), , drop = FALSE]
+      }
+      lav_predict_batch_ghk(lo, up, l_chol = block$l_oo, u = u, deriv = deriv)
     }
     logp <- logp + rect$logp
     if (deriv) {
@@ -2083,6 +2088,101 @@ lav_predict_batch_rect2 <- function(lo = NULL, up = NULL, sd = c(1, 1),
   )
 }
 
+# same, for three or more variables: the GHK simulator with fixed points
+# (see lav_predict_ghk_prob()). With z = L e, the first derivatives are
+# L^{-T} E(e), and minus the second derivatives L^{-T} (I - Cov(e)) L^{-1},
+# where the moments of e are those of the truncated distribution; they are
+# estimated from the same (weighted) draws
+lav_predict_batch_ghk <- function(lo = NULL, up = NULL, l_chol = NULL,
+                                  u = NULL, deriv = FALSE) {
+  n <- nrow(lo)
+  d <- ncol(lo)
+  # in chunks, to limit the memory needed for the ncase x npoints matrices
+  if (n > 500L) {
+    out <- lapply(
+      split(seq_len(n), (seq_len(n) - 1L) %/% 500L),
+      function(i) {
+        lav_predict_batch_ghk(lo[i, , drop = FALSE], up[i, , drop = FALSE],
+                              l_chol = l_chol, u = u, deriv = deriv)
+      }
+    )
+    return(list(
+      logp = unlist(lapply(out, "[[", "logp"), use.names = FALSE),
+      s1 = do.call(rbind, lapply(out, "[[", "s1")),
+      w = do.call(rbind, lapply(out, "[[", "w"))
+    ))
+  }
+
+  e <- vector("list", d) # draws; for the last variable: conditional mean
+  e2_last <- NULL        # last variable: conditional second moment
+  prob <- 1
+  for (k in seq_len(d)) {
+    shift <- 0
+    for (j in seq_len(k - 1L)) {
+      shift <- shift + e[[j]] * l_chol[k, j]
+    }
+    za <- (lo[, k] - shift) / l_chol[k, k]
+    zb <- (up[, k] - shift) / l_chol[k, k]
+    pa <- pnorm(za)
+    pk <- pnorm(zb) - pa
+    if (k < d) {
+      if (k == 1L) { # same bounds for all points
+        pa <- matrix(pa, n, nrow(u))
+        pk <- matrix(pk, n, nrow(u))
+      }
+      p_draw <- pa + pk * rep(u[, k], each = n)
+      p_draw <- pmin(pmax(p_draw, 1e-15), 1 - 1e-15)
+      e[[k]] <- matrix(qnorm(p_draw), n)
+    } else if (deriv) {
+      da <- dnorm(za)
+      db <- dnorm(zb)
+      # numerators only: multiplied by pk in the weights below
+      e[[k]] <- da - db
+      ha <- za * da
+      hb <- zb * db
+      ha[is.infinite(za)] <- 0
+      hb[is.infinite(zb)] <- 0
+      e2_last <- pk + ha - hb
+    }
+    if (k == d) {
+      prob_head <- prob
+    }
+    prob <- prob * pk
+  }
+  p_mean <- pmax(rowMeans(prob), .Machine$double.eps)
+  out <- list(logp = log(p_mean), s1 = matrix(0, n, d),
+              w = matrix(0, n, d * d))
+  if (!deriv) {
+    return(out)
+  }
+
+  m1 <- matrix(0, n, d)
+  cov_e <- array(0, c(n, d, d))
+  weighted <- lapply(seq_len(d), function(k) {
+    if (k < d) prob * e[[k]] else prob_head * e[[k]]
+  })
+  for (k in seq_len(d)) {
+    m1[, k] <- rowMeans(weighted[[k]]) / p_mean
+  }
+  for (i in seq_len(d)) {
+    for (j in seq_len(i)) {
+      tmp <- if (i < d) {
+        rowMeans(weighted[[i]] * e[[j]])
+      } else if (j < d) {
+        rowMeans(weighted[[d]] * e[[j]])
+      } else {
+        rowMeans(prob_head * e2_last)
+      }
+      cov_e[, i, j] <- cov_e[, j, i] <- tmp / p_mean - m1[, i] * m1[, j]
+    }
+  }
+  l_inv <- forwardsolve(l_chol, diag(d))
+  out$s1 <- m1 %*% l_inv
+  eye <- rep(as.numeric(diag(d)), each = n)
+  out$w <- (eye - matrix(cov_e, n, d * d)) %*% (l_inv %x% l_inv)
+  out
+}
+
 # cholesky factors L (A = L L') of ncase symmetric matrices, stored as rows
 lav_predict_batch_chol <- function(a = NULL, d = 1L) {
   l <- matrix(0, nrow(a), d * d)
@@ -2129,7 +2229,27 @@ lav_predict_batch_newton <- function(dat = NULL, start = NULL, acov = FALSE,
   ncase <- nrow(dat$y)
   d <- ncol(dat$lambda)
 
+  # with simulated (GHK) block probabilities: get good starting values first,
+  # by ignoring the residual covariances, and by using fewer points. The
+  # derivatives are not exactly those of the simulated probabilities, so skip
+  # the line search close to the solution
   dat$units <- lav_predict_batch_units(dat)
+  ghk <- any(vapply(dat$units, function(x) {
+    length(x$block$o_idx) > 2L
+  }, logical(1L)))
+  line_tol <- tol
+  if (ghk && is.null(dat$npoints)) {
+    dat0 <- dat
+    dat0$blocks <- NULL
+    start <- lav_predict_batch_newton(dat0, start = start, tol = 1e-03)$eta
+    dat0 <- dat
+    dat0$npoints <- 200L
+    start <- lav_predict_batch_newton(dat0, start = start, tol = 1e-03)$eta
+    tol <- 1e-05
+  }
+  if (ghk) {
+    line_tol <- 1e-02
+  }
 
   eta <- start
   converged <- logical(ncase)
@@ -2163,7 +2283,7 @@ lav_predict_batch_newton <- function(dat = NULL, start = NULL, acov = FALSE,
     # step halving, only for the cases where the objective increases
     alpha <- 1
     for (h in seq_len(30L)) {
-      up <- which(size > tol &
+      up <- which(size > line_tol &
         !(cur$obj <= obj + 1e-10 * (1 + abs(obj))))
       if (length(up) == 0L) break
       alpha <- alpha / 2
@@ -2689,15 +2809,10 @@ lav_predict_eta_ebm_ml <- function(lavobject = NULL, # for convenience
     }
 
     # newton: all unique cases at once. Cases without any observed data, and
-    # cases where Newton-Raphson did not converge, are left to solve_i(); so are
-    # all cases if residual covariances connect three or more ordered items
+    # cases where Newton-Raphson did not converge, are left to solve_i()
     todo_idx <- seq_along(rep_idx)
     batch_list <- vector("list", length(rep_idx))
-    newton_flag <- optim_method == "newton" &&
-      all(vapply(theta_blocks_g[[g]], function(b) {
-        length(b$o_idx) < 3L
-      }, logical(1L)))
-    if (newton_flag) {
+    if (optim_method == "newton") {
       y_u <- unname(data_obs[[g]][rep_idx, , drop = FALSE])
       x_u <- NULL
       if (!is.null(exo[[g]])) {
