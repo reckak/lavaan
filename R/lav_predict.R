@@ -2381,6 +2381,68 @@ lav_predict_batch_eap <- function(dat = NULL, mode = NULL, acov = NULL,
   list(eta = eta, acov = post)
 }
 
+# latent scores (and their covariance matrices, if acov = TRUE) of all the cases
+# in 'dat': the posterior mode (or ML estimate), or the posterior mean if
+# eap = TRUE; 'done' flags the cases for which the scores were found
+lav_predict_batch_scores <- function(dat = NULL, acov = FALSE, eap = FALSE,
+                                     eap_args = list()) {
+  acov <- acov || eap
+  out <- lav_predict_batch_newton(dat,
+    start = matrix(0, nrow(dat$y), ncol(dat$lambda)), acov = acov
+  )
+  out$done <- out$converged & rowSums(!is.na(dat$y)) > 0L
+  idx <- which(out$done)
+  if (eap && length(idx) > 0L) {
+    post <- lav_predict_batch_eap(
+      dat = lav_predict_batch_subset(dat, idx),
+      mode = out$eta[idx, , drop = FALSE],
+      acov = out$acov[idx, , drop = FALSE], eap_args = eap_args
+    )
+    out$eta[idx, ] <- post$eta
+    out$acov[idx, ] <- post$acov
+  }
+  out
+}
+
+# same, but the cases are divided over the processes: one chunk per process, so
+# that every process still handles many cases at once
+lav_predict_batch_parallel <- function(dat = NULL, run_mode = "no",
+                                       ncpus = 1L, cl = NULL, acov = FALSE,
+                                       eap = FALSE, eap_args = list()) {
+  if (run_mode == "no") {
+    return(lav_predict_batch_scores(dat,
+      acov = acov, eap = eap, eap_args = eap_args
+    ))
+  }
+  ncase <- nrow(dat$y)
+  nchunk <- min(ncase, if (run_mode == "snow") length(cl) else ncpus)
+  chunks <- split(seq_len(ncase), rep_len(seq_len(nchunk), ncase))
+  dat_list <- lapply(unname(chunks), function(idx) {
+    lav_predict_batch_subset(dat, idx)
+  })
+  if (run_mode == "snow") {
+    res <- parallel::parLapply(cl, dat_list, lav_predict_batch_scores,
+      acov = acov, eap = eap, eap_args = eap_args
+    )
+  } else {
+    res <- parallel::mclapply(dat_list, lav_predict_batch_scores,
+      acov = acov, eap = eap, eap_args = eap_args, mc.cores = nchunk
+    )
+  }
+
+  # back in the original order
+  row_idx <- order(unlist(chunks, use.names = FALSE))
+  out <- list(
+    eta = do.call(rbind, lapply(res, "[[", "eta"))[row_idx, , drop = FALSE],
+    done = unlist(lapply(res, "[[", "done"))[row_idx]
+  )
+  if (acov || eap) {
+    out$acov <- do.call(rbind, lapply(res, "[[", "acov"))[row_idx, ,
+      drop = FALSE]
+  }
+  out
+}
+
 lav_predict_parallel_mode <- function(parallel = "no", ncpus = NULL,
                                       n_tasks = 1L) {
   # number of unique optimisations above which "auto" switches on forking
@@ -2864,26 +2926,32 @@ lav_predict_eta_ebm_ml <- function(lavobject = NULL, # for convenience
         v_inv = if (ml) diag(nfac) * 1e-05 else unname(vetax_inv[[g]]),
         theta_sd = unname(theta_sd), ord_idx = ord_idx,
         num_idx = which(var_type == "numeric"), na_idx = which(is.na(y_u)),
-        blocks = theta_blocks_g[[g]], cache = new.env()
+        blocks = theta_blocks_g[[g]], cache = new.env(parent = emptyenv())
       )
-      nr <- lav_predict_batch_newton(dat,
-        start = matrix(0, length(rep_idx), nfac),
-        acov = se_flag || eap
+      # "auto": only if the computations are expensive (EAP scores, or
+      # simulated block probabilities)
+      batch_mode <- lav_predict_parallel_mode(parallel, ncpus, length(rep_idx))
+      if (parallel == "auto" && !eap &&
+            !any(vapply(theta_blocks_g[[g]], function(b) {
+              length(b$o_idx) > 2L
+            }, logical(1L)))) {
+        batch_mode <- "no"
+      }
+      if (batch_mode == "snow" && is.null(cl)) {
+        # also used for the remaining cases, and for the other groups
+        cl <- parallel::makePSOCKcluster(rep("localhost", ncpus))
+        on.exit(parallel::stopCluster(cl), add = TRUE)
+      }
+      nr <- lav_predict_batch_parallel(dat,
+        run_mode = batch_mode, ncpus = ncpus, cl = cl,
+        acov = se_flag, eap = eap, eap_args = eap_args
       )
-      ok <- which(nr$converged & rowSums(!is.na(y_u)) > 0L)
+      ok <- which(nr$done)
       if (length(ok) > 0L) {
         eta_ok <- nr$eta[ok, , drop = FALSE]
         acov_ok <- NULL
-        if (se_flag || eap) {
+        if (se_flag) {
           acov_ok <- nr$acov[ok, , drop = FALSE]
-        }
-        if (eap) {
-          post <- lav_predict_batch_eap(
-            dat = lav_predict_batch_subset(dat, ok), mode = eta_ok,
-            acov = acov_ok, eap_args = eap_args
-          )
-          eta_ok <- post$eta
-          acov_ok <- post$acov
         }
         if (length(lavmodel@ov.y.dummy.lv.idx[[g]]) > 0L) {
           eta_ok <- cbind(
