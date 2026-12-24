@@ -261,9 +261,16 @@ lav_fit_catml_dwls <- function(lavobject, nonpd = "na") {
 # so are the correction traces k (as for the Satorra-Bentler difference
 # test), giving c.hat3 = (k_h0 - k_h1) / (df3_h0 - df3_h1). The same holds
 # for the baseline quantities (baseline-vs-h1).
+#
+# baseline: if FALSE, skip the baseline quantities (XX3.null, df3.null and
+# c.hat3.null are then NA); only CFI/TLI need them, and they are expensive
+#
+# cache: optional environment, used to share the h0 and h1 ingredients (which
+# are the same for all robust fit indices) between calls for the same object
 
 lav_fit_fiml_corrected <- function(lavobject, baseline_model,
-                                   version = "V3", h1_model = NULL) {
+                                   version = "V3", h1_model = NULL,
+                                   baseline = TRUE, cache = NULL) {
   version <- toupper(version)
   if (!version %in% c("V3", "V6")) {
     lav_msg_stop(gettext("only FIML-C(V3) and FIML-C(V6) are available."))
@@ -284,8 +291,21 @@ lav_fit_fiml_corrected <- function(lavobject, baseline_model,
     return(empty_list)
   }
 
+  # reuse the ingredients of a previous call (if any)
+  fiml_k <- function(name, fit) {
+    name <- paste(name, version, sep = ".")
+    if (!is.null(cache) && !is.null(cache[[name]])) {
+      return(cache[[name]])
+    }
+    out <- lav_fit_fiml_k(fit, version = version)
+    if (!is.null(cache)) {
+      cache[[name]] <- out
+    }
+    out
+  }
+
   # h0 model
-  h0 <- lav_fit_fiml_k(lavobject, version = version)
+  h0 <- fiml_k("h0", lavobject)
   if (is.null(h0)) {
     return(empty_list)
   }
@@ -301,7 +321,7 @@ lav_fit_fiml_corrected <- function(lavobject, baseline_model,
       is.null(h1_model@h1$implied$cov[[1]])) {
       return(empty_list)
     }
-    h1 <- lav_fit_fiml_k(h1_model, version = version)
+    h1 <- fiml_k("h1", h1_model)
     if (is.null(h1)) {
       return(empty_list)
     }
@@ -328,10 +348,17 @@ lav_fit_fiml_corrected <- function(lavobject, baseline_model,
     c.hat3.null = as.numeric(NA)
   )
 
+  if (!baseline) {
+    return(out)
+  }
+
   # baseline model
   if (!is.null(baseline_model)) {
     fit_b <- baseline_model
   } else {
+    # we only need the parameter estimates: skip the test statistic, which
+    # may need the (numerical) hessian of the baseline model
+    lavobject@Options$test <- "none"
     fit_b <- try(lav_object_independence(lavobject), silent = TRUE)
   }
 
