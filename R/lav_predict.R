@@ -2000,6 +2000,74 @@ lav_predict_batch_newton <- function(dat = NULL, start = NULL, acov = FALSE,
   out
 }
 
+# EAP for all cases at once: see lav_predict_eap_i()
+lav_predict_batch_eap <- function(dat = NULL, mode = NULL, acov = NULL,
+                                  eap_args = list()) {
+  d <- ncol(mode)
+  nodes <- eap_args$nodes
+  if (is.na(nodes)) {
+    nodes <- if (d == 1L) 21L else if (d == 2L) 11L else 7L
+  }
+  if (nodes^d <= eap_args$max_grid) {
+    gh <- lav_integration_gauss_hermite(n = nodes, ndim = d, revert = TRUE)
+    z <- as.matrix(gh$x)
+    log_w <- log(gh$w) + rowSums(z * z)
+    z <- sqrt(2) * z
+  } else {
+    seed_old <- get0(".Random.seed", envir = globalenv(), inherits = FALSE)
+    set.seed(20261029L)
+    z <- matrix(rnorm(eap_args$draws * d), ncol = d)
+    if (!is.null(seed_old)) {
+      assign(".Random.seed", seed_old, envir = globalenv())
+    } else {
+      rm(".Random.seed", envir = globalenv())
+    }
+    log_w <- 0.5 * rowSums(z * z)
+  }
+  l <- lav_predict_batch_chol(acov, d)
+  pos <- matrix(seq_len(d * d), d, d)
+
+  eta <- matrix(0, nrow(mode), d)
+  post <- matrix(0, nrow(mode), d * d)
+  # in chunks, to limit the memory needed for the ncase x nnodes weights
+  chunks <- split(seq_len(nrow(mode)), (seq_len(nrow(mode)) - 1L) %/% 1000L)
+  for (idx in chunks) {
+    dat_c <- lav_predict_batch_subset(dat, idx)
+    l_c <- l[idx, , drop = FALSE]
+    node_dev <- function(k) { # deviation from the mode, node k
+      vapply(seq_len(d), function(i) {
+        j <- seq_len(i)
+        as.numeric(l_c[, pos[i, j], drop = FALSE] %*% z[k, j])
+      }, numeric(length(idx)))
+    }
+    mode_c <- mode[idx, , drop = FALSE]
+    lw <- matrix(0, length(idx), nrow(z))
+    for (k in seq_len(nrow(z))) {
+      dev <- matrix(node_dev(k), ncol = d)
+      lw[, k] <- log_w[k] - lav_predict_batch_obj(mode_c + dev, dat_c)$obj
+    }
+    lw[!is.finite(lw)] <- -Inf
+    p <- exp(lw - apply(lw, 1L, max))
+    p <- p / rowSums(p)
+    # moments of z, then transform: eta = mode + L z
+    m1 <- p %*% z
+    m1_eta <- vapply(seq_len(d), function(i) {
+      j <- seq_len(i)
+      rowSums(l_c[, pos[i, j], drop = FALSE] * m1[, j, drop = FALSE])
+    }, numeric(length(idx)))
+    m1_eta <- matrix(m1_eta, ncol = d)
+    eta[idx, ] <- mode_c + m1_eta
+    m2 <- p %*% (z[, rep(seq_len(d), d), drop = FALSE] *
+                   z[, rep(seq_len(d), each = d), drop = FALSE])
+    for (u in seq_along(idx)) {
+      l_u <- matrix(l_c[u, ], d, d)
+      s_z <- matrix(m2[u, ], d, d) - tcrossprod(m1[u, ])
+      post[idx[u], ] <- l_u %*% s_z %*% t(l_u)
+    }
+  }
+  list(eta = eta, acov = post)
+}
+
 lav_predict_parallel_mode <- function(parallel = "no", ncpus = NULL,
                                       n_tasks = 1L) {
   # number of unique optimisations above which "auto" switches on forking
@@ -2429,10 +2497,10 @@ lav_predict_eta_ebm_ml <- function(lavobject = NULL, # for convenience
 
     # newton: all unique cases at once. Cases without any observed data, and
     # cases where Newton-Raphson did not converge, are left to solve_i(); so are
-    # all cases if there are residual covariances, or if EAP scores are needed
+    # all cases if there are residual covariances
     todo_idx <- seq_along(rep_idx)
     batch_list <- vector("list", length(rep_idx))
-    newton_flag <- optim_method == "newton" && !eap &&
+    newton_flag <- optim_method == "newton" &&
       length(theta_blocks_g[[g]]) == 0L
     if (newton_flag) {
       y_u <- unname(data_obs[[g]][rep_idx, , drop = FALSE])
@@ -2489,14 +2557,22 @@ lav_predict_eta_ebm_ml <- function(lavobject = NULL, # for convenience
       )
       nr <- lav_predict_batch_newton(dat,
         start = matrix(0, length(rep_idx), nfac),
-        acov = se_flag
+        acov = se_flag || eap
       )
       ok <- which(nr$converged & rowSums(!is.na(y_u)) > 0L)
       if (length(ok) > 0L) {
         eta_ok <- nr$eta[ok, , drop = FALSE]
         acov_ok <- NULL
-        if (se_flag) {
+        if (se_flag || eap) {
           acov_ok <- nr$acov[ok, , drop = FALSE]
+        }
+        if (eap) {
+          post <- lav_predict_batch_eap(
+            dat = lav_predict_batch_subset(dat, ok), mode = eta_ok,
+            acov = acov_ok, eap_args = eap_args
+          )
+          eta_ok <- post$eta
+          acov_ok <- post$acov
         }
         if (length(lavmodel@ov.y.dummy.lv.idx[[g]]) > 0L) {
           eta_ok <- cbind(
