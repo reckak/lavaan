@@ -172,7 +172,7 @@ the \code{"optim()"} function is used with the BFGS method. If
 \code{"newton"}, a Newton-Raphson algorithm with analytic derivatives is used
 for all the (unique) response patterns at once, which is usually much faster;
 the BFGS method is still used if this algorithm does not converge, and for
-models with residual covariances (unless \code{local_independence = TRUE}).}
+models where residual covariances connect three or more ordered indicators.}
 \item{eta}{An optional matrix, vector or list, containing latent variable
   values. Used for computations when \code{type = "ov"},
   \code{"yhat"}, \code{"resid"} or \code{"fy"}; if not provided, the factor

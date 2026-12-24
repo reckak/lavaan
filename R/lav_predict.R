@@ -1809,8 +1809,8 @@ lav_predict_eap_i <- function(f_obj = NULL, mode = NULL, scale_cov = NULL,
 # objective of f_eta_i() in lav_predict_eta_ebm_ml(). Given eta, the linear
 # predictor is offset_i + Lambda eta_i, and the log-density of each item is
 # concave in the linear predictor; hence the objective is strictly convex, and
-# has a unique minimum. Only for conditionally independent items (no residual
-# covariances).
+# has a unique minimum. Blocks of items with residual covariances (see
+# lav_predict_theta_blocks()) are handled by lav_predict_batch_block().
 #
 # y, offset, lower, upper: ncase x nvar; mu: ncase x nfac; v_inv: nfac x nfac
 # returns eta (ncase x nfac), converged, and optionally acov (ncase x nfac^2)
@@ -1872,6 +1872,26 @@ lav_predict_batch_obj <- function(eta = NULL, dat = NULL, deriv = FALSE) {
     w2[dat$na_idx] <- 0
   }
 
+  # blocks of items with residual covariances: the joint density of the block
+  # replaces the univariate densities of its items
+  extra <- vector("list", length(dat$units))
+  for (b in seq_along(dat$units)) {
+    unit <- dat$units[[b]]
+    v <- unit$block$idx
+    extra[[b]] <- lav_predict_batch_block(
+      block = unit$block,
+      y = dat$y[unit$rows, v, drop = FALSE],
+      yhat = yhat[unit$rows, v, drop = FALSE],
+      lower = dat$lower[unit$rows, v, drop = FALSE],
+      upper = dat$upper[unit$rows, v, drop = FALSE],
+      deriv = deriv
+    )
+    logp[unit$rows, v] <- 0
+    logp[unit$rows, v[1L]] <- extra[[b]]$logp
+    s1[unit$rows, v] <- extra[[b]]$s1
+    w2[unit$rows, v] <- 0
+  }
+
   dev <- eta - dat$mu
   dev_v <- dev %*% dat$v_inv
   out <- list(obj = 0.5 * rowSums(dev_v * dev) - rowSums(logp))
@@ -1879,6 +1899,13 @@ lav_predict_batch_obj <- function(eta = NULL, dat = NULL, deriv = FALSE) {
     out$grad <- dev_v - s1 %*% dat$lambda
     out$hess <- w2 %*% dat$lambda2 +
       rep(as.numeric(dat$v_inv), each = nrow(eta))
+    for (b in seq_along(dat$units)) {
+      unit <- dat$units[[b]]
+      lambda_b <- dat$lambda[unit$block$idx, , drop = FALSE]
+      # row (i, j) of w: lambda_i' lambda_j
+      out$hess[unit$rows, ] <- out$hess[unit$rows, , drop = FALSE] +
+        extra[[b]]$w %*% (lambda_b %x% lambda_b)
+    }
   }
   out
 }
@@ -1889,7 +1916,171 @@ lav_predict_batch_subset <- function(dat = NULL, idx = NULL) {
     dat[[nm]] <- dat[[nm]][idx, , drop = FALSE]
   }
   dat$na_idx <- which(is.na(dat$y))
+  dat$units <- lav_predict_batch_units(dat)
   dat
+}
+
+# the cases for which (the observed part of) each block of items with residual
+# covariances is needed: one unit per block, and per pattern of missing values
+# within the block. If fewer than two items are observed, the univariate
+# density is exact, and no unit is needed. The blocks are kept in the
+# environment dat$cache, to avoid setting them up more than once.
+lav_predict_batch_units <- function(dat = NULL) {
+  units <- list()
+  for (b in seq_along(dat$blocks)) {
+    block <- dat$blocks[[b]]
+    obs <- !is.na(dat$y[, block$idx, drop = FALSE])
+    key <- do.call(paste0, lapply(seq_len(ncol(obs)), function(j) +obs[, j]))
+    for (k in unique(key[rowSums(obs) > 1L])) {
+      rows <- which(key == k)
+      nm <- paste(b, k)
+      if (is.null(dat$cache[[nm]])) {
+        o <- obs[rows[1L], ]
+        dat$cache[[nm]] <- if (all(o)) {
+          block
+        } else {
+          lav_predict_theta_block_prep(
+            theta = block$theta[o, o, drop = FALSE],
+            idx = block$idx[o], ord = block$ord[o]
+          )
+        }
+      }
+      units <- c(units, list(list(rows = rows, block = dat$cache[[nm]])))
+    }
+  }
+  units
+}
+
+# log of the joint density of the items of a block (see
+# lav_predict_theta_block_logp()) for all cases at once, with its first
+# derivatives (s1: ncase x nitem) and minus its second derivatives
+# (w: ncase x nitem^2) with respect to the linear predictor; at most two of the
+# items are ordered
+lav_predict_batch_block <- function(block = NULL, y = NULL, yhat = NULL,
+                                    lower = NULL, upper = NULL,
+                                    deriv = FALSE) {
+  c_idx <- block$c_idx
+  o_idx <- block$o_idx
+  nitem <- length(block$idx)
+  n <- nrow(y)
+  logp <- numeric(n)
+  s1 <- matrix(0, n, nitem)
+  w <- matrix(0, n, nitem * nitem)
+  pos <- matrix(seq_len(nitem * nitem), nitem, nitem)
+
+  # numeric items: multivariate normal density
+  jac <- matrix(0, length(o_idx), nitem) # d m_o / d yhat
+  jac[, o_idx] <- diag(length(o_idx))
+  m_o <- yhat[, o_idx, drop = FALSE]
+  if (length(c_idx) > 0L) {
+    theta_cc_inv <- chol2inv(block$chol_cc)
+    res_c <- y[, c_idx, drop = FALSE] - yhat[, c_idx, drop = FALSE]
+    tmp <- res_c %*% theta_cc_inv
+    logp <- -0.5 * rowSums(tmp * res_c) - sum(log(diag(block$chol_cc))) -
+      0.5 * length(c_idx) * log(2 * pi)
+    s1[, c_idx] <- tmp
+    w[, pos[c_idx, c_idx]] <- rep(as.numeric(theta_cc_inv), each = n)
+    if (length(o_idx) > 0L) {
+      m_o <- m_o + tcrossprod(res_c, block$b_oc)
+      jac[, c_idx] <- -block$b_oc
+    }
+  }
+
+  # ordered items: probability of a rectangle
+  if (length(o_idx) > 0L) {
+    lo <- lower[, o_idx, drop = FALSE] - m_o
+    up <- upper[, o_idx, drop = FALSE] - m_o
+    rect <- if (length(o_idx) == 1L) {
+      lav_predict_batch_rect1(lo, up, sd = block$sd_oo)
+    } else {
+      lav_predict_batch_rect2(lo, up, sd = block$sd_oo, rho = block$rho)
+    }
+    logp <- logp + rect$logp
+    if (deriv) {
+      s1 <- s1 + rect$s1 %*% jac
+      w <- w + rect$w %*% (jac %x% jac)
+    }
+  }
+
+  list(logp = logp, s1 = s1, w = w)
+}
+
+# log P(lo < z < up), z ~ N(0, sd^2), and its derivatives with respect to the
+# mean (s1), and minus the second derivatives (w)
+lav_predict_batch_rect1 <- function(lo = NULL, up = NULL, sd = 1) {
+  zl <- lo[, 1L] / sd
+  zu <- up[, 1L] / sd
+  flip <- zl > 0
+  prob <- pmax(ifelse(flip, pnorm(-zl) - pnorm(-zu), pnorm(zu) - pnorm(zl)),
+               1e-300)
+  hu <- ifelse(is.finite(zu), zu * dnorm(zu), 0)
+  hl <- ifelse(is.finite(zl), zl * dnorm(zl), 0)
+  r1 <- (dnorm(zu) - dnorm(zl)) / prob
+  list(
+    logp = log(prob),
+    s1 = matrix(-r1 / sd),
+    w = matrix((r1 * r1 + (hu - hl) / prob) / (sd * sd))
+  )
+}
+
+# same, for two correlated variables
+lav_predict_batch_rect2 <- function(lo = NULL, up = NULL, sd = c(1, 1),
+                                    rho = 0) {
+  n <- nrow(lo)
+  zl <- lo / rep(sd, each = n)
+  zu <- up / rep(sd, each = n)
+  # reflect the variables with two large bounds: more accurate probabilities
+  flip <- zl > 0
+  sgn <- 1 - 2 * flip
+  a <- ifelse(flip, -zu, zl)
+  b <- ifelse(flip, -zl, zu)
+  r <- rho * sgn[, 1L] * sgn[, 2L]
+  prob <- pbinorm(
+    upper_x = b[, 1L], upper_y = b[, 2L],
+    lower_x = a[, 1L], lower_y = a[, 2L], rho = r
+  )
+  prob <- pmax(prob, .Machine$double.eps)
+
+  s <- sqrt(1 - rho * rho)
+  std <- function(x, z) (x - r * z) / s # conditional on the other variable
+  # d/dz of phi(z) * A(z), with A(z) the conditional probability
+  part <- function(z, a2, b2) {
+    fin <- is.finite(z)
+    z0 <- ifelse(fin, z, 0)
+    phi <- ifelse(fin, dnorm(z), 0)
+    cb <- std(b2, z0)
+    ca <- std(a2, z0)
+    big_a <- pnorm(cb) - pnorm(ca)
+    list(
+      g = phi * big_a,
+      h = -z0 * phi * big_a - phi * (r / s) * (dnorm(cb) - dnorm(ca))
+    )
+  }
+  phi2 <- function(x, y) {
+    ok <- is.finite(x) & is.finite(y)
+    out <- numeric(n)
+    out[ok] <- dnorm(x[ok]) * dnorm((y[ok] - r[ok] * x[ok]) / s) / s
+    out
+  }
+  u1 <- part(b[, 1L], a[, 2L], b[, 2L])
+  l1 <- part(a[, 1L], a[, 2L], b[, 2L])
+  u2 <- part(b[, 2L], a[, 1L], b[, 1L])
+  l2 <- part(a[, 2L], a[, 1L], b[, 1L])
+  # derivatives of prob with respect to the (reflected) means
+  c1 <- sgn[, 1L] / sd[1L]
+  c2 <- sgn[, 2L] / sd[2L]
+  g1 <- -c1 * (u1$g - l1$g) / prob
+  g2 <- -c2 * (u2$g - l2$g) / prob
+  h11 <- c1 * c1 * (u1$h - l1$h) / prob
+  h22 <- c2 * c2 * (u2$h - l2$h) / prob
+  h12 <- c1 * c2 * (phi2(b[, 1L], b[, 2L]) - phi2(b[, 1L], a[, 2L]) -
+    phi2(a[, 1L], b[, 2L]) + phi2(a[, 1L], a[, 2L])) / prob
+  w12 <- g1 * g2 - h12
+  list(
+    logp = log(prob),
+    s1 = cbind(g1, g2, deparse.level = 0),
+    w = cbind(g1 * g1 - h11, w12, w12, g2 * g2 - h22, deparse.level = 0)
+  )
 }
 
 # cholesky factors L (A = L L') of ncase symmetric matrices, stored as rows
@@ -1937,6 +2128,8 @@ lav_predict_batch_newton <- function(dat = NULL, start = NULL, acov = FALSE,
                                      max_step = 5) {
   ncase <- nrow(dat$y)
   d <- ncol(dat$lambda)
+
+  dat$units <- lav_predict_batch_units(dat)
 
   eta <- start
   converged <- logical(ncase)
@@ -2497,11 +2690,13 @@ lav_predict_eta_ebm_ml <- function(lavobject = NULL, # for convenience
 
     # newton: all unique cases at once. Cases without any observed data, and
     # cases where Newton-Raphson did not converge, are left to solve_i(); so are
-    # all cases if there are residual covariances
+    # all cases if residual covariances connect three or more ordered items
     todo_idx <- seq_along(rep_idx)
     batch_list <- vector("list", length(rep_idx))
     newton_flag <- optim_method == "newton" &&
-      length(theta_blocks_g[[g]]) == 0L
+      all(vapply(theta_blocks_g[[g]], function(b) {
+        length(b$o_idx) < 3L
+      }, logical(1L)))
     if (newton_flag) {
       y_u <- unname(data_obs[[g]][rep_idx, , drop = FALSE])
       x_u <- NULL
@@ -2553,7 +2748,8 @@ lav_predict_eta_ebm_ml <- function(lavobject = NULL, # for convenience
           lambda_u[, rep(seq_len(nfac), each = nfac), drop = FALSE],
         v_inv = if (ml) diag(nfac) * 1e-05 else unname(vetax_inv[[g]]),
         theta_sd = unname(theta_sd), ord_idx = ord_idx,
-        num_idx = which(var_type == "numeric"), na_idx = which(is.na(y_u))
+        num_idx = which(var_type == "numeric"), na_idx = which(is.na(y_u)),
+        blocks = theta_blocks_g[[g]], cache = new.env()
       )
       nr <- lav_predict_batch_newton(dat,
         start = matrix(0, length(rep_idx), nfac),
