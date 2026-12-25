@@ -190,7 +190,8 @@ lav_model_objective <- function(lavmodel = NULL,
             sigma_hat = sigma_hat[[g]],
             mu_hat = mu_hat[[g]],
             yp = lavsamplestats@missing[[g]],
-            h1 = this_h1, n = lavsamplestats@nobs[[g]]
+            h1 = this_h1, n = lavsamplestats@nobs[[g]],
+            joint = if (length(lavcache) < g) NULL else lavcache[[g]]$fiml
           )
         }
       } else if (estimator == "ML" && lavdata@nlevels > 1L) {

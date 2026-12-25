@@ -171,19 +171,29 @@ lav_model_objective_dwls <- function(wls_est = NULL,
 }
 
 # Full Information ML estimator (FIML) handling the missing values
+# joint: optional, see lav_mvn_mi_joint_setup()
 lav_model_objective_fiml <- function(sigma_hat = NULL, mu_hat = NULL, yp = NULL,
-                           h1 = NULL, n = NULL) {
+                           h1 = NULL, n = NULL, joint = NULL) {
   if (is.null(n)) {
     n <- sum(sapply(yp, "[[", "freq"))
   }
 
   # Note: we ignore x.idx (if any)
-  fx <- lav_mvn_mi_loglik_samp(
-    yp = yp,
-    mu = mu_hat, sigma_1 = sigma_hat,
-    log2pi = FALSE,
-    minus_two = TRUE
-  ) / n
+  fx <- NULL
+  if (!is.null(joint)) {
+    fx <- lav_mvn_mi_joint(
+      setup = joint, mu = mu_hat, sigma_1 = sigma_hat
+    )$minus_two_logl
+  }
+  if (is.null(fx)) {
+    fx <- lav_mvn_mi_loglik_samp(
+      yp = yp,
+      mu = mu_hat, sigma_1 = sigma_hat,
+      log2pi = FALSE,
+      minus_two = TRUE
+    )
+  }
+  fx <- fx / n
 
   # ajust for h1
   if (!is.null(h1)) {

@@ -128,16 +128,22 @@ lav_mvn_mi_h1_est_moments <- function(y = NULL,
   }
 
   # one EM step: theta -> theta'
+  joint_setup <- lav_mvn_mi_joint_setup(yp)
   em_step <- function(theta) {
     mu <- theta[seq_len(p)]
     sigma_1 <- lav_mat_vech_rev(theta[-seq_len(p)])
 
     # E-step
-    estep <- lav_mvn_mi_estep(
-      y = y, mp = mp, wt = wt,
-      mu = mu, sigma_1 = sigma_1,
-      sinv_method = sinv_method
+    estep <- lav_mvn_mi_joint_estep(
+      setup = joint_setup, mu = mu, sigma_1 = sigma_1
     )
+    if (is.null(estep)) {
+      estep <- lav_mvn_mi_estep(
+        y = y, mp = mp, wt = wt,
+        mu = mu, sigma_1 = sigma_1,
+        sinv_method = sinv_method
+      )
+    }
     t1 <- estep$T1
     t2 <- estep$T2
 

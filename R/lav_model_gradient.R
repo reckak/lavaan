@@ -237,7 +237,8 @@ lav_model_grad <- function(lavmodel = NULL,
         estimator_args = estimator_args,
         meanstructure = TRUE,
         conditional_x = conditional_x,
-    correlation = correlation, num_idx = num_idx
+    correlation = correlation, num_idx = num_idx,
+        lavcache = lavcache
       )
       omega_mu <- attr(omega, "mu")
     } else {
@@ -1305,7 +1306,8 @@ lav_model_omega <- function(sigma_hat = NULL, mu_hat = NULL,
                          lavsamplestats = NULL, estimator = "ML",
                          estimator_args = list(),
                          meanstructure = FALSE, conditional_x = FALSE,
-             correlation = FALSE, num_idx = NULL) {
+             correlation = FALSE, num_idx = NULL,
+                         lavcache = NULL) {
   # nblocks
   nblocks <- length(sigma_hat)
 
@@ -1350,6 +1352,19 @@ lav_model_omega <- function(sigma_hat = NULL, mu_hat = NULL,
               sigma_hat_inv)
         }
       } else { # missing data
+        # all patterns at once?
+        if (length(lavcache) >= g && !is.null(lavcache[[g]]$fiml)) {
+          joint <- lav_mvn_mi_joint(
+            setup = lavcache[[g]]$fiml,
+            mu = mu_hat[[g]], sigma_1 = sigma_hat[[g]]
+          )
+          if (!is.null(joint)) {
+            omega[[g]] <- joint$omega / lavsamplestats@ntotal
+            omega_mu[[g]] <- joint$omega_mu / lavsamplestats@ntotal
+            next
+          }
+        }
+
         m <- lavsamplestats@missing[[g]]
 
         nvar <- ncol(lavsamplestats@cov[[g]])
