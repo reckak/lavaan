@@ -26,7 +26,7 @@ setMethod(
     }
     lavPredict(
       object = object, newdata = newdata, type = "lv", method = "EBM",
-      fsm = FALSE, rel = FALSE, optim_method = "bfgs"
+      fsm = FALSE, rel = FALSE, optim_method = "newton"
     )
   }
 )
@@ -53,7 +53,7 @@ lavPredict <- function(object, newdata = NULL, # keep order of predict(), 0.6-7 
                        se = "none", acov = "none", label = TRUE, fsm = FALSE,
                        mdist = FALSE, rel = FALSE,
                        append_data = FALSE, assemble = FALSE, # or TRUE?
-                       level = 1L, optim_method = "bfgs", eta = NULL,
+                       level = 1L, optim_method = "newton", eta = NULL,
                        parallel = c("auto", "no", "multicore", "snow"),
                        ncpus = NULL, cl = NULL,
                        drop_list_single_group = TRUE,
@@ -202,7 +202,7 @@ lav_predict_internal <- function(lavmodel = NULL,
                                fsm = FALSE, rel = FALSE,
                                mdist = FALSE,
                                append_data = FALSE, assemble = FALSE, # or TRUE?
-                               level = 1L, optim_method = "bfgs", eta = NULL,
+                               level = 1L, optim_method = "newton", eta = NULL,
                                parallel = "no", ncpus = NULL, cl = NULL,
                                drop_list_single_group = TRUE,
                                mdist_draws = 2000L,
@@ -905,7 +905,7 @@ lav_predict_eta <- function(lavobject = NULL, # for convenience
                             transform = FALSE,
                             se = "none", acov = "none",
                             level = 1L,
-                            optim_method = "bfgs",
+                            optim_method = "newton",
                             parallel = "no", ncpus = NULL, cl = NULL,
                             local_independence = FALSE,
                             eap_args = list()) {
@@ -1804,6 +1804,35 @@ lav_predict_eap_i <- function(f_obj = NULL, mode = NULL, scale_cov = NULL,
   list(eta = eta_mean, acov = acov)
 }
 
+# identify identical rows: a number per row of the (numeric) matrix 'x', where
+# two rows have the same number if and only if they are identical. The columns
+# are combined into a single (exact) integer; as soon as all the rows are known
+# to be unique (for example, if there is a continuous variable), we can stop
+lav_predict_row_id <- function(x = NULL) {
+  n <- nrow(x)
+  id <- numeric(n)
+  size <- 1 # id is in 0, ..., size - 1
+  for (j in seq_len(ncol(x))) {
+    values <- unique(x[, j])
+    nval <- as.numeric(length(values))
+    if (nval == n) {
+      return(seq_len(n))
+    }
+    if (nval == 1) next
+    if (size * nval > 2^53) { # largest exact integer: renumber first
+      id_values <- unique(id)
+      size <- as.numeric(length(id_values))
+      if (size == n) {
+        return(seq_len(n))
+      }
+      id <- match(id, id_values) - 1
+    }
+    id <- id * nval + (match(x[, j], values) - 1)
+    size <- size * nval
+  }
+  id
+}
+
 # batched Newton-Raphson for the latent scores (EBM or ML) of all the (unique)
 # cases of a group at once, using the analytic gradient and Hessian of the
 # objective of f_eta_i() in lav_predict_eta_ebm_ml(). Given eta, the linear
@@ -2223,8 +2252,10 @@ lav_predict_batch_solve <- function(l = NULL, b = NULL) {
   b
 }
 
+# the last step is always taken, and the convergence is quadratic: a step
+# smaller than 'tol' leaves an error of (roughly) tol^2
 lav_predict_batch_newton <- function(dat = NULL, start = NULL, acov = FALSE,
-                                     tol = 1e-08, max_iter = 100L,
+                                     tol = 1e-05, max_iter = 100L,
                                      max_step = 5) {
   ncase <- nrow(dat$y)
   d <- ncol(dat$lambda)
@@ -2314,6 +2345,13 @@ lav_predict_batch_newton <- function(dat = NULL, start = NULL, acov = FALSE,
 }
 
 # EAP for all cases at once: see lav_predict_eap_i()
+#
+# With eta = mode + L z, the prior is a quadratic function of z, and can be
+# computed for all cases and nodes at once. For the items that load on a single
+# latent variable (and that are not part of a block with residual covariances),
+# the sum of the log-densities is a smooth function of that latent variable
+# only: see lav_predict_batch_eap_cheb(). The other items are evaluated in
+# every node.
 lav_predict_batch_eap <- function(dat = NULL, mode = NULL, acov = NULL,
                                   eap_args = list()) {
   d <- ncol(mode)
@@ -2337,48 +2375,168 @@ lav_predict_batch_eap <- function(dat = NULL, mode = NULL, acov = NULL,
     }
     log_w <- 0.5 * rowSums(z * z)
   }
+  nnodes <- nrow(z)
+  row_i <- rep(seq_len(d), d)
+  col_j <- rep(seq_len(d), each = d)
+  zz <- z[, row_i, drop = FALSE] * z[, col_j, drop = FALSE]
   l <- lav_predict_batch_chol(acov, d)
   pos <- matrix(seq_len(d * d), d, d)
 
+  # the items that load on a single latent variable (interpolation is only
+  # useful if there are many nodes)
+  items <- c(dat$ord_idx, dat$num_idx)
+  nload <- rowSums(dat$lambda != 0)
+  single <- integer(0L)
+  if (nnodes > 64L) {
+    single <- setdiff(items[nload[items] == 1L],
+                      unlist(lapply(dat$blocks, "[[", "idx")))
+  }
+
   eta <- matrix(0, nrow(mode), d)
   post <- matrix(0, nrow(mode), d * d)
-  # in chunks, to limit the memory needed for the ncase x nnodes weights
-  chunks <- split(seq_len(nrow(mode)), (seq_len(nrow(mode)) - 1L) %/% 1000L)
+  # in chunks, to limit the memory needed for the ncase x nnodes matrices
+  chunk_size <- max(1L, min(1000L, 1200000L %/% nnodes))
+  chunks <- split(seq_len(nrow(mode)),
+                  (seq_len(nrow(mode)) - 1L) %/% chunk_size)
   for (idx in chunks) {
+    n <- length(idx)
     dat_c <- lav_predict_batch_subset(dat, idx)
     l_c <- l[idx, , drop = FALSE]
-    node_dev <- function(k) { # deviation from the mode, node k
-      vapply(seq_len(d), function(i) {
-        j <- seq_len(i)
-        as.numeric(l_c[, pos[i, j], drop = FALSE] %*% z[k, j])
-      }, numeric(length(idx)))
-    }
     mode_c <- mode[idx, , drop = FALSE]
-    lw <- matrix(0, length(idx), nrow(z))
-    for (k in seq_len(nrow(z))) {
-      dev <- matrix(node_dev(k), ncol = d)
-      lw[, k] <- log_w[k] - lav_predict_batch_obj(mode_c + dev, dat_c)$obj
+
+    # prior: 0.5 (dev + L z)' V^{-1} (dev + L z), without the constant
+    dev_v <- (mode_c - dat_c$mu) %*% dat$v_inv
+    lin <- matrix(0, n, d)
+    quad <- matrix(0, n, d * d)
+    for (a in seq_len(d)) {
+      for (i in a:d) {
+        lin[, a] <- lin[, a] + l_c[, pos[i, a]] * dev_v[, i]
+        for (b in seq_len(d)) {
+          for (j in b:d) {
+            quad[, pos[a, b]] <- quad[, pos[a, b]] +
+              l_c[, pos[i, a]] * l_c[, pos[j, b]] * dat$v_inv[i, j]
+          }
+        }
+      }
     }
+    lw <- rep(log_w, each = n) - tcrossprod(lin, z) - 0.5 * tcrossprod(quad, zz)
+
+    # items: from here on, without the prior
+    dat_c$v_inv <- matrix(0, d, d)
+    todo <- items
+    for (j in seq_len(d)) {
+      item_j <- single[dat$lambda[single, j] != 0]
+      if (length(item_j) == 0L) next
+      lw <- lw + lav_predict_batch_eap_cheb(
+        dat = dat_c, items = item_j, mode = mode_c, j = j,
+        l_j = l_c[, pos[j, seq_len(j)], drop = FALSE],
+        z = z[, seq_len(j), drop = FALSE]
+      )
+      todo <- setdiff(todo, item_j)
+    }
+    # the remaining items (if they depend on the latent variables)
+    todo <- todo[nload[todo] > 0L]
+    if (length(todo) > 0L || length(dat_c$units) > 0L) {
+      dat_c$ord_idx <- intersect(dat$ord_idx, todo)
+      dat_c$num_idx <- intersect(dat$num_idx, todo)
+      for (k in seq_len(nnodes)) {
+        eta_k <- mode_c
+        for (i in seq_len(d)) {
+          for (j in seq_len(i)) {
+            eta_k[, i] <- eta_k[, i] + l_c[, pos[i, j]] * z[k, j]
+          }
+        }
+        lw[, k] <- lw[, k] - lav_predict_batch_obj(eta_k, dat_c)$obj
+      }
+    }
+
     lw[!is.finite(lw)] <- -Inf
-    p <- exp(lw - apply(lw, 1L, max))
+    p <- exp(lw - lw[cbind(seq_len(n), max.col(lw, ties.method = "first"))])
     p <- p / rowSums(p)
     # moments of z, then transform: eta = mode + L z
     m1 <- p %*% z
-    m1_eta <- vapply(seq_len(d), function(i) {
-      j <- seq_len(i)
-      rowSums(l_c[, pos[i, j], drop = FALSE] * m1[, j, drop = FALSE])
-    }, numeric(length(idx)))
-    m1_eta <- matrix(m1_eta, ncol = d)
-    eta[idx, ] <- mode_c + m1_eta
-    m2 <- p %*% (z[, rep(seq_len(d), d), drop = FALSE] *
-                   z[, rep(seq_len(d), each = d), drop = FALSE])
-    for (u in seq_along(idx)) {
-      l_u <- matrix(l_c[u, ], d, d)
-      s_z <- matrix(m2[u, ], d, d) - tcrossprod(m1[u, ])
-      post[idx[u], ] <- l_u %*% s_z %*% t(l_u)
+    cov_z <- p %*% zz - m1[, row_i, drop = FALSE] * m1[, col_j, drop = FALSE]
+    for (i in seq_len(d)) {
+      eta[idx, i] <- mode_c[, i] + rowSums(
+        l_c[, pos[i, seq_len(i)], drop = FALSE] *
+          m1[, seq_len(i), drop = FALSE]
+      )
+      for (j in seq_len(d)) {
+        tmp <- 0
+        for (a in seq_len(i)) {
+          for (b in seq_len(j)) {
+            tmp <- tmp + l_c[, pos[i, a]] * cov_z[, pos[a, b]] *
+              l_c[, pos[j, b]]
+          }
+        }
+        post[idx, pos[i, j]] <- tmp
+      }
     }
   }
   list(eta = eta, acov = post)
+}
+
+# the sum of the log-densities of 'items', which load on latent variable j only,
+# for all cases and nodes (ncase x nnodes), where eta_j = mode_j + l_j z.
+# For each case, this is a smooth function of eta_j: evaluate it in a few
+# Chebyshev points (on the range of the nodes), and interpolate. The number of
+# points is doubled for the cases where the last coefficients are not (yet)
+# negligible; if this is not sufficient, the nodes themselves are used
+lav_predict_batch_eap_cheb <- function(dat = NULL, items = NULL, mode = NULL,
+                                       j = 1L, l_j = NULL, z = NULL,
+                                       tol = 1e-07) {
+  d <- ncol(mode)
+  nnodes <- nrow(z)
+  radius <- as.numeric(abs(l_j) %*% apply(abs(z), 2L, max))
+  dat$ord_idx <- intersect(dat$ord_idx, items)
+  dat$num_idx <- intersect(dat$num_idx, items)
+  dat$blocks <- NULL
+  # log-densities of the cases 'rows', for a matrix with values of eta_j
+  # (one row per case)
+  log_dens <- function(rows, x) {
+    eta <- matrix(0, length(x), d)
+    eta[, j] <- x
+    idx <- rep(rows, times = ncol(x))
+    matrix(-lav_predict_batch_obj(eta, lav_predict_batch_subset(dat, idx))$obj,
+           length(rows))
+  }
+
+  out <- matrix(as.numeric(NA), nrow(mode), nnodes)
+  todo <- which(is.finite(radius))
+  npoints <- 16L
+  while (length(todo) > 0L && npoints <= nnodes / 4) {
+    angle <- pi * (seq_len(npoints) - 0.5) / npoints
+    values <- log_dens(todo, mode[todo, j] + outer(radius[todo], cos(angle)))
+    basis <- cos(outer(angle, seq_len(npoints) - 1L)) * 2 / npoints
+    basis[, 1L] <- 1 / npoints
+    coefs <- values %*% basis
+    size <- rowSums(abs(coefs[, npoints - 0:2, drop = FALSE]))
+    ok <- which(is.finite(size) & size < tol)
+    if (length(ok) > 0L) {
+      # Clenshaw's recurrence
+      rows <- todo[ok]
+      coefs <- coefs[ok, , drop = FALSE]
+      x <- tcrossprod(l_j[rows, , drop = FALSE] / radius[rows], z)
+      x2 <- 2 * x
+      b1 <- coefs[, npoints]
+      b2 <- 0
+      for (k in (npoints - 1L):2L) {
+        tmp <- x2 * b1 - b2 + coefs[, k]
+        b2 <- b1
+        b1 <- tmp
+      }
+      out[rows, ] <- x * b1 - b2 + coefs[, 1L]
+      todo <- todo[-ok]
+    }
+    npoints <- 2L * npoints
+  }
+  # in small chunks, to limit the memory needed
+  for (rows in split(todo, (seq_along(todo) - 1L) %/% 20L)) {
+    out[rows, ] <- log_dens(
+      rows, mode[rows, j] + tcrossprod(l_j[rows, , drop = FALSE], z)
+    )
+  }
+  out
 }
 
 # latent scores (and their covariance matrices, if acov = TRUE) of all the cases
@@ -2474,7 +2632,7 @@ lav_predict_eta_ebm_ml <- function(lavobject = NULL, # for convenience
                                    se = "none", acov = "none", level = 1L,
                                    ml = FALSE, eap = FALSE,
                                    eap_args = list(), transform = FALSE,
-                                   optim_method = "bfgs",
+                                   optim_method = "newton",
                                    parallel = "no", ncpus = NULL, cl = NULL,
                                    local_independence = FALSE) {
   optim_method <- tolower(optim_method)
@@ -2754,18 +2912,14 @@ lav_predict_eta_ebm_ml <- function(lavobject = NULL, # for convenience
     # magnitude.
     n <- nrow(data_obs[[g]])
 
-    # key each case by everything the objective depends on, using the exact
-    # (round-tripping) hexadecimal representation so that only bitwise-identical
-    # rows are ever merged
+    # key each case by everything the objective depends on; only identical rows
+    # are ever merged. If there are no identical rows, this takes little time
+    # compared to the optimisation (see lav_predict_row_id())
     key_cols <- list(data_obs[[g]], eetax[[g]])
     if (!is.null(exo[[g]])) {
       key_cols <- c(key_cols, list(exo[[g]]))
     }
-    key_mat <- do.call(cbind, key_cols)
-    case_key <- do.call(paste, c(
-      lapply(seq_len(ncol(key_mat)), function(j) sprintf("%a", key_mat[, j])),
-      sep = "\r"
-    ))
+    case_key <- lav_predict_row_id(do.call(cbind, key_cols))
     rep_idx <- which(!duplicated(case_key)) # one representative case / pattern
     case_map <- rep_idx[match(case_key, case_key[rep_idx])] # case -> rep row
 
@@ -3113,7 +3267,7 @@ lav_predict_yhat <- function(lavobject = NULL, # for convience
                              # options
                              method = "EBM",
                              duplicate = FALSE,
-                             optim_method = "bfgs",
+                             optim_method = "newton",
                              fsm = FALSE,
                              resid_flag = FALSE,
                              local_independence = FALSE,
@@ -3266,7 +3420,7 @@ lav_predict_fy <- function(lavobject = NULL, # for convience
                            # options
                            method = "EBM",
                            log_1 = FALSE,
-                           optim_method = "bfgs",
+                           optim_method = "newton",
                            local_independence = FALSE) {
   # full object?
   if (inherits(lavobject, "lavaan")) {

@@ -13,7 +13,7 @@ lavPredict(object, newdata = NULL, type = "lv", method = "EBM",
            transform = FALSE, se = "none", acov = "none",
            label = TRUE, fsm = FALSE, mdist = FALSE, rel = FALSE,
            append_data = FALSE, assemble = FALSE,
-           level = 1L, optim_method = "bfgs", eta = NULL,
+           level = 1L, optim_method = "newton", eta = NULL,
            parallel = c("auto", "no", "multicore", "snow"),
            ncpus = NULL, cl = NULL,
            drop_list_single_group = TRUE,
@@ -166,13 +166,18 @@ values (given all the observed data; computed as in the E-step of the
 EM algorithm) are used, so that the factor scores are the exact
 posterior means given all the observed data (new in 0.7-1).}
 \item{optim_method}{Character string. Only used in the categorical case.
-If \code{"nlminb"} (the default in 0.5), the \code{"nlminb()"} function is used
-for the optimization. If \code{"bfgs"} or \code{"BFGS"} (the default in 0.6),
-the \code{"optim()"} function is used with the BFGS method. If
-\code{"newton"}, a Newton-Raphson algorithm with analytic derivatives is used
-for all the (unique) response patterns at once, which is usually much faster;
+If \code{"newton"} (the default in this fork), a Newton-Raphson algorithm with
+analytic derivatives is used for all the (unique) response patterns at once;
 the (few) cases where this algorithm does not converge are handled by the BFGS
-method.}
+method. If \code{"nlminb"} (the default in 0.5), the \code{"nlminb()"} function
+is used for the optimization, for one response pattern at a time. If
+\code{"bfgs"} or \code{"BFGS"} (the default in the official version of lavaan,
+since 0.6), the \code{"optim()"} function is used with the BFGS method; this is
+usually much slower than \code{"newton"}, and the scores may differ slightly
+(typically in the fourth decimal). The differences can be large for
+\code{method = "ML"} if all the indicators of a latent variable are in the
+lowest (or highest) category: no finite ML estimate exists for these cases, and
+the scores are not meaningful, whatever the method.}
 \item{eta}{An optional matrix, vector or list, containing latent variable
   values. Used for computations when \code{type = "ov"},
   \code{"yhat"}, \code{"resid"} or \code{"fy"}; if not provided, the factor
