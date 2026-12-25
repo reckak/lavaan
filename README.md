@@ -2,8 +2,10 @@
 
 > **This is an unofficial fork of [lavaan](https://github.com/yrosseel/lavaan).**
 > It contains experimental changes that make models with missing data
-> (`missing = "ml"`) faster. They were written with the help of an AI tool
-> (Claude) and have not been reviewed by the lavaan authors.
+> (`missing = "ml"`) faster, and an option for faster factor scores with
+> categorical data (`lavPredict(fit, optim_method = "newton")`).
+> The changes were written with the help of an AI tool (Claude) and have not
+> been reviewed by the lavaan authors.
 > Unless you need these changes, please use the official version.
 > Please do not report problems with this fork to the lavaan authors.
 >
