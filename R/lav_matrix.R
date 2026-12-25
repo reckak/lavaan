@@ -962,7 +962,8 @@ lav_mat_trace <- function(..., check = TRUE) {
 # otherwise, just call base::crossprod
 lav_mat_crossprod <- function(a, m_b) {
   # single argument?
-  if (missing(m_b)) {
+  missing_b <- missing(m_b)
+  if (missing_b) {
     if (!anyNA(a)) {
       return(base::crossprod(a))
     }
@@ -980,6 +981,21 @@ lav_mat_crossprod <- function(a, m_b) {
     m_b <- matrix(m_b)
   }
 
+  # ignoring the NAs pairwise is the same as replacing them by zero
+  a0 <- a
+  a0[is.na(a0)] <- 0
+  if (missing_b) {
+    out <- base::crossprod(a0)
+  } else {
+    b0 <- m_b
+    b0[is.na(b0)] <- 0
+    out <- base::crossprod(a0, b0)
+  }
+  if (!anyNA(out)) {
+    return(out)
+  }
+
+  # non-finite values (eg Inf * 0): remove the NaNs one by one
   out <- apply(m_b, 2L, function(x) colSums(a * x, na.rm = TRUE))
 
   # only when A is a vector, and B is a matrix, we get back a vector
