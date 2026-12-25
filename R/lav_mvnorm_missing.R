@@ -274,6 +274,8 @@ lav_mvn_mi_joint_setup <- function(yp = NULL) {
 #                     ignoring symmetry)
 #   - omega_mu:       sum over the cases of W z (= the derivative with
 #                     respect to mu)
+#   - yc_imputed, cond_cov: only needed for the E-step, see
+#                     lav_mvn_mi_joint_estep()
 # or NULL if the computations fail, or if Sigma is not positive definite
 #
 # sigma_1 may have the attributes po, inv and log.det (see lav_model_sigma())
@@ -333,7 +335,9 @@ lav_mvn_mi_joint <- function(setup = NULL, mu = NULL, sigma_1 = NULL) {
     minus_two_logl = setup$n * sigma_logdet + logdet + sum(yc * yc_w),
     omega = crossprod(yc_w) - setup$n * sigma_inv +
       sigma_inv %*% g_mat %*% sigma_inv,
-    omega_mu = crossprod(yc_w, setup$w)
+    omega_mu = crossprod(yc_w, setup$w),
+    yc_imputed = yc - e_mat,
+    cond_cov = g_mat
   )
   if (!is.finite(out$minus_two_logl)) {
     return(NULL)
@@ -344,6 +348,25 @@ lav_mvn_mi_joint <- function(setup = NULL, mu = NULL, sigma_1 = NULL) {
   setup$last <- out
 
   out
+}
+
+# E-step of the EM algorithm, for all missing patterns at once: the same as
+# lav_mvn_mi_estep(), or NULL if the computations fail
+#
+# given the observed values, the expected values of the missing values (minus
+# mu) are -1 * z P[, m] solve(P[m, m]), and their covariance matrix is
+# solve(P[m, m])
+lav_mvn_mi_joint_estep <- function(setup = NULL, mu = NULL, sigma_1 = NULL) {
+  joint <- lav_mvn_mi_joint(setup = setup, mu = mu, sigma_1 = sigma_1)
+  if (is.null(joint)) {
+    return(NULL)
+  }
+
+  y_imputed <- joint$yc_imputed + tcrossprod(setup$w, as.numeric(mu))
+  list(
+    T1 = drop(crossprod(y_imputed, setup$w)),
+    T2 = crossprod(y_imputed) + joint$cond_cov
+  )
 }
 
 ## casewise loglikelihoods
