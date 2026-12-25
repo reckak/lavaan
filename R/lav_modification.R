@@ -141,7 +141,8 @@ modindices <- function(object,
   }
 
   # partition
-  i11 <- information_1[extra_idx, extra_idx, drop = FALSE]
+  # (only the diagonal of the extra x extra part is needed)
+  i11_diag <- diag(information_1)[extra_idx]
   i12 <- information_1[extra_idx, model_idx, drop = FALSE]
   i21 <- information_1[model_idx, extra_idx, drop = FALSE]
   i22 <- information_1[model_idx, model_idx, drop = FALSE]
@@ -156,8 +157,9 @@ modindices <- function(object,
       "could not compute modification indices; information matrix is singular"))
   }
 
-  v <- i11 - i12 %*% i22_inv %*% i21
-  v_diag <- diag(v)
+  # the diagonal of i11 - i12 %*% i22_inv %*% i21
+  i22_inv_i21 <- i22_inv %*% i21
+  v_diag <- i11_diag - rowSums(i12 * t(i22_inv_i21))
   # dirty hack: catch very small or negative values in diag(V)
   # this is needed eg when parameters are not identified if freed-up;
   idx <- which(v_diag < .Machine$double.eps^(1 / 3)) # was 1/2 <0.6-14
@@ -207,11 +209,11 @@ modindices <- function(object,
   # one information matrix, one meat matrix and one inverse
   b_meat <- lav_test_meat(fit)
   if (!is.null(b_meat)) {
-    ncand <- length(extra_idx)
-    c_mat <- matrix(0, nrow = nrow(information_1), ncol = ncand)
-    c_mat[model_idx, ] <- -i22_inv %*% i21
-    c_mat[cbind(extra_idx, seq_len(ncand))] <- 1
-    denom <- colSums(c_mat * (b_meat %*% c_mat))
+    # (only the diagonal of the extra x extra part of B is needed)
+    b_me <- b_meat[model_idx, extra_idx, drop = FALSE]
+    b_mm <- b_meat[model_idx, model_idx, drop = FALSE]
+    denom <- diag(b_meat)[extra_idx] - 2 * colSums(i22_inv_i21 * b_me) +
+      colSums(i22_inv_i21 * (b_mm %*% i22_inv_i21))
     denom[denom < .Machine$double.eps^(1 / 3)] <- as.numeric(NA)
     mi_scaled <- rep(as.numeric(NA), length(score))
     mi_scaled[extra_idx] <- n * (score[extra_idx] * score[extra_idx]) / denom

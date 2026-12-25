@@ -1733,3 +1733,62 @@ lav_mat_k_gammant_kt <- function(m_k, s, meanstructure = FALSE,
 
   out
 }
+
+# products with a sparse jacobian (Delta)
+#
+# if a model is extended with (many) extra parameters (eg modindices()),
+# most columns of Delta contain a single nonzero element (eg a residual
+# covariance), or only zeroes (the parameters of the other groups); the
+# products for these columns are just (scaled) copies
+#
+# returns NULL if there are not enough of these columns
+lav_mat_sparse_cols <- function(delta) {
+  if (!is.matrix(delta) || ncol(delta) == 0L || anyNA(delta)) {
+    return(NULL)
+  }
+  nonzero <- delta != 0
+  nnz <- colSums(nonzero)
+  if (sum(nnz > 1L) > 0.5 * ncol(delta)) {
+    return(NULL)
+  }
+  single <- which(nnz == 1L)
+  row <- max.col(t(nonzero[, single, drop = FALSE]), ties.method = "first")
+  list(
+    single = single, row = row, value = delta[cbind(row, single)],
+    multi = which(nnz > 1L)
+  )
+}
+
+# a %*% delta
+lav_mat_prod_sparse <- function(a, delta,
+                                sparse = lav_mat_sparse_cols(delta)) {
+  if (is.null(sparse)) {
+    return(a %*% delta)
+  }
+  out <- matrix(0, nrow(a), ncol(delta))
+  if (length(sparse$single) > 0L) {
+    out[, sparse$single] <- a[, sparse$row, drop = FALSE] *
+      rep(sparse$value, each = nrow(a))
+  }
+  if (length(sparse$multi) > 0L) {
+    out[, sparse$multi] <- a %*% delta[, sparse$multi, drop = FALSE]
+  }
+  out
+}
+
+# t(delta) %*% a
+lav_mat_crossprod_sparse <- function(delta, a,
+                                     sparse = lav_mat_sparse_cols(delta)) {
+  if (is.null(sparse)) {
+    return(base::crossprod(delta, a))
+  }
+  out <- matrix(0, ncol(delta), ncol(a))
+  if (length(sparse$single) > 0L) {
+    out[sparse$single, ] <- a[sparse$row, , drop = FALSE] * sparse$value
+  }
+  if (length(sparse$multi) > 0L) {
+    out[sparse$multi, ] <-
+      base::crossprod(delta[, sparse$multi, drop = FALSE], a)
+  }
+  out
+}

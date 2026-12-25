@@ -137,10 +137,14 @@ lav_model_info_assemble <- function(lavmodel = NULL,
     if (diagonal) {
       # diagonal weight matrix
       delta2 <- sqrt(a1[[g]]) * delta[[g]]
-      info_group[[g]] <- fg * crossprod(delta2)
+      info_group[[g]] <- fg * lav_mat_crossprod_sparse(delta2, delta2)
     } else {
       # full weight matrix
-      info_group[[g]] <- fg * (crossprod(delta[[g]], a1[[g]]) %*% delta[[g]])
+      sparse <- lav_mat_sparse_cols(delta[[g]])
+      info_group[[g]] <- fg * lav_mat_prod_sparse(
+        lav_mat_crossprod_sparse(delta[[g]], a1[[g]], sparse = sparse),
+        delta[[g]], sparse = sparse
+      )
     }
   }
 
@@ -275,7 +279,7 @@ lav_model_info_expected <- function(lavmodel = NULL,
         x_idx = lavsamplestats@x.idx[[g]],
         v11_scale = v11_scale
       )
-      info_group[[g]] <- fg * crossprod(delta[[g]], wd)
+      info_group[[g]] <- fg * lav_mat_crossprod_sparse(delta[[g]], wd)
     }
     information <- lav_model_info_group_sum(info_group)
   } else if (lavdata@nlevels > 1L && !wls_2l) {
@@ -647,7 +651,11 @@ lav_model_info_firstorder <- function(lavmodel = NULL,
   info_group <- vector("list", length = lavsamplestats@ngroups)
   for (g in 1:lavsamplestats@ngroups) {
     # unweighted (needed in lav_test?)
-    b0_group[[g]] <- t(delta[[g]]) %*% b1[[g]] %*% delta[[g]]
+    sparse <- lav_mat_sparse_cols(delta[[g]])
+    b0_group[[g]] <- lav_mat_prod_sparse(
+      lav_mat_crossprod_sparse(delta[[g]], b1[[g]], sparse = sparse),
+      delta[[g]], sparse = sparse
+    )
 
     # >>>>>>>> HJ/MK PML CODE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 
