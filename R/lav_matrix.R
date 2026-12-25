@@ -1753,9 +1753,24 @@ lav_mat_sparse_cols <- function(delta) {
   }
   single <- which(nnz == 1L)
   row <- max.col(t(nonzero[, single, drop = FALSE]), ties.method = "first")
+  # the other columns: put the columns with the same nonzero rows together
+  # (eg the loadings of the same indicator)
+  multi <- which(nnz > 1L)
+  blocks <- list()
+  if (length(multi) > 0L) {
+    nonzero <- nonzero[, multi, drop = FALSE]
+    rows <- seq_len(nrow(delta))
+    key <- paste(nnz[multi], colSums(nonzero * rows), colSums(nonzero * rows^2))
+    blocks <- lapply(split(seq_along(multi), key), function(idx) {
+      # (always the union of the nonzero rows, whatever the key)
+      row <- which(rowSums(nonzero[, idx, drop = FALSE]) > 0)
+      col <- multi[idx]
+      list(row = row, col = col, value = delta[row, col, drop = FALSE])
+    })
+  }
   list(
     single = single, row = row, value = delta[cbind(row, single)],
-    multi = which(nnz > 1L)
+    multi = multi, blocks = blocks
   )
 }
 
@@ -1770,8 +1785,8 @@ lav_mat_prod_sparse <- function(a, delta,
     out[, sparse$single] <- a[, sparse$row, drop = FALSE] *
       rep(sparse$value, each = nrow(a))
   }
-  if (length(sparse$multi) > 0L) {
-    out[, sparse$multi] <- a %*% delta[, sparse$multi, drop = FALSE]
+  for (b in sparse$blocks) {
+    out[, b$col] <- a[, b$row, drop = FALSE] %*% b$value
   }
   out
 }
@@ -1786,9 +1801,8 @@ lav_mat_crossprod_sparse <- function(delta, a,
   if (length(sparse$single) > 0L) {
     out[sparse$single, ] <- a[sparse$row, , drop = FALSE] * sparse$value
   }
-  if (length(sparse$multi) > 0L) {
-    out[sparse$multi, ] <-
-      base::crossprod(delta[, sparse$multi, drop = FALSE], a)
+  for (b in sparse$blocks) {
+    out[b$col, ] <- base::crossprod(b$value, a[b$row, , drop = FALSE])
   }
   out
 }

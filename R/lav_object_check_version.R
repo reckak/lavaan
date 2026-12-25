@@ -27,10 +27,8 @@ lav_object_check_version <- function(object = NULL) {
   if (.hasSlot(object, "version")) {
     has_version_flag <- TRUE
     lavobject_version <- object@version[1] # lavaan.mi has two
-    lavaanpkg_version <- read.dcf(
-      file = system.file("DESCRIPTION", package = "lavaan"),
-      fields = "Version"
-    )[1]
+    # (no need to read the DESCRIPTION file every time)
+    lavaanpkg_version <- getNamespaceVersion("lavaan")[[1L]]
     if (lavobject_version != lavaanpkg_version) {
       check_not_needed_flag <- FALSE
     }
