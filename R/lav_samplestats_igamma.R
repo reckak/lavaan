@@ -93,11 +93,37 @@ lav_samp_wls_v_nt_prod <- function(m_icov = NULL, x = NULL,
   if (length(zero_idx) > 0L) {
     x_cov[zero_idx, ] <- 0
   }
-  for (j in seq_len(NCOL(x))) {
-    m_a <- lav_mat_vech_rev(x_cov[, j])
-    out[cov_idx, j] <- 0.5 * lav_mat_dup_pre(
-      matrix(m_icov %*% m_a %*% m_icov, ncol = 1L))
+  # 0.5 t(D) vec(M) = vech(M), with the diagonal elements divided by two
+  vech_idx <- lav_mat_vech_idx(nvar)
+  row_idx <- lav_mat_vech_row_idx(nvar)
+  col_idx <- lav_mat_vech_col_idx(nvar)
+  todo <- seq_len(NCOL(x))
+  sparse <- lav_mat_sparse_cols(x_cov)
+  if (!is.null(sparse)) {
+    # a single nonzero element (r, c): M is the (symmetrized) outer product
+    # of two columns of S.inv
+    if (length(sparse$single) > 0L) {
+      r <- row_idx[sparse$row]
+      k <- col_idx[sparse$row]
+      val <- sparse$value
+      val[r == k] <- val[r == k] / 2
+      s_row <- m_icov[row_idx, , drop = FALSE]
+      s_col <- m_icov[col_idx, , drop = FALSE]
+      out[cov_idx, sparse$single] <-
+        (s_row[, r, drop = FALSE] * s_col[, k, drop = FALSE] +
+           s_row[, k, drop = FALSE] * s_col[, r, drop = FALSE]) *
+        rep(val, each = pstar)
+    }
+    todo <- sparse$multi
   }
+  vechru_idx <- lav_mat_vechru_idx(nvar)
+  m_a <- matrix(0, nvar, nvar)
+  for (j in todo) {
+    m_a[vech_idx] <- m_a[vechru_idx] <- x_cov[, j]
+    out[cov_idx, j] <- (m_icov %*% m_a %*% m_icov)[vech_idx]
+  }
+  diag_idx <- cov_idx[row_idx == col_idx]
+  out[diag_idx, ] <- out[diag_idx, ] / 2
   if (length(zero_idx) > 0L) {
     out[cov_idx[zero_idx], ] <- 0
   }

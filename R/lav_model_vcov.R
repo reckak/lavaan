@@ -367,9 +367,13 @@ lav_model_meat_robust_sem <- function(lavmodel = NULL,
       wd <- wls_v[[g]] * delta[[g]]
     } else {
       # full weight matrix
-      wd <- wls_v[[g]] %*% delta[[g]]
+      wd <- lav_mat_prod_sparse(wls_v[[g]], delta[[g]])
     }
-    t_dvgvd <- t_dvgvd + fg * fg / fg1 * crossprod(wd, gamma[[g]] %*% wd)
+    sparse <- lav_mat_sparse_cols(wd)
+    t_dvgvd <- t_dvgvd + fg * fg / fg1 * lav_mat_crossprod_sparse(
+      wd, lav_mat_prod_sparse(gamma[[g]], wd, sparse = sparse),
+      sparse = sparse
+    )
   } # g
 
   t_dvgvd
