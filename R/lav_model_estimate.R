@@ -32,6 +32,19 @@ lav_model_est <- function(lavmodel = NULL,
     group_weight <- TRUE
   }
 
+  # single-level + missing data: compute the objective function and the
+  # gradient together, for all missing patterns at once (only during the
+  # optimization; this is not stored in the Cache slot)
+  if (do_fit && lavsamplestats@missing.flag && lavdata@nlevels == 1L &&
+      lavmodel@estimator == "ML" && !lavmodel@conditional.x) {
+    if (length(lavcache) == 0L) {
+      lavcache <- vector("list", length = ngroups)
+    }
+    for (g in seq_len(ngroups)) {
+      lavcache[[g]]$fiml <- lav_mvn_mi_joint_setup(lavsamplestats@missing[[g]])
+    }
+  }
+
   # backwards compatibility < 0.6-11
   if (is.null(lavoptions$optim.partrace)) {
     lavoptions$optim.partrace <- FALSE

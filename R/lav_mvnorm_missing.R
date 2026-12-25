@@ -182,6 +182,170 @@ lav_mvn_mi_loglik_samp <- function(yp = NULL,
   loglik
 }
 
+# 1c: -2 * loglikelihood (without the 2*pi constant) and its derivatives with
+#     respect to mu and Sigma in a single pass over the missing patterns
+#
+# Let P be the inverse of the full Sigma. For a pattern with missing variables
+# m, the (zero-padded) inverse of the observed part of Sigma is
+#
+#    W = P - P[, m] solve(P[m, m]) P[m, ]
+#
+# so that only the (small) matrix P[m, m] is needed for each pattern; all the
+# other computations are done for all patterns at once.
+#
+# The data enter as a matrix with one or more rows per pattern: sqrt(freq)
+# times the mean (rows with w > 0), and (if freq > 1) the rows of a matrix R
+# (with w = 0), where t(R) %*% R = freq * SY. The number of rows is never
+# (much) larger than the number of cases.
+
+# data structures that do not depend on mu and Sigma; this is an environment,
+# because lav_mvn_mi_joint() stores its last result in it: the optimizer
+# usually needs the objective function and the gradient for the same mu and
+# Sigma
+lav_mvn_mi_joint_setup <- function(yp = NULL) {
+  p_1 <- length(yp[[1]]$var.idx)
+  pat_n <- length(yp)
+  freq <- vapply(yp, function(x) as.numeric(x$freq), numeric(1L))
+
+  # rows per pattern
+  rows <- vector("list", length = pat_n)
+  for (p in seq_len(pat_n)) {
+    var_idx <- yp[[p]]$var.idx
+    r_mat <- matrix(0, 0L, sum(var_idx))
+    if (is.matrix(yp[[p]]$SY)) {
+      # factor SY, in the correlation metric
+      sd_p <- sqrt(diag(yp[[p]]$SY))
+      sd_p[!is.finite(sd_p) | sd_p == 0] <- 1
+      ev <- eigen(yp[[p]]$SY / tcrossprod(sd_p), symmetric = TRUE)
+      keep <- which(ev$values > max(ev$values, 0) * 1e-15)
+      r_mat <- t(ev$vectors[, keep, drop = FALSE] * sd_p) *
+        sqrt(ev$values[keep] * freq[p])
+    }
+    tmp <- matrix(0, 1L + nrow(r_mat), p_1)
+    tmp[, var_idx] <- rbind(sqrt(freq[p]) * yp[[p]]$MY, r_mat)
+    rows[[p]] <- tmp
+  }
+  n_row <- vapply(rows, nrow, integer(1L))
+  last <- cumsum(n_row)
+  first <- last - n_row + 1L
+
+  # sqrt(freq) for the rows that contain the means, zero otherwise
+  w <- numeric(sum(n_row))
+  w[first] <- sqrt(freq)
+
+  # w, but zero for the missing values
+  w_obs <- matrix(0, sum(n_row), p_1)
+  w_obs[first, ] <- sqrt(freq) * do.call("rbind", lapply(yp, "[[", "var.idx"))
+
+  # patterns with missing values
+  na_idx <- lapply(yp, function(x) which(!x$var.idx))
+  n_na <- lengths(na_idx)
+
+  # a single missing value: no loop needed
+  one <- which(n_na == 1L)
+  one_col <- as.integer(unlist(na_idx[one]))
+  one_cell <- cbind(
+    unlist(lapply(one, function(p) first[p]:last[p])),
+    rep(one_col, times = n_row[one])
+  )
+  one_freq <- numeric(p_1)
+  for (i in seq_along(one)) {
+    one_freq[one_col[i]] <- one_freq[one_col[i]] + freq[one[i]]
+  }
+
+  out <- new.env(parent = emptyenv())
+  out$n <- sum(freq)
+  out$rows <- do.call("rbind", rows)
+  out$w <- w
+  out$w_obs <- w_obs
+  out$one_cell <- one_cell
+  out$one_freq <- one_freq
+  out$pat <- lapply(which(n_na > 1L), function(p) {
+    list(row = first[p]:last[p], na_idx = na_idx[[p]], freq = freq[p])
+  })
+  out$mu <- out$sigma <- out$last <- NULL
+  out
+}
+
+# returns a list with
+#   - minus_two_logl: -2 * loglikelihood, without the 2*pi constant
+#   - omega:          sum over the cases of W (z z' - Sigma) W, where
+#                     z = y - mu (= 2 * the derivative with respect to Sigma,
+#                     ignoring symmetry)
+#   - omega_mu:       sum over the cases of W z (= the derivative with
+#                     respect to mu)
+# or NULL if the computations fail, or if Sigma is not positive definite
+#
+# sigma_1 may have the attributes po, inv and log.det (see lav_model_sigma())
+lav_mvn_mi_joint <- function(setup = NULL, mu = NULL, sigma_1 = NULL) {
+  mu <- as.numeric(mu)
+  sigma_vec <- as.numeric(sigma_1)
+  if (!is.null(setup$last) && identical(mu, setup$mu) &&
+      identical(sigma_vec, setup$sigma)) {
+    return(setup$last)
+  }
+  if (identical(attr(sigma_1, "po"), FALSE)) {
+    return(NULL)
+  }
+
+  p_1 <- length(mu)
+  sigma_inv <- attr(sigma_1, "inv")
+  sigma_logdet <- attr(sigma_1, "log.det")
+  if (is.null(sigma_inv) || is.null(sigma_logdet)) {
+    sigma_chol <- try(chol(matrix(sigma_vec, p_1, p_1)), silent = TRUE)
+    if (inherits(sigma_chol, "try-error")) {
+      return(NULL)
+    }
+    sigma_inv <- chol2inv(sigma_chol)
+    sigma_logdet <- 2 * sum(log(diag(sigma_chol)))
+  }
+
+  # deviations from mu (zero if missing), postmultiplied by Sigma.inv
+  yc <- setup$rows - setup$w_obs * rep(mu, each = nrow(setup$rows))
+  yc_inv <- yc %*% sigma_inv
+
+  # for each pattern: solve(P[m, m]), and yc_inv[, m] %*% solve(P[m, m])
+  p_diag <- diag(sigma_inv)
+  g_mat <- diag(setup$one_freq / p_diag, nrow = p_1)
+  logdet <- sum(setup$one_freq * log(p_diag))
+  e_mat <- matrix(0, nrow(yc), p_1)
+  e_mat[setup$one_cell] <- yc_inv[setup$one_cell] /
+    p_diag[setup$one_cell[, 2L]]
+  ok <- try(
+    for (pat in setup$pat) {
+      na_idx <- pat$na_idx
+      p_chol <- chol.default(sigma_inv[na_idx, na_idx])
+      p_inv <- chol2inv(p_chol)
+      logdet <- logdet + pat$freq * 2 * sum(log(diag(p_chol)))
+      g_mat[na_idx, na_idx] <- g_mat[na_idx, na_idx] + pat$freq * p_inv
+      e_mat[pat$row, na_idx] <- yc_inv[pat$row, na_idx] %*% p_inv
+    },
+    silent = TRUE
+  )
+  if (inherits(ok, "try-error")) {
+    return(NULL)
+  }
+
+  # the rows of yc, postmultiplied by the W of their pattern
+  yc_w <- yc_inv - e_mat %*% sigma_inv
+
+  out <- list(
+    minus_two_logl = setup$n * sigma_logdet + logdet + sum(yc * yc_w),
+    omega = crossprod(yc_w) - setup$n * sigma_inv +
+      sigma_inv %*% g_mat %*% sigma_inv,
+    omega_mu = crossprod(yc_w, setup$w)
+  )
+  if (!is.finite(out$minus_two_logl)) {
+    return(NULL)
+  }
+
+  setup$mu <- mu
+  setup$sigma <- sigma_vec
+  setup$last <- out
+
+  out
+}
+
 ## casewise loglikelihoods
 
 # casewise Sinv.method
