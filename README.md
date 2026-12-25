@@ -1,5 +1,14 @@
 # lavaan
 
+> **This is an unofficial fork of [lavaan](https://github.com/yrosseel/lavaan).**
+> It contains experimental changes that make models with missing data
+> (`missing = "ml"`) faster. They were written with the help of an AI tool
+> (Claude) and have not been reviewed by the lavaan authors.
+> Unless you need these changes, please use the official version.
+> Please do not report problems with this fork to the lavaan authors.
+>
+> Install: `remotes::install_github("reckak/lavaan")`
+
 lavaan is a free, open source R package for latent variable analysis. You can
 use lavaan to estimate a large variety of multivariate statistical models,
 including path analysis, confirmatory factor analysis, structural equation
