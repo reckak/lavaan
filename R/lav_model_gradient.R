@@ -1,4 +1,8 @@
 # model gradient
+#
+# if omega (as returned by lav_model_omega()) is provided, it is used as is,
+# and the model-implied moments are not computed; only for single-level
+# estimator = "ML" (see lav_model_hessian_fiml())
 
 lav_model_grad <- function(lavmodel = NULL,
                                glist = NULL,
@@ -10,7 +14,8 @@ lav_model_grad <- function(lavmodel = NULL,
                                delta = NULL,
                                m_el_idx = NULL,
                                x_el_idx = NULL,
-                               ceq_simple = FALSE) {
+                               ceq_simple = FALSE,
+                               omega = NULL) {
   nmat <- lavmodel@nmat
   estimator <- lavmodel@estimator
   representation <- lavmodel@representation
@@ -149,8 +154,9 @@ lav_model_grad <- function(lavmodel = NULL,
     # cov.x = lavsamplestats@cov.x)
   }
 
-  if (estimator %in% c("ML", "PML", "FML", "REML", "NTRLS", "catML") ||
-    gls_omega_flag || uls_omega_flag) {
+  if (is.null(omega) &&
+    (estimator %in% c("ML", "PML", "FML", "REML", "NTRLS", "catML") ||
+    gls_omega_flag || uls_omega_flag)) {
     # compute moments for all groups
     # if(conditional.x) {
     #    Sigma.hat <- lav_model_cond2joint_sigma(lavmodel = lavmodel,
@@ -221,7 +227,9 @@ lav_model_grad <- function(lavmodel = NULL,
     lavdata@nlevels == 1L && !composites_flag && !dpd_flag &&
     !lavmodel@conditional.x) || gls_omega_flag || uls_omega_flag) {
   correlation <- lavmodel@correlation
-    if (meanstructure) {
+    if (!is.null(omega)) {
+      omega_mu <- attr(omega, "mu")
+    } else if (meanstructure) {
       omega <- lav_model_omega(
         sigma_hat = sigma_hat, mu_hat = mu_hat,
         lavsamplestats = lavsamplestats,
