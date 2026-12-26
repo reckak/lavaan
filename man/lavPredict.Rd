@@ -174,10 +174,19 @@ is used for the optimization, for one response pattern at a time. If
 \code{"bfgs"} or \code{"BFGS"} (the default in the official version of lavaan,
 since 0.6), the \code{"optim()"} function is used with the BFGS method; this is
 usually much slower than \code{"newton"}, and the scores may differ slightly
-(typically in the fourth decimal). The differences can be large for
-\code{method = "ML"} if all the indicators of a latent variable are in the
-lowest (or highest) category: no finite ML estimate exists for these cases, and
-the scores are not meaningful, whatever the method.}
+(typically in the fourth decimal). The two methods differ for
+\code{method = "ML"} if no finite ML estimate exists: for example, if all the
+(ordered) indicators of a latent variable with positive loadings are in the
+lowest (or highest) category, the ML estimate is minus (or plus) infinity. If
+\code{type = "lv"}, \code{"newton"} returns \code{-Inf} (or \code{Inf}) for
+these scores, with \code{NA} as the standard error; they are not used to
+compute the transformation if \code{transform = TRUE}. The other methods return
+\code{NA}, or a large value that only depends on the very weak prior that is
+added to stabilize the computations. In models with cross-loadings, there may
+be a few cases where the ML estimate is only infinite for a combination of
+latent variables; these are not detected, and have a large (finite) score, with
+a very large standard error. Use \code{method = "EBM"} or \code{"EAP"} if
+finite scores are needed for all cases.}
 \item{eta}{An optional matrix, vector or list, containing latent variable
   values. Used for computations when \code{type = "ov"},
   \code{"yhat"}, \code{"resid"} or \code{"fy"}; if not provided, the factor
