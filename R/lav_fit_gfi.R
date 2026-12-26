@@ -389,8 +389,7 @@ lav_fit_gfi_lavobject <- function(lavobject = NULL, fit_measures = "gfi",
         baseline_model = NULL,
         version = version,
         h1_model = h1_model,
-        baseline = FALSE,
-        cache = fiml_cache
+        baseline = FALSE, cache = fiml_cache
       ),
       silent = TRUE
     )

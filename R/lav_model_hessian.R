@@ -21,11 +21,6 @@
 # finite) at one of the perturbed parameter values, an all-NA matrix
 # is returned (callers can check with anyNA()), rather than a hard
 # stop or a silently wrong Hessian
-#
-# single-level + missing data (FIML): the part of the Hessian that depends
-# on the data is computed analytically, and only the derivative of the
-# jacobian of the model-implied moments is approximated numerically (see
-# lav_model_hessian_fiml())
 lav_model_hessian <- function(lavmodel = NULL,
                               lavsamplestats = NULL,
                               lavdata = NULL,
@@ -85,6 +80,108 @@ lav_model_hessian <- function(lavmodel = NULL,
     # approximation below
   }
 
+  # single-level ML with missing values (missing = "ml"): the gradient is
+  # t(Delta) g, where g is the gradient with respect to the model-implied
+  # moments (written as the matrices omega and omega_mu), so that
+  #
+  #   hessian = t(Delta) A1 Delta + d/dx [t(Delta(x)) g]    (g fixed)
+  #
+  # where A1 is the observed information of the saturated model, evaluated
+  # at the model-implied moments; the first term is computed analytically
+  # (lav_model_info_mi_stream()); only the second term is approximated
+  # numerically, and its gradient evaluations do not involve the data (no
+  # loop over the missing patterns)
+  omega_fixed <- NULL
+  hessian_1 <- NULL
+  if (lav_model_hessian_mi_flag(
+    lavmodel = lavmodel, lavsamplestats = lavsamplestats,
+    lavdata = lavdata, group_weight = group_weight
+  )) {
+    sigma_hat <- lav_model_sigma(lavmodel = lavmodel, extra = TRUE)
+    omega <- try(lav_model_omega(
+      sigma_hat = sigma_hat, mu_hat = lav_model_mu(lavmodel = lavmodel),
+      lavsamplestats = lavsamplestats,
+      estimator = lavmodel@estimator,
+      estimator_args = lavmodel@estimator.args,
+      meanstructure = TRUE, conditional_x = FALSE,
+      # correlation = TRUE: only the Delta-augmented mode gets here (see
+      # lav_model_hessian_mi_flag()), where omega is not diagonal-zeroed
+      correlation = FALSE, num_idx = lavmodel@num.idx
+    ), silent = TRUE)
+    lavoptions2 <- lavoptions
+    lavoptions2$h1.information <- "structured"
+    delta <- lav_model_delta(lavmodel = lavmodel, ceq_simple = ceq_simple)
+    if (lavmodel@group.w.free) {
+      # the first row of Delta (per group) is the group weight: remove it;
+      # the gradient of the group weight parameters does not depend on the
+      # data or on the other parameters (and the other elements of the
+      # gradient do not depend on the group weights), so that the first
+      # term has zero rows/columns for these parameters; their (diagonal)
+      # contribution is part of the second term
+      delta <- lapply(delta, function(x) x[-1L, , drop = FALSE])
+    }
+    hessian_1 <- try(lav_model_info_mi_stream(
+      type = "observed",
+      lavmodel = lavmodel, lavsamplestats = lavsamplestats,
+      lavdata = lavdata, lavoptions = lavoptions2,
+      delta = delta,
+      zero_x = FALSE
+    ), silent = TRUE)
+    if (inherits(omega, "try-error") || inherits(hessian_1, "try-error") ||
+      !all(is.finite(hessian_1))) {
+      # fall back to the numerical approximation of the full hessian
+      hessian_1 <- NULL
+    } else {
+      omega_fixed <- list(omega = omega, omega_mu = attr(omega, "mu"))
+    }
+  }
+
+  # the same idea if conditional.x = TRUE: the gradient is
+  # -1/N t(Delta) g, where g is the gradient of the loglikelihood with
+  # respect to the model-implied statistics (the regression coefficients
+  # and the residual covariances), so that the first term is
+  # 1/N t(Delta) H Delta, where H is minus the hessian of the
+  # loglikelihood with respect to these statistics (formed per group; the
+  # number of statistics is usually small if conditional.x = TRUE)
+  if (lav_model_hessian_mi_condx_flag(
+    lavmodel = lavmodel, lavsamplestats = lavsamplestats, lavdata = lavdata
+  )) {
+    hessian_1 <- try({
+      sigma_hat <- lav_model_sigma(lavmodel = lavmodel, extra = TRUE)
+      mu_hat <- lav_model_mu(lavmodel = lavmodel)
+      pi_hat <- lav_model_pi(lavmodel = lavmodel)
+      delta <- lav_model_delta(lavmodel = lavmodel, ceq_simple = ceq_simple)
+      if (lavmodel@group.w.free) {
+        # remove the row of the group weight (see above)
+        delta <- lapply(delta, function(x) x[-1L, , drop = FALSE])
+      }
+      post <- vector("list", length = lavmodel@nblocks)
+      info_group <- vector("list", length = lavmodel@nblocks)
+      for (g in seq_len(lavmodel@nblocks)) {
+        post[[g]] <- lav_model_grad_condx_mi_post(
+          yp = lavsamplestats@missing[[g]],
+          res_int = mu_hat[[g]], res_slopes = pi_hat[[g]],
+          res_cov = sigma_hat[[g]]
+        )
+        h_g <- lav_mvreg_mi_logl_hessian_samp(
+          yp = lavsamplestats@missing[[g]],
+          res_int = mu_hat[[g]], res_slopes = pi_hat[[g]],
+          res_cov = sigma_hat[[g]], res_cov_inv = attr(sigma_hat[[g]], "inv")
+        )
+        info_group[[g]] <- (-1 / lavsamplestats@ntotal *
+          crossprod(delta[[g]], h_g %*% delta[[g]]))
+      }
+      Reduce("+", info_group)
+    }, silent = TRUE)
+    if (inherits(hessian_1, "try-error") || !all(is.finite(hessian_1)) ||
+      !all(is.finite(unlist(post)))) {
+      # fall back to the numerical approximation of the full hessian
+      hessian_1 <- NULL
+    } else {
+      omega_fixed <- list(post = post)
+    }
+  }
+
   # computing the Richardson extrapolation (or central differences)
   if (!ceq_simple && lavmodel@ceq.simple.only) {
     npar <- lavmodel@nx.unco
@@ -114,7 +211,7 @@ lav_model_hessian <- function(lavmodel = NULL,
         type = "free",
         group_weight = group_weight,
         ceq_simple = ceq_simple,
-        omega = omega
+        omega_fixed = omega_fixed
       ),
       silent = TRUE
     )
@@ -125,28 +222,6 @@ lav_model_hessian <- function(lavmodel = NULL,
     out
   }
   hessian_na <- matrix(as.numeric(NA), npar, npar)
-
-  # single-level + missing data: the gradient is t(Delta) %*% g, where only g
-  # (= omega) depends on the data. If omega is kept fixed, differentiating
-  # the gradient gives the part of the Hessian that involves the derivative of
-  # Delta, without a loop over the missing patterns; the other part is
-  # hessian_1
-  omega <- hessian_1 <- NULL
-  if (method == "richardson") {
-    fiml <- lav_model_hessian_fiml(
-      lavmodel = lavmodel, lavsamplestats = lavsamplestats,
-      lavdata = lavdata, group_weight = group_weight,
-      ceq_simple = ceq_simple
-    )
-    if (!is.null(fiml)) {
-      omega <- fiml$omega
-      hessian_1 <- fiml$hessian
-      # if omega is fixed, the gradient is a polynomial of a low degree in
-      # x[j] (unless the model is nonrecursive): we can use a larger step
-      # size, to reduce the rounding error
-      h <- 1e-03
-    }
-  }
 
   for (j in seq_len(npar)) {
     if (method == "central") {
@@ -187,6 +262,7 @@ lav_model_hessian <- function(lavmodel = NULL,
     }
   }
 
+  # add the analytic term
   if (!is.null(hessian_1)) {
     hessian <- hessian + hessian_1
   }
@@ -209,74 +285,45 @@ lav_model_hessian <- function(lavmodel = NULL,
   hessian
 }
 
-# single-level models with missing data (FIML), estimator = "ML"
-#
-# the Hessian (of the objective function) is the sum of two parts:
-#
-#   1) t(Delta) %*% I1 %*% Delta, where I1 is the observed information of the
-#      saturated model, evaluated at the model-implied moments
-#   2) the derivative of t(Delta) %*% g, where g (the gradient with respect
-#      to the model-implied moments) is kept fixed
-#
-# both I1 and g need only one loop over the missing patterns, while the
-# numerical approximation of the full Hessian needs 4 x npar loops
-#
-# returns a list with part 1 (hessian), and g (omega, see lav_model_omega()),
-# or NULL if this is not available for this model
-lav_model_hessian_fiml <- function(lavmodel = NULL,
-                                   lavsamplestats = NULL,
-                                   lavdata = NULL,
-                                   group_weight = TRUE,
-                                   ceq_simple = FALSE) {
-  if (is.null(lavdata) || lavdata@nlevels > 1L ||
-      !lavsamplestats@missing.flag ||
-      lavmodel@estimator != "ML" ||
-      !lavmodel@meanstructure ||
-      lavmodel@categorical ||
-      lavmodel@conditional.x ||
-      lavmodel@composites ||
-      lavmodel@correlation ||
-      lavmodel@group.w.free ||
-      lav_model_rs_flag(lavmodel)) {
-    return(NULL)
+# can the hessian be computed as t(Delta) A1 Delta (analytic) plus a
+# (numerical) term for the second derivatives of the model-implied moments?
+# (see lav_model_hessian()): single-level ML with missing values, where the
+# gradient uses the 'omega' approach
+lav_model_hessian_mi_flag <- function(lavmodel = NULL,
+                                      lavsamplestats = NULL,
+                                      lavdata = NULL,
+                                      group_weight = FALSE) {
+  if (is.null(lavdata) || is.null(lavsamplestats)) {
+    return(FALSE)
   }
+  # with missing values, the patterns are already weighted by nobs/ntotal
+  # (see lav_model_omega()), and the callers use group_weight = FALSE
+  # (group.w.free = TRUE is fine here, unlike in
+  # lav_model_info_mi_stream_flag(): see lav_model_hessian())
+  !group_weight &&
+    lavmodel@estimator == "ML" &&
+    lavdata@nlevels == 1L &&
+    lavsamplestats@missing.flag &&
+    lavmodel@meanstructure &&
+    !lavmodel@conditional.x &&
+    # correlation = TRUE: only in the Delta-augmented mode (free ~*~
+    # scaling parameters), where the gradient is crossprod(Delta, g)
+    (!lavmodel@correlation || lav_model_delta_free(lavmodel)) &&
+    !lav_model_rs_flag(lavmodel)
+}
 
-  sigma_hat <- lav_model_sigma(lavmodel = lavmodel, extra = TRUE)
-  mu_hat <- lav_model_mu(lavmodel = lavmodel)
-  if (!all(vapply(sigma_hat, function(x) isTRUE(attr(x, "po")), NA))) {
-    return(NULL)
+# the same, if conditional.x = TRUE (the gradient with missing values does
+# not depend on group_weight in this case)
+lav_model_hessian_mi_condx_flag <- function(lavmodel = NULL,
+                                            lavsamplestats = NULL,
+                                            lavdata = NULL) {
+  if (is.null(lavdata) || is.null(lavsamplestats)) {
+    return(FALSE)
   }
-
-  out <- try({
-    omega <- lav_model_omega(
-      sigma_hat = sigma_hat, mu_hat = mu_hat,
-      lavsamplestats = lavsamplestats,
-      estimator = "ML",
-      meanstructure = TRUE
-    )
-
-    delta <- lav_model_delta(lavmodel = lavmodel)
-    if (ceq_simple && lavmodel@ceq.simple.only) {
-      delta <- lapply(delta, function(x) x %*% lavmodel@ceq.simple.K)
-    }
-    hessian <- 0
-    for (g in seq_len(lavsamplestats@ngroups)) {
-      info <- -lav_mvnorm_missing_logl_hessian_samplestats(
-        yp = lavsamplestats@missing[[g]],
-        mu = as.numeric(mu_hat[[g]]), sigma_1 = sigma_hat[[g]]
-      ) / lavsamplestats@ntotal
-      # as in lav_model_grad()
-      if (group_weight) {
-        info <- info * lavsamplestats@nobs[[g]] / lavsamplestats@ntotal
-      }
-      hessian <- hessian + crossprod(delta[[g]], info %*% delta[[g]])
-    }
-    list(hessian = hessian, omega = omega)
-  }, silent = TRUE)
-
-  if (inherits(out, "try-error") || !all(is.finite(out$hessian))) {
-    return(NULL)
-  }
-
-  out
+  lavmodel@estimator == "ML" &&
+    lavdata@nlevels == 1L &&
+    lavsamplestats@missing.flag &&
+    lavmodel@conditional.x &&
+    !lavmodel@correlation &&
+    !lav_model_rs_flag(lavmodel)
 }

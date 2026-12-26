@@ -261,13 +261,16 @@ lav_fit_catml_dwls <- function(lavobject, nonpd = "na") {
 # so are the correction traces k (as for the Satorra-Bentler difference
 # test), giving c.hat3 = (k_h0 - k_h1) / (df3_h0 - df3_h1). The same holds
 # for the baseline quantities (baseline-vs-h1).
-#
-# baseline: if FALSE, skip the baseline quantities (XX3.null, df3.null and
-# c.hat3.null are then NA); only CFI/TLI need them, and they are expensive
-#
-# cache: optional environment, used to share the h0 and h1 ingredients (which
-# are the same for all robust fit indices) between calls for the same object
 
+#
+# baseline: if FALSE, the baseline model is not needed (RMSEA, GFI): the
+# '.null' elements are NA
+#
+# cache: an (optional) environment, created by the caller (lav_fit()), to
+# store the ingredients of the h0 (and h1) model: the robust CFI/TLI, RMSEA
+# and GFI need the same ingredients, and they are expensive if there are
+# many missing patterns; the cache is only valid for a single call of
+# fitMeasures() (same lavobject, same h1_model)
 lav_fit_fiml_corrected <- function(lavobject, baseline_model,
                                    version = "V3", h1_model = NULL,
                                    baseline = TRUE, cache = NULL) {
@@ -291,39 +294,39 @@ lav_fit_fiml_corrected <- function(lavobject, baseline_model,
     return(empty_list)
   }
 
-  # reuse the ingredients of a previous call (if any)
-  fiml_k <- function(name, fit) {
-    name <- paste(name, version, sep = ".")
-    if (!is.null(cache) && !is.null(cache[[name]])) {
-      return(cache[[name]])
-    }
-    out <- lav_fit_fiml_k(fit, version = version)
-    if (!is.null(cache)) {
-      cache[[name]] <- out
-    }
-    out
+  # h0 model (computed only once per call of fitMeasures())
+  cache_key <- paste0("fiml_", version)
+  cached <- NULL
+  if (is.environment(cache)) {
+    cached <- cache[[cache_key]]
   }
-
-  # h0 model
-  h0 <- fiml_k("h0", lavobject)
-  if (is.null(h0)) {
-    return(empty_list)
-  }
-
-  # user-provided h1 model? (computed from its own saturated-model
-  # information, so that its variable order does not need to match the
-  # one of lavobject)
-  h1 <- NULL
-  if (!is.null(h1_model)) {
-    stopifnot(inherits(h1_model, "lavaan"))
-    if (h1_model@Options$conditional.x ||
-      h1_model@Data@nlevels > 1L ||
-      is.null(h1_model@h1$implied$cov[[1]])) {
+  if (!is.null(cached)) {
+    h0 <- cached$h0
+    h1 <- cached$h1
+  } else {
+    h0 <- lav_fit_fiml_k(lavobject, version = version)
+    if (is.null(h0)) {
       return(empty_list)
     }
-    h1 <- fiml_k("h1", h1_model)
-    if (is.null(h1)) {
-      return(empty_list)
+
+    # user-provided h1 model? (computed from its own saturated-model
+    # information, so that its variable order does not need to match the
+    # one of lavobject)
+    h1 <- NULL
+    if (!is.null(h1_model)) {
+      stopifnot(inherits(h1_model, "lavaan"))
+      if (h1_model@Options$conditional.x ||
+        h1_model@Data@nlevels > 1L ||
+        is.null(h1_model@h1$implied$cov[[1]])) {
+        return(empty_list)
+      }
+      h1 <- lav_fit_fiml_k(h1_model, version = version)
+      if (is.null(h1)) {
+        return(empty_list)
+      }
+    }
+    if (is.environment(cache)) {
+      assign(cache_key, list(h0 = h0, h1 = h1), envir = cache)
     }
   }
 
@@ -337,7 +340,14 @@ lav_fit_fiml_corrected <- function(lavobject, baseline_model,
   }
 
   # convert to lavaan 'scaling.factor'
-  c_hat3 <- k_fimlc / df3
+  if (df3 == 0) {
+    # saturated model (df == 0): the scaling factor is undefined (k_fimlc is
+    # zero, up to rounding errors: 0/0); the scaled statistic equals the
+    # unscaled one (which is zero)
+    c_hat3 <- 1
+  } else {
+    c_hat3 <- k_fimlc / df3
+  }
   xx3_scaled <- xx3 / c_hat3
 
   # collect temp results
@@ -348,6 +358,7 @@ lav_fit_fiml_corrected <- function(lavobject, baseline_model,
     c.hat3.null = as.numeric(NA)
   )
 
+  # no baseline model needed?
   if (!baseline) {
     return(out)
   }
@@ -356,10 +367,11 @@ lav_fit_fiml_corrected <- function(lavobject, baseline_model,
   if (!is.null(baseline_model)) {
     fit_b <- baseline_model
   } else {
-    # we only need the parameter estimates: skip the test statistic, which
-    # may need the (numerical) hessian of the baseline model
-    lavobject@Options$test <- "none"
-    fit_b <- try(lav_object_independence(lavobject), silent = TRUE)
+    # we only need the parameter estimates of the baseline model (not its
+    # test statistics, which are expensive if the test is a robust one)
+    lavobject_b <- lavobject
+    lavobject_b@Options$test <- "none"
+    fit_b <- try(lav_object_independence(lavobject_b), silent = TRUE)
   }
 
   if (inherits(fit_b, "try-error")) {
