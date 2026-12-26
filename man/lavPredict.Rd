@@ -182,11 +182,13 @@ lowest (or highest) category, the ML estimate is minus (or plus) infinity. If
 these scores, with \code{NA} as the standard error; they are not used to
 compute the transformation if \code{transform = TRUE}. The other methods return
 \code{NA}, or a large value that only depends on the very weak prior that is
-added to stabilize the computations. In models with cross-loadings, there may
-be a few cases where the ML estimate is only infinite for a combination of
-latent variables; these are not detected, and have a large (finite) score, with
-a very large standard error. Use \code{method = "EBM"} or \code{"EAP"} if
-finite scores are needed for all cases.}
+added to stabilize the computations. In models with cross-loadings, the ML
+estimate can also be infinite for a combination of latent variables; if the
+score of a latent variable could go to both minus and plus infinity, it is
+\code{NA}. Note that this may depend on the sign of a very small
+cross-loading, and that finite ML scores can be very large. Use
+\code{method = "EBM"} or \code{"EAP"} if finite scores are needed for all
+cases.}
 \item{eta}{An optional matrix, vector or list, containing latent variable
   values. Used for computations when \code{type = "ov"},
   \code{"yhat"}, \code{"resid"} or \code{"fy"}; if not provided, the factor

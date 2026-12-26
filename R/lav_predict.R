@@ -2336,47 +2336,214 @@ lav_predict_batch_ghk <- function(lo = NULL, up = NULL, l_chol = NULL,
   out
 }
 
-# ML scores without a finite solution: if the likelihood never decreases when
-# latent variable j goes to plus (or minus) infinity, whatever the values of
-# the other latent variables, then the ML estimate is infinite. This is the case
-# if all the (observed) items that load on j are ordered, and in the highest
-# (or lowest) category, taking the sign of the loading into account. In the
-# limit, the probability of these items is one (also given items with
-# correlated residuals), so that the other latent variables only depend on the
-# remaining items: the infinite items are treated as missing, and the remaining
-# items are checked again (as they may now be extreme).
+# ML scores without a finite solution. Let d be a direction in the space of the
+# latent variables, and lambda_i the loadings of (observed) item i. The
+# likelihood never decreases in this direction if
+#
+#   lambda_i' d  = 0  for a numeric item, or a category in the middle
+#   lambda_i' d >= 0  for the highest category
+#   lambda_i' d <= 0  for the lowest category
+#
+# If this is the case, and if lambda_i' d is not zero for at least one item, the
+# likelihood has no (finite) maximum (as for separation in logistic regression).
+# In the limit, the probability of the items with lambda_i' d != 0 is one (also
+# given items with correlated residuals), so that these items are treated as
+# missing, and the remaining items are checked again.
+#
+# First, use the directions that only involve a single latent variable: these
+# are found for all cases at once (for example, all the scores are Inf if all
+# the items are in the highest category, and all the loadings are positive).
+# If there are cross-loadings, a direction may also involve several latent
+# variables: see lav_predict_batch_direction().
+#
 # Returns dat, with
 #   infinite:     ncase x nfac matrix, with -1, 0 or 1
-#   undetermined: ncase x nfac matrix: no items are left for this variable
-# Not found: an infinite solution in a direction that involves more than one
-# latent variable at the same time (only possible with cross-loadings)
+#   undetermined: ncase x nfac matrix: the score may go to both minus and plus
+#                 infinity, or no items are left for this latent variable
 lav_predict_batch_extreme <- function(dat = NULL) {
   y <- dat$y
-  up_ok <- down_ok <- is.na(y)
+  lambda <- dat$lambda
+  nonzero <- lambda != 0
+  # 1: highest category, -1: lowest category, 0: otherwise
+  extreme <- matrix(0, nrow(y), ncol(y))
   for (v in dat$ord_idx) {
-    up_ok[, v] <- up_ok[, v] | dat$upper[, v] == Inf
-    down_ok[, v] <- down_ok[, v] | dat$lower[, v] == -Inf
+    extreme[, v] <- (dat$upper[, v] == Inf) - (dat$lower[, v] == -Inf)
   }
-  pos <- dat$lambda > 0
-  neg <- dat$lambda < 0
-  infinite <- matrix(0, nrow(y), ncol(pos))
-  nitem_all <- nitem <- (!is.na(y)) %*% (pos | neg)
-  repeat {
-    up <- (!up_ok) %*% pos + (!down_ok) %*% neg == 0
-    down <- (!down_ok) %*% pos + (!up_ok) %*% neg == 0
-    found <- nitem > 0 & infinite == 0 & up != down
-    if (!any(found)) break
-    infinite[found] <- up[found] - down[found]
-    drop <- tcrossprod(found, pos | neg) > 0
-    y[drop] <- NA
-    up_ok[drop] <- down_ok[drop] <- TRUE
-    nitem <- (!is.na(y)) %*% (pos | neg)
+  obs <- !is.na(y)
+  extreme[!obs] <- 0
+  infinite <- matrix(0, nrow(y), ncol(lambda))
+  both <- infinite != 0
+  nitem_all <- obs %*% nonzero
+
+  # directions with a single latent variable
+  nup <- (extreme == 1) %*% (lambda > 0) + (extreme == -1) %*% (lambda < 0)
+  ndown <- (extreme == -1) %*% (lambda > 0) + (extreme == 1) %*% (lambda < 0)
+  found <- nitem_all > 0 & (nup == nitem_all | ndown == nitem_all)
+  infinite[found] <- ifelse(nup[found] == nitem_all[found], 1, -1)
+  drop <- tcrossprod(found, nonzero) > 0
+  obs[drop] <- FALSE
+  extreme[drop] <- 0
+
+  # directions with several latent variables
+  while (any(rowSums(nonzero) > 1L)) {
+    nitem <- obs %*% nonzero
+    todo <- lav_predict_batch_undecided(obs, extreme, lambda)
+    if (length(todo) == 0L) break
+    # cases with the same pattern share the computations
+    id <- lav_predict_row_id(cbind(
+      extreme[todo, , drop = FALSE], obs[todo, , drop = FALSE],
+      infinite[todo, , drop = FALSE], both[todo, , drop = FALSE]
+    ))
+    changed <- FALSE
+    for (rows in split(todo, match(id, unique(id)))) {
+      i <- rows[1L]
+      items <- which(obs[i, ])
+      tmp <- lav_predict_batch_direction(
+        lambda = lambda[items, , drop = FALSE], extreme = extreme[i, items],
+        test = which(infinite[i, ] == 0 & !both[i, ] & nitem[i, ] > 0)
+      )
+      if (!any(tmp$drop)) next
+      changed <- TRUE
+      for (j in which(tmp$sign != 0)) {
+        infinite[rows, j] <- tmp$sign[j]
+      }
+      both[rows, tmp$both] <- TRUE
+      obs[rows, items[tmp$drop]] <- FALSE
+      extreme[rows, items[tmp$drop]] <- 0
+    }
+    if (!changed) break
   }
-  dat$y <- y
-  dat$na_idx <- which(is.na(y))
+
+  dat$y[!obs] <- NA
+  dat$na_idx <- which(is.na(dat$y))
   dat$infinite <- infinite
-  dat$undetermined <- nitem_all > 0 & nitem == 0 & infinite == 0
+  dat$undetermined <- both |
+    (nitem_all > 0 & obs %*% nonzero == 0 & infinite == 0)
   dat
+}
+
+# the cases for which lav_predict_batch_extreme() needs a closer look. For all
+# other cases, d = 0 is the only possible direction: d_j must be zero if there
+# is an item in the middle, or two items that need a different sign, where j is
+# the only latent variable (with d_j not yet known to be zero) for these items
+lav_predict_batch_undecided <- function(obs = NULL, extreme = NULL,
+                                        lambda = NULL) {
+  nonzero <- lambda != 0
+  open <- obs %*% nonzero > 0 # d_j may be different from zero
+  repeat {
+    single <- obs & tcrossprod(open, nonzero) == 1
+    middle <- (single & extreme == 0) %*% nonzero > 0
+    up <- (single & extreme == 1) %*% (lambda > 0) +
+      (single & extreme == -1) %*% (lambda < 0) > 0
+    down <- (single & extreme == -1) %*% (lambda > 0) +
+      (single & extreme == 1) %*% (lambda < 0) > 0
+    zero <- open & (middle | (up & down))
+    if (!any(zero)) break
+    open[zero] <- FALSE
+  }
+  which(rowSums(open) > 0L & rowSums(extreme != 0) > 0L)
+}
+
+# for a single case: find the directions d as defined above; for the latent
+# variables in 'test': can d_j be positive, or negative (sign), or both?
+# drop: the items with lambda_i' d != 0 for (at least) one of the directions
+lav_predict_batch_direction <- function(lambda = NULL, extreme = NULL,
+                                        test = integer(0L)) {
+  out <- list(sign = numeric(ncol(lambda)), both = integer(0L),
+              drop = logical(nrow(lambda)))
+  a <- lambda * ifelse(extreme < 0, -1, 1) # now a_i' d = 0, or a_i' d >= 0
+  a <- a / pmax(sqrt(rowSums(a * a)), .Machine$double.xmin)
+  equal <- extreme == 0
+
+  # d = basis z, where a_i' d = 0 for all equality constraints
+  basis <- diag(ncol(lambda))
+  repeat {
+    g <- a %*% basis
+    size <- sqrt(rowSums(g * g))
+    used <- size > 1e-08
+    g[used, ] <- g[used, , drop = FALSE] / size[used]
+    g[!used, ] <- 0
+    if (!any(used)) {
+      return(out)
+    }
+    # a_i' d >= 0 and -a_i' d >= 0: also an equality constraint
+    equal <- equal | (used & rowSums(tcrossprod(g) < -1 + 1e-12) > 0L)
+    new <- which(equal & used)
+    if (length(new) == 0L) break
+    qr_g <- qr(t(g[new, , drop = FALSE]))
+    if (qr_g$rank == ncol(basis)) {
+      return(out)
+    }
+    basis <- basis %*%
+      qr.Q(qr_g, complete = TRUE)[, -seq_len(qr_g$rank), drop = FALSE]
+  }
+
+  # find z, with g z >= 0 and target' z > 0 (or return NULL): the projection of
+  # target on the cone g z >= 0, which is only zero if there is no such z
+  g_used <- g[used, , drop = FALSE]
+  find_z <- function(target) {
+    size <- sqrt(sum(target * target))
+    if (size < 1e-08) {
+      return(NULL)
+    }
+    z <- lav_predict_cone_projection(g_used, target / size)
+    size <- sqrt(sum(z * z))
+    if (size < 1e-07) NULL else z / size
+  }
+
+  z <- find_z(colSums(g_used))
+  if (is.null(z)) {
+    return(out)
+  }
+  out$drop <- as.numeric(g %*% z) > 1e-07
+  for (j in test) {
+    z_up <- find_z(basis[j, ])
+    z_down <- find_z(-basis[j, ])
+    if (!is.null(z_up) && !is.null(z_down)) {
+      out$both <- c(out$both, j)
+    } else {
+      out$sign[j] <- (!is.null(z_up)) - (!is.null(z_down))
+    }
+    for (z in list(z_up, z_down)) {
+      if (!is.null(z)) {
+        out$drop <- out$drop | as.numeric(g %*% z) > 1e-07
+      }
+    }
+  }
+  out
+}
+
+# projection of x on the cone g z >= 0: z = x + g' u, where u >= 0 minimizes the
+# length of z (non-negative least squares; the active set algorithm of Lawson &
+# Hanson, 1974). For narrow cones, this is more reliable than solve.QP(), which
+# may not find a solution due to rounding errors
+lav_predict_cone_projection <- function(g = NULL, x = NULL) {
+  u <- numeric(nrow(g))
+  active <- logical(nrow(g))
+  z <- x
+  for (iter in seq_len(10L * nrow(g))) {
+    violation <- -as.numeric(g %*% z)
+    violation[active] <- 0
+    if (max(violation) < 1e-12) break
+    active[which.max(violation)] <- TRUE
+    while (any(active)) {
+      u_new <- numeric(length(u))
+      u_new[active] <- qr.coef(qr(t(g[active, , drop = FALSE])), -x)
+      u_new[is.na(u_new)] <- 0
+      neg <- which(active & u_new <= 0)
+      if (length(neg) == 0L) break
+      # go to the boundary, and drop (at least) one element
+      alpha <- u[neg] / pmax(u[neg] - u_new[neg], .Machine$double.xmin)
+      u <- u + min(alpha) * (u_new - u)
+      active[neg[which.min(alpha)]] <- FALSE
+      active[active & u <= 0] <- FALSE
+      u[!active] <- 0
+      u_new <- u
+    }
+    u <- u_new
+    z <- x + as.numeric(crossprod(g, u))
+  }
+  z
 }
 
 # cholesky factors L (A = L L') of ncase symmetric matrices, stored as rows
