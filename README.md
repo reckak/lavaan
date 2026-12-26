@@ -5,7 +5,8 @@
 > (`missing = "ml"`) and factor scores with categorical data (`lavPredict()`)
 > faster. For categorical data, `lavPredict()` uses a different default method
 > than the official version, so the scores can differ slightly (typically in
-> the fourth decimal); use `optim_method = "bfgs"` for the official default.
+> the fourth decimal), and ML scores without a finite solution are `-Inf` or
+> `Inf`; use `optim_method = "bfgs"` for the official default.
 > The changes were written with the help of an AI tool (Claude) and have not
 > been reviewed by the lavaan authors.
 > Unless you need these changes, please use the official version.
