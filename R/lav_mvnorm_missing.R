@@ -963,64 +963,27 @@ lav_mvnorm_missing_logl_hessian_samplestats <- # nolint
       sinv_method = sinv_method
     )
 
-    # the observed information is a sum over the patterns of
-    #   i11 = S, i21 = D'(m %x% S), i22 = 0.5 * D'(S %x% T)D
-    # (see lav_mvn_mi_info_obs_pattern() for a single pattern); instead of
-    # forming the (p^2 x p^2) kronecker products for each pattern, we store
-    # m, vech(S) and vech(T) as the rows of three matrices, so that all the
-    # products we need, summed over the patterns, follow from two crossprods
-    pstar <- p_1 * (p_1 + 1L) / 2L
-    vech_idx <- lav_mat_vech_idx(p_1)
-    m_pat <- matrix(0, pat_n, p_1)
-    s_pat <- matrix(0, pat_n, pstar)
-    t_pat <- matrix(0, pat_n, pstar)
-    freq <- numeric(pat_n)
-
-    # for each pattern, compute sigma.inv
+    # the ingredients per pattern
+    pat <- vector("list", pat_n)
     for (p in seq_len(pat_n)) {
-      # observed variables
       var_idx <- yp[[p]]$var.idx
-      freq[p] <- yp[[p]]$freq
-
-      # invert Sigma for this pattern
-      sigma_inv_1 <- lav_mvn_mi_pattern_inv(
-        sigma_inv = sigma_inv, na_idx = which(!var_idx)
+      pat[[p]] <- list(
+        var_idx = var_idx,
+        # invert Sigma for this pattern
+        sigma_inv_1 = lav_mvn_mi_pattern_inv(
+          sigma_inv = sigma_inv, na_idx = which(!var_idx)
+        ),
+        freq = yp[[p]]$freq, my = yp[[p]]$MY, sy = yp[[p]]$SY
       )
-
-      yc <- yp[[p]]$MY - mu[var_idx]
-      w_tilde <- yp[[p]]$SY + tcrossprod(yc)
-
-      s_full <- t_full <- matrix(0, p_1, p_1)
-      s_full[var_idx, var_idx] <- sigma_inv_1
-      t_full[var_idx, var_idx] <- sigma_inv_1 %*%
-        (2 * w_tilde - sigma_1[var_idx, var_idx, drop = FALSE]) %*%
-        sigma_inv_1
-
-      m_pat[p, var_idx] <- sigma_inv_1 %*% yc
-      s_pat[p, ] <- s_full[vech_idx]
-      t_pat[p, ] <- t_full[vech_idx]
     }
 
-    # sum over patterns
-    ms <- crossprod(m_pat * freq, s_pat) # p x pstar
-    st <- crossprod(s_pat * freq, t_pat) # pstar x pstar
-
-    # rearrange as sum(m %x% S) and sum(S %x% T)
-    pos <- lav_mat_vech_rev(seq_len(pstar)) # element -> vech position
-    idx1 <- rep(seq_len(p_1), each = p_1)
-    idx2 <- rep(seq_len(p_1), times = p_1)
-    m_kron_s <- matrix(
-      ms[cbind(rep(idx1, times = p_1), as.vector(pos[idx2, ]))],
-      p_1 * p_1, p_1
+    # observed-information blocks, summed over the patterns
+    info <- lav_mvn_mi_info_sum(
+      pat = pat, p_1 = p_1, mu = mu, sigma_1 = sigma_1
     )
-    s_kron_t <- st[cbind(
-      as.vector(pos[idx1, idx1]), as.vector(pos[idx2, idx2])
-    )]
-    dim(s_kron_t) <- c(p_1 * p_1, p_1 * p_1)
-
-    h11 <- lav_mat_vech_rev(colSums(s_pat * freq))
-    h21 <- lav_mat_dup_pre(m_kron_s)
-    h22 <- 0.5 * lav_mat_dup_pre_post(s_kron_t)
+    h11 <- info$i11
+    h21 <- info$i21
+    h22 <- info$i22
 
     h12 <- t(h21)
 
@@ -1065,12 +1028,168 @@ lav_mvn_mi_info_expected <- function(y = NULL,
                                      x_idx = integer(0L),
                                      sigma_inv = NULL,
                                      sinv_method = "eigen") {
-  p_1 <- NCOL(y)
+  terms <- lav_mvn_mi_info_terms(
+    type = "expected", y = y, mp = mp, wt = wt, mu = mu,
+    sigma_1 = sigma_1, x_idx = x_idx, sigma_inv = sigma_inv,
+    sinv_method = sinv_method
+  )
+  p_1 <- terms$p_1
 
+  # information blocks, summed over the patterns
+  info <- lav_mvn_mi_info_sum(
+    pat = terms$pat, p_1 = p_1, mu = terms$mu, sigma_1 = sigma_1
+  )
+  i11 <- info$i11
+  i21 <- info$i21
+  i22 <- info$i22
+
+  out <- rbind(
+    cbind(i11, t(i21)),
+    cbind(i21, i22)
+  ) / terms$n
+
+  # fixed.x?
+  out <- lav_mvn_zero_x_idx(out,
+    n = p_1, x_idx = x_idx,
+    meanstructure = TRUE
+  )
+
+  out
+}
+
+# the blocks of the (expected or observed) information of the saturated
+# model, summed over the missing patterns (not divided by N):
+#
+#   i11 = sum_p f_p S_p
+#   i21 = sum_p f_p D' (t_p %x% S_p)
+#   i22 = sum_p f_p 0.5 D' (S_p %x% T_p) D
+#
+# where S_p is the (zero-padded) inverse of the observed part of Sigma,
+# t_p = S_p (my_p - mu) and T_p = S_p (2 W_p - Sigma) S_p, with W_p = sy_p +
+# (my_p - mu)(my_p - mu)'; if my is NULL for a pattern, t_p = 0 and T_p =
+# S_p (the expected information); see lav_mvn_mi_info_obs_pattern() for a
+# single pattern
+#
+# pat: a list with (per pattern) var_idx, sigma_inv_1, freq, my, sy (see
+# lav_mvn_mi_info_terms())
+#
+# the kronecker products are not formed per pattern: the elements of
+# sum_p f_p (S_p %x% T_p) are the elements of crossprod(SS, TT), where the
+# rows of SS and TT are f_p vec(S_p) and vec(T_p); the duplication matrix
+# is applied only once
+lav_mvn_mi_info_sum <- function(pat = NULL,
+                                p_1 = NULL,
+                                mu = NULL,
+                                sigma_1 = NULL,
+                                max_elements = 2e7) {
+  # S and T are symmetric: only store (and multiply) their vech() elements
+  pstar <- p_1 * (p_1 + 1L) / 2L
+  vech_idx <- lav_mat_vech_idx(p_1)
+  # the vech() position of each element of vec()
+  pos <- as.vector(lav_mat_vech_rev(seq_len(pstar)))
+  p2 <- p_1 * p_1
+  npat <- length(pat)
+  i11 <- matrix(0, p_1, p_1)
+  k21 <- matrix(0, p2, p_1)
+  k22 <- matrix(0, p2, p2)
+
+  # chunks of patterns (to limit the memory that is needed)
+  chunk <- max(1L, as.integer(max_elements %/% pstar))
+  for (start in seq.int(1L, npat, by = chunk)) {
+    idx <- start:min(npat, start + chunk - 1L)
+    ss <- matrix(0, length(idx), pstar)
+    tt <- matrix(0, length(idx), pstar)
+    tm <- matrix(0, length(idx), p_1)
+    for (i in seq_along(idx)) {
+      this <- pat[[idx[i]]]
+      var_idx <- this$var_idx
+      s_inv <- matrix(0, p_1, p_1)
+      s_inv[var_idx, var_idx] <- this$sigma_inv_1
+      ss[i, ] <- this$freq * s_inv[vech_idx]
+      if (is.null(this$my)) {
+        tt[i, ] <- s_inv[vech_idx]
+      } else {
+        diff <- this$my - mu[var_idx]
+        tm[i, var_idx] <- this$sigma_inv_1 %*% diff
+        w_tilde <- this$sy + tcrossprod(diff)
+        t_inv <- matrix(0, p_1, p_1)
+        t_inv[var_idx, var_idx] <- this$sigma_inv_1 %*%
+          (2 * w_tilde - sigma_1[var_idx, var_idx, drop = FALSE]) %*%
+          this$sigma_inv_1
+        tt[i, ] <- t_inv[vech_idx]
+      }
+    }
+    i11 <- i11 + matrix(colSums(ss)[pos], p_1, p_1)
+    # (t %x% S)[(a,i), j] = t_a S_ij
+    k21 <- k21 + matrix(
+      aperm(
+        array(crossprod(ss, tm)[pos, ], c(p_1, p_1, p_1)), c(1L, 3L, 2L)
+      ),
+      p2, p_1
+    )
+    # (S %x% T)[(i,k), (j,l)] = S_ij T_kl
+    k22 <- k22 + matrix(
+      aperm(
+        array(crossprod(ss, tt)[pos, pos], c(p_1, p_1, p_1, p_1)),
+        c(3L, 1L, 4L, 2L)
+      ),
+      p2, p2
+    )
+  }
+
+  list(
+    i11 = i11,
+    i21 = lav_mat_dup_pre(k21),
+    i22 = 0.5 * lav_mat_dup_pre_post(k22)
+  )
+}
+
+# the ingredients of the (expected or observed) information, per missing
+# pattern: the observed variables (var_idx), the inverse of the observed part
+# of Sigma (sigma_inv_1), the (weighted) number of cases (freq), and the
+# sample statistics of the pattern (my, sy) that enter the observed
+# information (see lav_mvn_mi_info_obs_pattern())
+# - type = "observed": my and sy are the mean and the covariance matrix of
+#   the cases of the pattern (yp is needed)
+# - type = "expected": my and sy are NULL (the information of the pattern is
+#   then the complete-data expected information for the observed variables),
+#   unless there are fixed x variables (x_idx) and mu is provided: my and sy
+#   are then the expectation of these statistics, given the values of the x
+#   variables of the cases in the pattern (y and mp are needed)
+lav_mvn_mi_info_terms <- function(type = "expected",
+                                  y = NULL,
+                                  mp = NULL,
+                                  wt = NULL,
+                                  yp = NULL,
+                                  mu = NULL,
+                                  sigma_1 = NULL,
+                                  x_idx = integer(0L),
+                                  sigma_inv = NULL,
+                                  sinv_method = "eigen") {
   sigma_inv <- lav_mvn_sigma_inv(
     sigma_1 = sigma_1, sigma_inv = sigma_inv,
     sinv_method = sinv_method
   )
+
+  if (type == "observed") {
+    p_1 <- length(yp[[1]]$var.idx)
+    pat <- vector("list", length(yp))
+    for (p in seq_along(yp)) {
+      var_idx <- yp[[p]]$var.idx
+      pat[[p]] <- list(
+        var_idx = var_idx,
+        sigma_inv_1 = lav_mvn_mi_pattern_inv(
+          sigma_inv = sigma_inv, na_idx = which(!var_idx)
+        ),
+        freq = yp[[p]]$freq, my = yp[[p]]$MY, sy = yp[[p]]$SY
+      )
+    }
+    n <- sum(sapply(yp, "[[", "freq")) # implicitly: removed empty cases!
+    return(list(n = n, p_1 = p_1, mu = as.numeric(mu), pat = pat))
+  }
+
+  # expected
+  p_1 <- NCOL(y)
 
   # missing patterns
   if (is.null(mp)) {
@@ -1089,11 +1208,7 @@ lav_mvn_mi_info_expected <- function(y = NULL,
     is_x[x_idx] <- TRUE
   }
 
-  i11 <- matrix(0, p_1, p_1)
-  i21 <- matrix(0, p_1 * (p_1 + 1) / 2, p_1)
-  i22 <- matrix(0, p_1 * (p_1 + 1) / 2, p_1 * (p_1 + 1) / 2)
-
-  # for each pattern, compute sigma.inv
+  pat <- vector("list", mp$npatterns)
   for (p in seq_len(mp$npatterns)) {
     # observed variables
     var_idx <- mp$pat[p, ]
@@ -1114,11 +1229,10 @@ lav_mvn_mi_info_expected <- function(y = NULL,
     }
 
     if (length(xo) == 0L) {
-      s_inv <- matrix(0, p_1, p_1)
-      s_inv[var_idx, var_idx] <- sigma_inv_1
-
-      i11 <- i11 + freq * s_inv
-      i22 <- i22 + freq * lav_mvn_kron_dup_half(s_inv)
+      pat[[p]] <- list(
+        var_idx = var_idx, sigma_inv_1 = sigma_inv_1, freq = freq,
+        my = NULL, sy = NULL
+      )
     } else {
       mu_p <- mu[var_idx]
       sigma_p <- sigma_1[var_idx, var_idx, drop = FALSE]
@@ -1139,29 +1253,243 @@ lav_mvn_mi_info_expected <- function(y = NULL,
       w_p <- sigma_p - beta_p %*% sigma_p[xo, , drop = FALSE] +
         beta_p %*% w_xx %*% t(beta_p)
 
-      info <- lav_mvn_mi_info_obs_pattern(
-        sigma_inv_1 = sigma_inv_1, var_idx = var_idx, p_1 = p_1,
-        my = mu_p + d_p, sy = w_p - tcrossprod(d_p),
-        mu = mu, sigma_1 = sigma_1
+      pat[[p]] <- list(
+        var_idx = var_idx, sigma_inv_1 = sigma_inv_1, freq = freq,
+        my = mu_p + d_p, sy = w_p - tcrossprod(d_p)
       )
-
-      i11 <- i11 + freq * info$i11
-      i21 <- i21 + freq * info$i21
-      i22 <- i22 + freq * info$i22
     }
   }
 
-  out <- rbind(
-    cbind(i11, t(i21)),
-    cbind(i21, i22)
-  ) / n
+  list(n = n, p_1 = p_1, mu = mu, pat = pat)
+}
 
-  # fixed.x?
-  out <- lav_mvn_zero_x_idx(out,
-    n = p_1, x_idx = x_idx,
-    meanstructure = TRUE
+# t(delta) I delta, where I is the (expected or observed) unit information
+# for Mu and vech(Sigma) in the presence of missing values, WITHOUT forming I
+# (see lav_mvn_mi_info_expected() and
+# lav_mvnorm_missing_information_observed_samplestats() for the versions
+# where I is formed: per pattern, they need a kronecker product)
+#
+# - terms: the result of lav_mvn_mi_info_terms()
+# - delta: the jacobian of the model: the rows are Mu and vech(Sigma)
+# - col_idx: if provided, only the columns col_idx of t(delta) I delta are
+#   returned (all the rows), with the diagonal as an attribute ("diag")
+#
+# per pattern, with S the inverse of the observed part of Sigma (padded with
+# zeroes), t = S (my - mu) and T = S (2 W - Sigma) S (W = sy + (my - mu)
+# (my - mu)'; t = 0 and T = S if my is NULL), the information of a single
+# case is, for two columns of delta with means a1, a2 and (symmetric)
+# covariance matrices W1, W2:
+#     a1' S a2 + t' W1 S a2 + t' W2 S a1 + 1/2 tr(W1 T W2 S)
+# every W is first written as a sum of a few terms d * u u' (an eigenvalue
+# decomposition: the derivative of Sigma with respect to a single parameter
+# has a low rank), so that per pattern only S u and T u are needed for the
+# vectors u: O(p^2) per vector, instead of O(p^4) for the kronecker product
+lav_mvn_mi_info_delta <- function(terms = NULL,
+                                  sigma_1 = NULL,
+                                  delta = NULL,
+                                  x_idx = integer(0L),
+                                  col_idx = NULL,
+                                  rank_tol = 1e-12,
+                                  max_p = 40L) {
+  p_1 <- terms$p_1
+  pstar <- p_1 * (p_1 + 1) / 2
+  mu <- terms$mu
+  k <- ncol(delta)
+  stopifnot(nrow(delta) == p_1 + pstar)
+
+  # fixed.x: the rows (and columns) of the x variables are zero
+  not_x <- lav_mat_vech_which_idx(
+    n = p_1, idx = x_idx, add_idx_at_start = TRUE
   )
+  if (length(not_x) > 0L) {
+    delta[not_x, ] <- 0
+  }
 
+  # not too many variables: it is faster to form I after all (all patterns at
+  # once), and to exploit the sparsity of delta; the memory that is needed
+  # is of order p_1^4
+  if (p_1 <= max_p) {
+    info <- lav_mvn_mi_info_sum(
+      pat = terms$pat, p_1 = p_1, mu = mu, sigma_1 = sigma_1
+    )
+    info <- rbind(
+      cbind(info$i11, t(info$i21)),
+      cbind(info$i21, info$i22)
+    ) / terms$n
+    sparse <- lav_mat_sparse_cols(delta)
+    ad <- lav_mat_prod_sparse(info, delta, sparse = sparse)
+    if (is.null(col_idx)) {
+      out <- lav_mat_crossprod_sparse(delta, ad, sparse = sparse)
+      return((out + t(out)) / 2)
+    }
+    out <- lav_mat_crossprod_sparse(
+      delta, ad[, col_idx, drop = FALSE], sparse = sparse
+    )
+    attr(out, "diag") <- colSums(delta * ad)
+    return(out)
+  }
+
+  am <- delta[seq_len(p_1), , drop = FALSE]
+  dv <- delta[p_1 + seq_len(pstar), , drop = FALSE]
+
+  # 1. the covariance part of every column as a sum of terms d * u u'
+  full_idx <- matrix(0L, p_1, p_1)
+  full_idx[lower.tri(full_idx, diag = TRUE)] <- seq_len(pstar)
+  full_idx[upper.tri(full_idx)] <- t(full_idx)[upper.tri(full_idx)]
+  vech_row <- row(full_idx)[lower.tri(full_idx, diag = TRUE)]
+  vech_col <- col(full_idx)[lower.tri(full_idx, diag = TRUE)]
+  u_list <- vector("list", k)
+  d_list <- vector("list", k)
+  for (j in seq_len(k)) {
+    nz <- which(dv[, j] != 0)
+    if (length(nz) == 0L) {
+      next
+    }
+    # only the variables that are involved
+    v_idx <- sort(unique(c(vech_row[nz], vech_col[nz])))
+    w_j <- matrix(dv[full_idx[v_idx, v_idx], j], length(v_idx))
+    if (length(v_idx) == 1L) {
+      ev <- list(values = w_j[1L, 1L], vectors = matrix(1, 1L, 1L))
+    } else {
+      ev <- eigen(w_j, symmetric = TRUE)
+    }
+    keep <- which(abs(ev$values) > rank_tol * max(abs(ev$values)))
+    u_j <- matrix(0, p_1, length(keep))
+    u_j[v_idx, ] <- ev$vectors[, keep, drop = FALSE]
+    u_list[[j]] <- u_j
+    d_list[[j]] <- ev$values[keep]
+  }
+  nr <- vapply(d_list, length, integer(1L))
+  u_mat <- do.call(cbind, c(list(matrix(0, p_1, 0L)), u_list))
+  d_vec <- as.numeric(unlist(d_list))
+  kr <- rep(seq_len(k), nr) # the column of every term
+  r_tot <- length(d_vec)
+
+  # the columns for which I %*% delta is needed
+  if (is.null(col_idx)) {
+    cols <- seq_len(k)
+  } else {
+    cols <- col_idx
+  }
+  rsel <- which(kr %in% cols)
+
+  # for the diagonal: all the pairs of terms within a column
+  if (!is.null(col_idx) && r_tot > 0L) {
+    first <- cumsum(nr) - nr
+    pair_i <- unlist(lapply(which(nr > 0L), function(j) {
+      rep(first[j] + seq_len(nr[j]), times = nr[j])
+    }))
+    pair_j <- unlist(lapply(which(nr > 0L), function(j) {
+      rep(first[j] + seq_len(nr[j]), each = nr[j])
+    }))
+    acc_pair <- numeric(length(pair_i))
+    acc_cross <- numeric(r_tot)
+  }
+
+  # 2. accumulate over the patterns
+  qmat <- matrix(0, p_1, p_1)                 # sum f S
+  vmat <- matrix(0, p_1, length(rsel))        # sum f (S u) (u' t)
+  zmat <- matrix(0, p_1 * p_1, length(rsel))  # sum f vec((T u) (S u)')
+  mmat <- matrix(0, p_1 * p_1, p_1)           # sum f (t %x% S)
+  any_t <- FALSE
+  for (p in seq_along(terms$pat)) {
+    this <- terms$pat[[p]]
+    oi <- which(this$var_idx)
+    po <- length(oi)
+    if (po == 0L) {
+      next
+    }
+    freq <- this$freq
+    s_inv <- this$sigma_inv_1
+    plain <- is.null(this$my)
+    qmat[oi, oi] <- qmat[oi, oi] + freq * s_inv
+
+    u_o <- u_mat[oi, , drop = FALSE]
+    y2 <- s_inv %*% u_o
+    if (plain) {
+      y1 <- y2
+    } else {
+      any_t <- TRUE
+      dm <- this$my - mu[oi]
+      t_vec <- as.numeric(s_inv %*% dm)
+      w_tilde <- this$sy + tcrossprod(dm)
+      t_mat <- s_inv %*%
+        (2 * w_tilde - sigma_1[oi, oi, drop = FALSE]) %*% s_inv
+      y1 <- t_mat %*% u_o
+      ut <- colSums(u_o * t_vec)
+    }
+
+    # positions of the observed (i, j) pairs in vec()
+    pos_o <- as.vector(outer(oi, (oi - 1L) * p_1, "+"))
+    row_i <- rep(seq_len(po), times = po)
+    row_j <- rep(seq_len(po), each = po)
+    if (length(rsel) > 0L) {
+      zmat[pos_o, ] <- zmat[pos_o, ] + freq *
+        (y1[row_i, rsel, drop = FALSE] * y2[row_j, rsel, drop = FALSE])
+    }
+    if (!plain) {
+      if (length(rsel) > 0L) {
+        vmat[oi, ] <- vmat[oi, ] + freq *
+          (y2[, rsel, drop = FALSE] * rep(ut[rsel], each = po))
+      }
+      mmat[pos_o, oi] <- mmat[pos_o, oi] + freq * (t_vec %x% s_inv)
+    }
+
+    # the diagonal
+    if (!is.null(col_idx) && r_tot > 0L) {
+      acc_pair <- acc_pair + freq *
+        colSums(u_o[, pair_i, drop = FALSE] * y1[, pair_j, drop = FALSE]) *
+        colSums(u_o[, pair_j, drop = FALSE] * y2[, pair_i, drop = FALSE])
+      if (!plain) {
+        acc_cross <- acc_cross + freq * ut *
+          colSums(y2 * am[oi, kr, drop = FALSE])
+      }
+    }
+  }
+
+  # 3. I %*% delta[, cols]
+  am_c <- am[, cols, drop = FALSE]
+  mean_out <- qmat %*% am_c
+  cov_out <- matrix(0, p_1 * p_1, length(cols))
+  if (any_t) {
+    cov_out <- cov_out + mmat %*% am_c
+  }
+  if (length(rsel) > 0L) {
+    grp <- match(kr[rsel], cols)
+    tmp <- rowsum.default(t(zmat) * d_vec[rsel], grp, reorder = FALSE)
+    g_idx <- as.integer(rownames(tmp))
+    cov_out[, g_idx] <- cov_out[, g_idx] + 0.5 * t(tmp)
+    if (any_t) {
+      tmp <- rowsum.default(t(vmat) * d_vec[rsel], grp, reorder = FALSE)
+      mean_out[, g_idx] <- mean_out[, g_idx] + t(tmp)
+    }
+  }
+  ad <- rbind(mean_out, lav_mat_dup_pre(cov_out)) / terms$n
+  if (length(not_x) > 0L) {
+    ad[not_x, ] <- 0
+  }
+  out <- crossprod(delta, ad)
+
+  if (is.null(col_idx)) {
+    return((out + t(out)) / 2)
+  }
+
+  # the diagonal of t(delta) I delta
+  out_diag <- colSums(am * (qmat %*% am))
+  if (r_tot > 0L) {
+    tmp <- rowsum.default(
+      0.5 * d_vec[pair_i] * d_vec[pair_j] * acc_pair, kr[pair_i],
+      reorder = FALSE
+    )
+    g_idx <- as.integer(rownames(tmp))
+    out_diag[g_idx] <- out_diag[g_idx] + tmp[, 1L]
+    if (any_t) {
+      tmp <- rowsum.default(2 * d_vec * acc_cross, kr, reorder = FALSE)
+      g_idx <- as.integer(rownames(tmp))
+      out_diag[g_idx] <- out_diag[g_idx] + tmp[, 1L]
+    }
+  }
+  attr(out, "diag") <- out_diag / terms$n
   out
 }
 

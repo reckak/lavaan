@@ -4,6 +4,16 @@
 #
 # 2) by default, we ignore the constraints (we deal with this when we
 #    take the inverse later on)
+#
+# 3) col_idx: if provided, only these columns of the information matrix are
+#    returned (all the rows), with the diagonal of the full matrix as an
+#    attribute ("diag"); this is all that is needed for the modification
+#    indices, where the extended model can have (many) more parameters
+#    than the model itself: the full matrix (which is quadratic in the
+#    number of candidate parameters) is then not formed, if the
+#    information has the form t(Delta) A1 Delta; in all other cases, the
+#    full matrix is computed first; not in combination with extra,
+#    augmented or inverted
 
 lav_model_info <- function(lavmodel = NULL,
                                   lavsamplestats = NULL,
@@ -16,7 +26,12 @@ lav_model_info <- function(lavmodel = NULL,
                                   extra = FALSE,
                                   augmented = FALSE,
                                   inverted = FALSE,
-                                  use_ginv = FALSE) {
+                                  use_ginv = FALSE,
+                                  col_idx = NULL) {
+  if (!is.null(col_idx) && (extra || augmented || inverted)) {
+    lav_msg_stop(gettext(
+      "col_idx cannot be combined with extra, augmented or inverted."))
+  }
 
   information <- lavoptions$information[1] # ALWAYS used the first one
   # caller can control it
@@ -52,7 +67,8 @@ lav_model_info <- function(lavmodel = NULL,
       lavimplied = lavimplied, lavh1 = lavh1,
       lavcache = lavcache, group_weight = group_weight,
       lavoptions = lavoptions, extra = extra,
-      augmented = augmented, inverted = inverted, use_ginv = use_ginv
+      augmented = augmented, inverted = inverted, use_ginv = use_ginv,
+      col_idx = col_idx
     )
   } else if (information == "expected") {
     m_e <- lav_model_info_expected(
@@ -60,7 +76,8 @@ lav_model_info <- function(lavmodel = NULL,
       lavsamplestats = lavsamplestats, lavdata = lavdata,
       lavimplied = lavimplied, lavh1 = lavh1,
       lavcache = lavcache, lavoptions = lavoptions, extra = extra,
-      augmented = augmented, inverted = inverted, use_ginv = use_ginv
+      augmented = augmented, inverted = inverted, use_ginv = use_ginv,
+      col_idx = col_idx
     )
   } else if (information == "first.order") {
     m_e <- lav_model_info_firstorder(
@@ -73,8 +90,23 @@ lav_model_info <- function(lavmodel = NULL,
     )
   }
 
+  # only some columns (and the diagonal)? if this was not handled above,
+  # select them from the full matrix
+  if (!is.null(col_idx) && is.null(attr(m_e, "diag"))) {
+    m_e <- lav_model_info_cols(m_e, col_idx = col_idx)
+  }
+
   # information, augmented information, or inverted information
   m_e
+}
+
+# select the columns col_idx of a (full) information matrix, and keep its
+# diagonal as an attribute
+lav_model_info_cols <- function(information = NULL, col_idx = NULL) {
+  info_diag <- diag(information)
+  information <- information[, col_idx, drop = FALSE]
+  attr(information, "diag") <- info_diag
+  information
 }
 
 # group weights used to combine the per-group (unit) information matrices
@@ -125,8 +157,10 @@ lav_model_info_assemble <- function(lavmodel = NULL,
                                     a1 = NULL,
                                     diagonal =
                                       lavmodel@estimator %in%
-                                        c("DWLS", "ULS")) {
+                                        c("DWLS", "ULS"),
+                                    col_idx = NULL) {
   info_group <- vector("list", length = lavsamplestats@ngroups)
+  diag_group <- vector("list", length = lavsamplestats@ngroups)
   group_w <- lav_model_info_group_w(
     lavsamplestats = lavsamplestats, lavdata = lavdata, lavmodel = lavmodel
   )
@@ -134,7 +168,23 @@ lav_model_info_assemble <- function(lavmodel = NULL,
     # note LISREL documentation suggests (Ng - 1) instead of Ng...
     fg <- group_w[g]
     # compute information for this group
-    if (diagonal) {
+    if (!is.null(col_idx)) {
+      # only the columns col_idx, and the diagonal
+      if (diagonal) {
+        delta2 <- sqrt(a1[[g]]) * delta[[g]]
+        info_group[[g]] <- fg * lav_mat_crossprod_sparse(
+          delta2, delta2[, col_idx, drop = FALSE]
+        )
+        diag_group[[g]] <- fg * colSums(delta2 * delta2)
+      } else {
+        sparse <- lav_mat_sparse_cols(delta[[g]])
+        ad <- lav_mat_prod_sparse(a1[[g]], delta[[g]], sparse = sparse)
+        info_group[[g]] <- fg * lav_mat_crossprod_sparse(
+          delta[[g]], ad[, col_idx, drop = FALSE], sparse = sparse
+        )
+        diag_group[[g]] <- fg * colSums(delta[[g]] * ad)
+      }
+    } else if (diagonal) {
       # diagonal weight matrix
       delta2 <- sqrt(a1[[g]]) * delta[[g]]
       info_group[[g]] <- fg * lav_mat_crossprod_sparse(delta2, delta2)
@@ -149,7 +199,100 @@ lav_model_info_assemble <- function(lavmodel = NULL,
   }
 
   # assemble over groups
-  lav_model_info_group_sum(info_group)
+  information <- lav_model_info_group_sum(info_group)
+  if (!is.null(col_idx)) {
+    attr(information, "diag") <- lav_model_info_group_sum(diag_group)
+  }
+  information
+}
+
+# single-level ML with missing values (missing = "ml"): can we compute
+# t(Delta) A1 Delta without forming A1? (see lav_model_info_mi_stream())
+lav_model_info_mi_stream_flag <- function(lavmodel = NULL,
+                                          lavsamplestats = NULL,
+                                          lavdata = NULL) {
+  lavmodel@estimator == "ML" &&
+    lavdata@nlevels == 1L &&
+    lavsamplestats@missing.flag &&
+    lavmodel@meanstructure &&
+    !lavmodel@conditional.x &&
+    !lavmodel@group.w.free
+}
+
+# single-level ML with missing values: the information t(Delta) A1 Delta,
+# where A1 is the expected (type = "expected") or the observed (type =
+# "observed") information of the saturated model, without forming A1 (per
+# missing pattern, A1 needs a kronecker product); the moments (structured
+# or unstructured) are selected as in lav_model_h1_info_ed()
+lav_model_info_mi_stream <- function(type = "expected",
+                                     lavmodel = NULL,
+                                     lavsamplestats = NULL,
+                                     lavdata = NULL,
+                                     lavoptions = NULL,
+                                     lavimplied = NULL,
+                                     lavh1 = NULL,
+                                     delta = NULL,
+                                     col_idx = NULL,
+                                     zero_x = TRUE) {
+  # zero_x: if TRUE (the default), the moments of the exogenous covariates
+  # (fixed.x = TRUE) do not contribute (as in the information of the
+  # saturated model); if FALSE, they are treated as all the other moments
+  # (as in the hessian: see lav_model_hessian())
+  structured <- TRUE
+  if (!is.null(lavoptions) &&
+    !is.null(lavoptions$h1.information[1]) &&
+    lavoptions$h1.information[1] == "unstructured") {
+    structured <- FALSE
+  }
+  if (structured && length(lavimplied) == 0L) {
+    lavimplied <- lav_model_implied(lavmodel = lavmodel)
+  }
+  if (!structured && length(lavh1) == 0L) {
+    lavh1 <- lav_h1_implied_logl(
+      lavdata = lavdata,
+      lavsamplestats = lavsamplestats,
+      lavoptions = lavoptions
+    )
+  }
+  group_w <- lav_model_info_group_w(
+    lavsamplestats = lavsamplestats, lavdata = lavdata, lavmodel = lavmodel
+  )
+  info_group <- vector("list", length = lavsamplestats@ngroups)
+  diag_group <- vector("list", length = lavsamplestats@ngroups)
+  for (g in 1:lavsamplestats@ngroups) {
+    if (structured) {
+      mean_1 <- lavimplied$mean[[g]]
+      sigma_1 <- lavimplied$cov[[g]]
+    } else {
+      mean_1 <- lavh1$implied$mean[[g]]
+      sigma_1 <- lavh1$implied$cov[[g]]
+    }
+    x_idx <- if (zero_x) lavsamplestats@x.idx[[g]] else integer(0L)
+    terms <- lav_mvn_mi_info_terms(
+      type = type,
+      y = lavdata@X[[g]],
+      mp = lavdata@Mp[[g]],
+      wt = lavdata@weights[[g]],
+      yp = lavsamplestats@missing[[g]],
+      mu = mean_1,
+      sigma_1 = sigma_1,
+      x_idx = x_idx
+    )
+    info_g <- lav_mvn_mi_info_delta(
+      terms = terms, sigma_1 = sigma_1, delta = delta[[g]],
+      x_idx = x_idx, col_idx = col_idx
+    )
+    if (!is.null(col_idx)) {
+      diag_group[[g]] <- group_w[g] * attr(info_g, "diag")
+      attr(info_g, "diag") <- NULL
+    }
+    info_group[[g]] <- group_w[g] * info_g
+  }
+  information <- lav_model_info_group_sum(info_group)
+  if (!is.null(col_idx)) {
+    attr(information, "diag") <- lav_model_info_group_sum(diag_group)
+  }
+  information
 }
 
 # fisher/expected information
@@ -168,7 +311,8 @@ lav_model_info_expected <- function(lavmodel = NULL,
                                            extra = FALSE,
                                            augmented = FALSE,
                                            inverted = FALSE,
-                                           use_ginv = FALSE) {
+                                           use_ginv = FALSE,
+                                           col_idx = NULL) {
   if (inverted) {
     augmented <- TRUE
   }
@@ -201,13 +345,17 @@ lav_model_info_expected <- function(lavmodel = NULL,
     !lavmodel@correlation &&
     !lavmodel@conditional.x &&
     !lavmodel@group.w.free)
+  # ML with missing values: t(Delta) A1 Delta without forming A1
+  mi_stream <- (!extra && lav_model_info_mi_stream_flag(
+    lavmodel = lavmodel, lavsamplestats = lavsamplestats, lavdata = lavdata
+  ))
 
   # 2. H1 information (single level, or two-level least-squares)
   # for two-level ML there is no pstar-space A1 here (the information is
   # computed directly in parameter space below); a1 stays NULL and the
   # extra = TRUE attribute "WLS.V" is simply absent
   a1 <- NULL
-  if (gls_stream || ml_stream) {
+  if (gls_stream || ml_stream || mi_stream) {
     # no A1 needed
   } else if (lavdata@nlevels == 1L || wls_2l) {
     a1 <- lav_model_h1_info_expected(
@@ -236,7 +384,15 @@ lav_model_info_expected <- function(lavmodel = NULL,
   }
 
   # 3. compute Information per group + assemble over groups
-  if (gls_stream || ml_stream) {
+  if (mi_stream) {
+    information <- lav_model_info_mi_stream(
+      type = "expected",
+      lavmodel = lavmodel, lavsamplestats = lavsamplestats,
+      lavdata = lavdata, lavoptions = lavoptions,
+      lavimplied = lavimplied, lavh1 = lavh1,
+      delta = delta, col_idx = col_idx
+    )
+  } else if (gls_stream || ml_stream) {
     # ML: structured (default) evaluates W at the model-implied moments,
     # unstructured at the sample moments (mirroring the corresponding
     # branch in lav_model_h1_information); GLS is always sample-based
@@ -250,6 +406,7 @@ lav_model_info_expected <- function(lavmodel = NULL,
       lavimplied <- lav_model_implied(lavmodel = lavmodel)
     }
     info_group <- vector("list", length = lavsamplestats@ngroups)
+    diag_group <- vector("list", length = lavsamplestats@ngroups)
     for (g in 1:lavsamplestats@ngroups) {
       fg <- lavsamplestats@nobs[[g]] / lavsamplestats@ntotal
       v11_scale <- 1.0
@@ -279,9 +436,20 @@ lav_model_info_expected <- function(lavmodel = NULL,
         x_idx = lavsamplestats@x.idx[[g]],
         v11_scale = v11_scale
       )
-      info_group[[g]] <- fg * lav_mat_crossprod_sparse(delta[[g]], wd)
+      if (is.null(col_idx)) {
+        info_group[[g]] <- fg * lav_mat_crossprod_sparse(delta[[g]], wd)
+      } else {
+        # only the columns col_idx, and the diagonal
+        info_group[[g]] <- fg * lav_mat_crossprod_sparse(
+          delta[[g]], wd[, col_idx, drop = FALSE]
+        )
+        diag_group[[g]] <- fg * colSums(delta[[g]] * wd)
+      }
     }
     information <- lav_model_info_group_sum(info_group)
+    if (!is.null(col_idx)) {
+      attr(information, "diag") <- lav_model_info_group_sum(diag_group)
+    }
   } else if (lavdata@nlevels > 1L && !wls_2l) {
     # multilevel (ML): the information is computed directly in parameter
     # space (no pstar-space A1)
@@ -338,7 +506,7 @@ lav_model_info_expected <- function(lavmodel = NULL,
     information <- lav_model_info_assemble(
       lavmodel = lavmodel, lavsamplestats = lavsamplestats,
       lavdata = lavdata,
-      delta = delta, a1 = a1
+      delta = delta, a1 = a1, col_idx = col_idx
     )
   }
 
@@ -444,7 +612,8 @@ lav_model_info_observed <- function(lavmodel = NULL,
                                            group_weight = TRUE,
                                            augmented = FALSE,
                                            inverted = FALSE,
-                                           use_ginv = FALSE) {
+                                           use_ginv = FALSE,
+                                           col_idx = NULL) {
   if (inverted) {
     augmented <- TRUE
   }
@@ -515,7 +684,20 @@ lav_model_info_observed <- function(lavmodel = NULL,
   # using 'observed h1 information'
   # we need DELTA and 'WLS.V' (=A1)
 
-  if (observed_information == "h1" || extra) {
+  # ML with missing values: t(Delta) A1 Delta without forming A1
+  mi_stream <- (observed_information == "h1" && !extra &&
+    lav_model_info_mi_stream_flag(
+      lavmodel = lavmodel, lavsamplestats = lavsamplestats, lavdata = lavdata
+    ))
+  if (mi_stream) {
+    information <- lav_model_info_mi_stream(
+      type = "observed",
+      lavmodel = lavmodel, lavsamplestats = lavsamplestats,
+      lavdata = lavdata, lavoptions = lavoptions,
+      lavimplied = lavimplied, lavh1 = lavh1,
+      delta = lav_model_delta(lavmodel = lavmodel), col_idx = col_idx
+    )
+  } else if (observed_information == "h1" || extra) {
     # 1. Delta
     delta <- lav_model_delta(lavmodel = lavmodel)
 
@@ -532,12 +714,12 @@ lav_model_info_observed <- function(lavmodel = NULL,
     )
   }
 
-  if (observed_information == "h1") {
+  if (observed_information == "h1" && !mi_stream) {
     # compute Information per group + assemble over groups
     information <- lav_model_info_assemble(
       lavmodel = lavmodel, lavsamplestats = lavsamplestats,
       lavdata = lavdata,
-      delta = delta, a1 = a1
+      delta = delta, a1 = a1, col_idx = col_idx
     )
   }
 
@@ -578,7 +760,11 @@ lav_model_info_firstorder <- function(lavmodel = NULL,
                                              extra = FALSE,
                                              augmented = FALSE,
                                              inverted = FALSE,
-                                             use_ginv = FALSE) {
+                                             use_ginv = FALSE,
+                                             b1_attr = TRUE) {
+  # b1_attr: if extra = TRUE, should the first-order information of the
+  # saturated model (B1) be added as an attribute ("WLS.V")? if B1 is not
+  # needed, t(Delta) B1 Delta is computed without forming B1 (if possible)
   if (!lavmodel@estimator %in% c("ML", "PML")) {
     lav_msg_stop(gettext(
       "information = \"first.order\" not available for estimator"),
@@ -636,7 +822,8 @@ lav_model_info_firstorder <- function(lavmodel = NULL,
   # 1. Delta
   delta <- lav_model_delta(lavmodel = lavmodel)
 
-  # 2. H1 information
+  # 2. H1 information (or directly t(Delta) B1 Delta, if B1 is not needed)
+  need_b1 <- (extra && b1_attr)
   b1 <- lav_model_h1_info_firstorder(
     lavmodel = lavmodel,
     lavsamplestats = lavsamplestats,
@@ -644,18 +831,23 @@ lav_model_info_firstorder <- function(lavmodel = NULL,
     lavoptions = lavoptions,
     lavimplied = lavimplied,
     lavh1 = lavh1,
-    lavcache = lavcache
+    lavcache = lavcache,
+    delta = if (need_b1) NULL else delta
   )
 
   # 3. compute Information per group
   info_group <- vector("list", length = lavsamplestats@ngroups)
   for (g in 1:lavsamplestats@ngroups) {
     # unweighted (needed in lav_test?)
-    sparse <- lav_mat_sparse_cols(delta[[g]])
-    b0_group[[g]] <- lav_mat_prod_sparse(
-      lav_mat_crossprod_sparse(delta[[g]], b1[[g]], sparse = sparse),
-      delta[[g]], sparse = sparse
-    )
+    if (need_b1) {
+      sparse <- lav_mat_sparse_cols(delta[[g]])
+      b0_group[[g]] <- lav_mat_prod_sparse(
+        lav_mat_crossprod_sparse(delta[[g]], b1[[g]], sparse = sparse),
+        delta[[g]], sparse = sparse
+      )
+    } else {
+      b0_group[[g]] <- b1[[g]]
+    }
 
     # >>>>>>>> HJ/MK PML CODE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 
@@ -730,7 +922,9 @@ lav_model_info_firstorder <- function(lavmodel = NULL,
   if (extra) {
     attr(information, "B0.group") <- b0_group
     attr(information, "Delta") <- delta
-    attr(information, "WLS.V") <- b1
+    if (b1_attr) {
+      attr(information, "WLS.V") <- b1
+    }
   }
 
   information

@@ -981,21 +981,26 @@ lav_mat_crossprod <- function(a, m_b) {
     m_b <- matrix(m_b)
   }
 
-  # ignoring the NAs pairwise is the same as replacing them by zero
-  a0 <- a
-  a0[is.na(a0)] <- 0
-  if (missing_b) {
-    out <- base::crossprod(a0)
-  } else {
-    b0 <- m_b
-    b0[is.na(b0)] <- 0
-    out <- base::crossprod(a0, b0)
-  }
-  if (!anyNA(out)) {
+  # pairwise: a product is dropped if one of its two factors is missing;
+  # this is the same as replacing the missing values by zero (unless there
+  # are infinite values), and then we can use base::crossprod, which is much
+  # faster (for example, for the casewise scores if missing = "ml")
+  if (!any(is.infinite(a)) && !any(is.infinite(m_b))) {
+    one_col <- ncol(a) == 1L
+    a[is.na(a)] <- 0
+    m_b[is.na(m_b)] <- 0
+    if (missing_b) {
+      out <- base::crossprod(a)
+    } else {
+      out <- base::crossprod(a, m_b)
+    }
+    # (no dimnames if A is a vector, as before)
+    if (one_col) {
+      dimnames(out) <- NULL
+    }
     return(out)
   }
 
-  # non-finite values (eg Inf * 0): remove the NaNs one by one
   out <- apply(m_b, 2L, function(x) colSums(a * x, na.rm = TRUE))
 
   # only when A is a vector, and B is a matrix, we get back a vector

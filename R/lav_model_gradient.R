@@ -1,8 +1,4 @@
 # model gradient
-#
-# if omega (as returned by lav_model_omega()) is provided, it is used as is,
-# and the model-implied moments are not computed; only for single-level
-# estimator = "ML" (see lav_model_hessian_fiml())
 
 lav_model_grad <- function(lavmodel = NULL,
                                glist = NULL,
@@ -15,7 +11,17 @@ lav_model_grad <- function(lavmodel = NULL,
                                m_el_idx = NULL,
                                x_el_idx = NULL,
                                ceq_simple = FALSE,
-                               omega = NULL) {
+                               omega_fixed = NULL) {
+  # omega_fixed: a list with elements omega and omega_mu (one matrix per
+  # block): if provided, they are used instead of the values computed by
+  # lav_model_omega() from the data and the current parameter values (ML
+  # approach only); the result is then the gradient of the linear function
+  # of the model-implied moments with these (fixed) weights; used by
+  # lav_model_hessian() for the term of the hessian that involves the
+  # second derivatives of the model-implied moments; if conditional.x =
+  # TRUE (with missing values), the list has a single element post: per
+  # group, the gradient of the loglikelihood with respect to the
+  # model-implied statistics (see lav_model_grad_condx_mi_post())
   nmat <- lavmodel@nmat
   estimator <- lavmodel@estimator
   representation <- lavmodel@representation
@@ -154,7 +160,8 @@ lav_model_grad <- function(lavmodel = NULL,
     # cov.x = lavsamplestats@cov.x)
   }
 
-  if (is.null(omega) &&
+  # (not needed if omega_fixed is provided)
+  if (is.null(omega_fixed) &&
     (estimator %in% c("ML", "PML", "FML", "REML", "NTRLS", "catML") ||
     gls_omega_flag || uls_omega_flag)) {
     # compute moments for all groups
@@ -227,8 +234,9 @@ lav_model_grad <- function(lavmodel = NULL,
     lavdata@nlevels == 1L && !composites_flag && !dpd_flag &&
     !lavmodel@conditional.x) || gls_omega_flag || uls_omega_flag) {
   correlation <- lavmodel@correlation
-    if (!is.null(omega)) {
-      omega_mu <- attr(omega, "mu")
+    if (!is.null(omega_fixed)) {
+      omega <- omega_fixed$omega
+      omega_mu <- omega_fixed$omega_mu
     } else if (meanstructure) {
       omega <- lav_model_omega(
         sigma_hat = sigma_hat, mu_hat = mu_hat,
@@ -351,7 +359,10 @@ lav_model_grad <- function(lavmodel = NULL,
     # note: in the Delta-augmented mode omega must NOT be diagonal-zeroed
     # (the Jacobian already encodes the completion chain)
     correlation <- lavmodel@correlation && !dpd_flag
-    if (meanstructure) {
+    if (!is.null(omega_fixed)) {
+      omega <- omega_fixed$omega
+      omega_mu <- omega_fixed$omega_mu
+    } else if (meanstructure) {
       omega <- lav_model_omega(
         sigma_hat = sigma_hat, mu_hat = mu_hat,
         lavsamplestats = lavsamplestats,
@@ -569,23 +580,22 @@ lav_model_grad <- function(lavmodel = NULL,
     for (g in 1:lavmodel@nblocks) {
       # missing data (FIML)?
       if (lavsamplestats@missing.flag) {
-        sigma_1 <- sigma_hat[[g]]
-        sigma_inv <- attr(sigma_1, "inv")
-
         # dlogl with respect to (vec(Beta), vech(res.cov)) -- the same
         # stat order as the conditional.x DELTA rows
-        post <- c(
-          lav_mvreg_mi_dlogl_dbeta_samp(
+        if (!is.null(omega_fixed)) {
+          post <- omega_fixed$post[[g]]
+        } else {
+          post <- lav_model_grad_condx_mi_post(
             yp = lavsamplestats@missing[[g]],
             res_int = mu_hat[[g]], res_slopes = pi0[[g]],
-            res_cov = sigma_1, res_cov_inv = sigma_inv
-          ),
-          lav_mvreg_mi_dlogl_dvechrescov_samp(
-            yp = lavsamplestats@missing[[g]],
-            res_int = mu_hat[[g]], res_slopes = pi0[[g]],
-            res_cov = sigma_1, res_cov_inv = sigma_inv
+            res_cov = sigma_hat[[g]]
           )
-        )
+        }
+        # the first row of Delta is the group weight (its element of the
+        # gradient is set below)
+        if (group_w_free) {
+          post <- c(0, post)
+        }
 
         # the objective is sum_g (nobs_g/ntotal) * 0.5 * (-2*logl_g/nobs_g
         # - h1_g), so dF/dtheta = -(1/ntotal) * sum_g dlogl_g/dtheta;
@@ -665,6 +675,11 @@ lav_model_grad <- function(lavmodel = NULL,
 
       # POST <- c(POST.beta, POST.sigma1 + POST.sigma2)
       post <- c(post_beta, post_sigma)
+      # the first row of Delta is the group weight (its element of the
+      # gradient is set below)
+      if (group_w_free) {
+        post <- c(0, post)
+      }
 
       group_dx <- as.numeric(-1 * crossprod(delta[[g]], post))
 
@@ -680,7 +695,12 @@ lav_model_grad <- function(lavmodel = NULL,
     } # g
 
     if (type == "free") {
-      # nothing to do
+      # simple equality constraints (ceq.simple): Delta has nx.unco
+      # columns; pack the gradient (as in the other branches), otherwise
+      # it is too long and breaks the optimizer
+      if (lavmodel@ceq.simple.only && ceq_simple) {
+        dx <- drop(crossprod(lavmodel@ceq.simple.K, dx))
+      }
     } else {
       # make a GLIST
       dx <- lav_model_x2glist(
@@ -910,7 +930,12 @@ lav_model_grad <- function(lavmodel = NULL,
 
     # fill in in dx
     gw_mat_idx <- which(names(lavmodel@GLIST) == "gw")
-    gw_x_idx <- unlist(lavmodel@x.free.idx[gw_mat_idx])
+    if (lavmodel@ceq.simple.only && !ceq_simple) {
+      # the gradient is not packed: use the 'unco' positions
+      gw_x_idx <- unlist(lavmodel@x.unco.idx[gw_mat_idx])
+    } else {
+      gw_x_idx <- unlist(lavmodel@x.free.idx[gw_mat_idx])
+    }
     dx[gw_x_idx] <- dx_gw
   }
 
@@ -1301,6 +1326,27 @@ lav_model_delta_fold_idx <- function(lavmodel = NULL, g = 1L,
 }
 
 
+
+# conditional.x = TRUE + missing = "ml" (single-level): the gradient of the
+# loglikelihood (of a single group) with respect to the model-implied
+# statistics (vec(Beta), vech(res.cov)), in the order of the rows of Delta;
+# res_cov must have an "inv" attribute (lav_model_sigma(extra = TRUE))
+lav_model_grad_condx_mi_post <- function(yp = NULL,
+                                         res_int = NULL,
+                                         res_slopes = NULL,
+                                         res_cov = NULL) {
+  res_cov_inv <- attr(res_cov, "inv")
+  c(
+    lav_mvreg_mi_dlogl_dbeta_samp(
+      yp = yp, res_int = res_int, res_slopes = res_slopes,
+      res_cov = res_cov, res_cov_inv = res_cov_inv
+    ),
+    lav_mvreg_mi_dlogl_dvechrescov_samp(
+      yp = yp, res_int = res_int, res_slopes = res_slopes,
+      res_cov = res_cov, res_cov_inv = res_cov_inv
+    )
+  )
+}
 
 lav_model_omega <- function(sigma_hat = NULL, mu_hat = NULL,
                          lavsamplestats = NULL, estimator = "ML",

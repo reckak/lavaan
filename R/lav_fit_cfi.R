@@ -298,8 +298,7 @@ lav_fit_cfi_lavobject <- function(lavobject = NULL, fit_measures = "cfi",
     fiml <- try(
       lav_fit_fiml_corrected(lavobject, baseline_model,
         version = version,
-        h1_model = h1_model,
-        cache = fiml_cache
+        h1_model = h1_model, cache = fiml_cache
       ),
       silent = TRUE
     )

@@ -287,8 +287,7 @@ lav_fit_rmsea_lavobject <- function(lavobject = NULL, fit_measures = "rmsea",
         baseline_model = NULL,
         version = version,
         h1_model = h1_model,
-        baseline = FALSE,
-        cache = fiml_cache
+        baseline = FALSE, cache = fiml_cache
       ),
       silent = TRUE
     )

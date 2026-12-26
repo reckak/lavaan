@@ -325,11 +325,17 @@ lav_model_nvcov_robust_sem <- function(lavmodel = NULL,
 # this does not need the (inverse of the) information matrix, so it is also
 # available for models that are not identified (the extended model of
 # modindices())
+# schur: if provided (a list with model_idx, extra_idx and k_mat), delta is
+# the jacobian of an extended model (see modindices()), and we only return
+# the diagonal of t(C) B C, where B is the meat of the extended model, and
+# the columns of C (one per extra parameter) are 1 for the extra parameter,
+# and -k_mat[, k] for the parameters of the model; B is not formed
 lav_model_meat_robust_sem <- function(lavmodel = NULL,
                                       lavsamplestats = NULL,
                                       lavoptions = NULL,
                                       delta = NULL,
-                                      wls_v = NULL) {
+                                      wls_v = NULL,
+                                      schur = NULL) {
   # gamma
   gamma <- lavsamplestats@NACOV
   if (lavmodel@estimator == "ML" &&
@@ -348,8 +354,18 @@ lav_model_meat_robust_sem <- function(lavmodel = NULL,
     } # g
   }
 
+  # postmultiply with C
+  schur_c <- function(x) {
+    x[, schur$extra_idx, drop = FALSE] -
+      x[, schur$model_idx, drop = FALSE] %*% schur$k_mat
+  }
+
   npar <- ncol(delta[[1]])
-  t_dvgvd <- matrix(0, ncol = npar, nrow = npar)
+  if (is.null(schur)) {
+    t_dvgvd <- matrix(0, ncol = npar, nrow = npar)
+  } else {
+    t_dvgvd <- numeric(length(schur$extra_idx))
+  }
   for (g in 1:lavsamplestats@ngroups) {
     fg <- lavsamplestats@nobs[[g]] / lavsamplestats@ntotal
     if (lavoptions$gamma.vcov.mplus) {
@@ -370,10 +386,23 @@ lav_model_meat_robust_sem <- function(lavmodel = NULL,
       wd <- lav_mat_prod_sparse(wls_v[[g]], delta[[g]])
     }
     sparse <- lav_mat_sparse_cols(wd)
-    t_dvgvd <- t_dvgvd + fg * fg / fg1 * lav_mat_crossprod_sparse(
-      wd, lav_mat_prod_sparse(gamma[[g]], wd, sparse = sparse),
-      sparse = sparse
-    )
+    if (is.null(schur)) {
+      t_dvgvd <- t_dvgvd + fg * fg / fg1 * lav_mat_crossprod_sparse(
+        wd, lav_mat_prod_sparse(gamma[[g]], wd, sparse = sparse),
+        sparse = sparse
+      )
+    } else {
+      # the diagonal only; if WLS.V %*% Delta is sparse, exploit this before
+      # postmultiplying with C (which is not sparse)
+      if (is.null(sparse)) {
+        wd <- schur_c(wd)
+        gwd <- gamma[[g]] %*% wd
+      } else {
+        gwd <- schur_c(lav_mat_prod_sparse(gamma[[g]], wd, sparse = sparse))
+        wd <- schur_c(wd)
+      }
+      t_dvgvd <- t_dvgvd + fg * fg / fg1 * colSums(wd * gwd)
+    }
   } # g
 
   t_dvgvd
@@ -441,6 +470,7 @@ lav_model_nvcov_robust_sandwich <- function(lavmodel = NULL,    # nolint
       lavh1 = lavh1,
       lavoptions = lavoptions2,
       extra = TRUE,
+      b1_attr = FALSE,
       check_pd = FALSE,
       augmented = FALSE,
       inverted = FALSE,
