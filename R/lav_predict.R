@@ -4669,7 +4669,7 @@ lav_predict_yhat_2l <- function(lavmodel = NULL, lavdata = NULL,
           ov_x_dummy_ov_idx = lavmodel@ov.x.dummy.ov.idx[[b]],
           ov_y_dummy_lv_idx = lavmodel@ov.y.dummy.lv.idx[[b]],
           ov_x_dummy_lv_idx = lavmodel@ov.x.dummy.lv.idx[[b]],
-          direct_x = TRUE
+          direct_x = TRUE, use_wmat = TRUE
         )
         if (l == 2L) {
           yhat_l <- yhat_l[rows, , drop = FALSE]
@@ -4858,15 +4858,23 @@ lav_predict_fy <- function(lavobject = NULL, # for convience
     delta = FALSE # raw scale, matching the raw thresholds and THETA
   )
 
-  mm_theta <- lav_model_theta(lavmodel = lavmodel)
+  # (the indicators of a composite: their variances given the composite)
+  mm_theta <- lav_model_theta(lavmodel = lavmodel, use_wmat = TRUE)
 
   # observed dependent variables that depend on each other (y1 ~ f; y2 ~ y1):
   # yhat contains their expected values given the latent variables and the
   # covariates only, so the variances must include the residuals of the other
   # observed dependent variables
   mm_idx <- lav_model_group_mm_indices(lavmodel@nmat)
+  zero_idx <- vector("list", length(mm_theta))
   for (b in seq_along(mm_theta)) {
     mlist <- lavmodel@GLIST[mm_idx[[b]]]
+    if (!is.null(mlist$wmat)) {
+      # a composite with a single indicator (no rounding errors)
+      zero_idx[[b]] <- which(rowSums(mlist$wmat != 0) > 0 &
+        diag(mm_theta[[b]]) < 1e-10 * diag(mlist$theta))
+      diag(mm_theta[[b]])[zero_idx[[b]]] <- 0
+    }
     y_lv_idx <- lavmodel@ov.y.dummy.lv.idx[[b]]
     y_ov_idx <- lavmodel@ov.y.dummy.ov.idx[[b]]
     if (is.null(mlist$beta) || all(mlist$beta[y_lv_idx, y_lv_idx] == 0)) next
@@ -4881,11 +4889,14 @@ lav_predict_fy <- function(lavobject = NULL, # for convience
   if (lavdata@nlevels > 1L) {
     return(lapply(seq_len(lavdata@ngroups), function(g) {
       theta_var <- numeric(ncol(data_obs[[g]]))
+      comp_idx <- integer(0L)
       for (l in 1:2) {
+        b <- lav_predict_block_idx(lavdata, g, l)
         ov_idx <- lavdata@Lp[[g]]$ov.idx[[l]]
-        theta_var[ov_idx] <- theta_var[ov_idx] +
-          diag(mm_theta[[lav_predict_block_idx(lavdata, g, l)]])
+        theta_var[ov_idx] <- theta_var[ov_idx] + diag(mm_theta[[b]])
+        comp_idx <- c(comp_idx, ov_idx[zero_idx[[b]]])
       }
+      theta_var[comp_idx[theta_var[comp_idx] == 0]] <- as.numeric(NA)
       lav_predict_fy_internal(
         x = data_obs[[g]], yhat = yhat[[g]],
         mm_theta = diag(theta_var, nrow = length(theta_var)),
@@ -4920,6 +4931,9 @@ lav_predict_fy <- function(lavobject = NULL, # for convience
 
   fy <- vector("list", length = lavdata@ngroups)
   for (g in seq_len(lavdata@ngroups)) {
+    # numeric variables without residual variance do not have a density
+    comp_idx <- intersect(zero_idx[[g]], lavmodel@num.idx[[g]])
+    diag(mm_theta[[g]])[comp_idx] <- as.numeric(NA)
     fy[[g]] <- lav_predict_fy_internal(
       x = data_obs[[g]], yhat = yhat[[g]],
       th = th[[g]], mm_theta = mm_theta[[g]],

@@ -1471,3 +1471,69 @@ stopifnot(is.na(d2(fit, method = "ML")[4]))
 s <- lavPredict(fit, se = "standard")
 check(d2(fit)[4], s[4, 1]^2 / (1 - attr(s, "se")[[1]][4, 1]^2), 1e-06)
 check(lavInspect(fit, "mdist2.fs"), d2(fit, method = "ML"), 1e-08)
+
+## 36. type = "yhat", "resid" and "fy": the indicators of composites ----------
+
+# the expected value of an indicator, given the score of its composite
+model <- "c1 <~ x1 + x2 + x3 \n c2 <~ x9 + x8 \n c3 <~ x7
+  f =~ x4 + x5 + x6 \n f ~ c1 + c2 + c3"
+dat <- HolzingerSwineford1939
+dat[cbind(1:20, rep(match(c("x1", "x3", "x5", "x8"), names(dat)), 5))] <- NA
+for (std_lv in c(FALSE, TRUE)) {
+  fits <- list(
+    sem_fast(model, HolzingerSwineford1939, std.lv = std_lv),
+    sem_fast(model, HolzingerSwineford1939, std.lv = std_lv, group = "school",
+             meanstructure = TRUE),
+    sem_fast(model, dat, std.lv = std_lv, missing = "ml")
+  )
+  for (i in 1:3) {
+    fit <- fits[[i]]
+    pred <- function(...) lavPredict(fit, ..., drop_list_single_group = FALSE)
+    est <- lavInspect(fit, "est", drop.list.single.group = FALSE)
+    for (method in c("EBM", "ML")) {
+      s <- pred(method = method)
+      yhat <- pred(method = method, type = "yhat")
+      resid <- pred(method = method, type = "resid")
+      fy <- pred(method = method, type = "fy")
+      for (g in seq_along(est)) {
+        idx <- fit@Data@case.idx[[g]]
+        for (k in c("c1", "c2", "c3")) {
+          w <- est[[g]]$wmat[, k]
+          w <- w[w != 0]
+          y <- as.matrix((if (i == 3) dat else HS)[idx, names(w), drop = FALSE])
+          sigma <- unclass(est[[g]]$theta)[names(w), names(w), drop = FALSE]
+          # (without a meanstructure, the scores have mean zero)
+          mu <- if (i == 1) colMeans(y) else est[[g]]$nu[names(w), 1]
+          score <- s[[g]][, k] - (if (i == 1) 0 else sum(w * mu))
+          if (method == "ML" && !anyNA(y)) {
+            check(score, drop(t(t(y) - mu) %*% w), 1e-08)
+          }
+          cov_y <- drop(sigma %*% w)
+          ref <- t(mu + outer(cov_y / sum(w * cov_y), score))
+          check(yhat[[g]][, names(w)], ref, 1e-08)
+          check(resid[[g]][, names(w)], y - ref, 1e-08)
+          sd <- sqrt(diag(sigma) - cov_y^2 / sum(w * cov_y))
+          if (k == "c3") {
+            stopifnot(all(is.na(fy[[g]][, "x7"]))) # no residual variance
+          } else {
+            check(fy[[g]][, names(w)],
+                  dnorm(y, ref, rep(sd, each = nrow(y))), 1e-08)
+          }
+        }
+      }
+    }
+  }
+}
+# the distances are based on the same slopes
+fit <- fits[[1]]
+sigma <- unclass(lavInspect(fit, "sigma.hat"))
+y <- as.matrix(HS[colnames(sigma)])
+for (type in c("yhat", "resid")) {
+  pred <- unclass(lavPredict(fit, type = type, method = "ML"))
+  slopes <- coef(lm(pred ~ y))[-1, ]
+  eig <- eigen(t(slopes) %*% sigma %*% slopes, symmetric = TRUE)
+  k <- if (type == "yhat") 1:4 else 1:5 # 9 variables, 4 latent variables
+  dev <- if (type == "yhat") t(t(pred) - colMeans(y)) else pred
+  check(d2(fit, type = type, method = "ML"),
+        (dev %*% eig$vectors[, k])^2 %*% (1 / eig$values[k]), 1e-06)
+}

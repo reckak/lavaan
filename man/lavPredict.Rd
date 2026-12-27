@@ -42,6 +42,12 @@ variable (for example \code{y} in \code{y ~ f + x}) is its expected value
 given the latent variables and the exogenous covariates; if it depends on
 another observed dependent variable, the predicted value of the latter is used
 (and for \code{type = "fy"}, the variance includes its residual variance).
+The predicted value of an indicator of a composite (\code{<~}) is its expected
+value given the score of the composite: the mean of the indicator, plus the
+slope of its regression on the composite times the (centered) score. For
+\code{type = "fy"}, the variance is the residual variance of this regression;
+if it is zero (a composite with a single indicator), there is no density, and
+the result is \code{NA}.
 If the value of a covariate is missing, the predicted values that depend on it
 are \code{NA}; the same holds if the score of a latent variable is \code{NA}
 (for example, with \code{method = "ML"}, if all its indicators are missing).
