@@ -15,7 +15,7 @@ near <- function(x, y, tol) {
 # the thresholds (tau; residual variance 1), or the residual variance (v);
 # 'mf' and 'vf' are the mean (for each case) and the variance of the factor
 ref_logl <- function(items, mf, vf, cdf = pnorm, step = 0.4) {
-  node <- seq(-7, 7, by = step)
+  node <- seq(-6, 6, by = step)
   n <- length(items[[1]]$y)
   logf <- matrix(dnorm(node, log = TRUE) + log(step), n, length(node),
                  byrow = TRUE)
@@ -129,13 +129,13 @@ check_gradient <- function(model, data, ...) {
 }
 
 set.seed(2)
-n2 <- 300
+n2 <- 240
 x <- rnorm(n2)
 w <- rep(0:1, n2 / 2)
 f1 <- 0.5 * x + 0.3 * w + rnorm(n2)
 f2 <- 0.6 * f1 + rnorm(n2, sd = 0.8)
 Data2 <- data.frame(
-  x = x, w = w, g = rep(1:2, c(180, 120)),
+  x = x, w = w, g = rep(1:2, c(150, 90)),
   u1 = cut3(f1 + rnorm(n2)),
   u2 = cut3(0.8 * f1 + rnorm(n2)),
   u3 = cut3(1.2 * f1 + 0.6 * x + rnorm(n2)),
@@ -334,3 +334,40 @@ is_error(mml("f =~ u1 + u2 + u3; fz =~ z; z ~~ 0*z; fz ~ f", Data2),
 Data2$u2[1:5] <- NA
 is_error(mml("f =~ u1 + u2 + u3", Data2, missing = "pairwise"),
          "incomplete data")
+
+## the accuracy of the quadrature ------------------------------------------
+
+# the numeric variables do not need quadrature: the likelihood is also accurate
+# if they are reliable (with a narrow density of the latent variable, given the
+# numeric variables), and equal to the ML results without ordered variables
+set.seed(2)
+f <- rnorm(n)
+Data3 <- data.frame(
+  u1 = cut3(f + rnorm(n)), u2 = cut3(f + rnorm(n)),
+  y1 = f + rnorm(n, sd = 0.4), y2 = f + rnorm(n, sd = 0.4),
+  y3 = f + rnorm(n, sd = 0.4)
+)
+ref <- function(est, lab) {
+  y <- lapply(paste0("y", 1:3), function(v) {
+    list(y = Data3[[v]], m = est[paste0(v, "~1")], l = est[sprintf(lab, v)],
+         v = est[paste0(v, "~~", v)])
+  })
+  ref_logl(c(list(
+    list(y = Data3$u1, m = 0, l = 1, tau = tau(est, "u1")),
+    list(y = Data3$u2, m = 0, l = est["f=~u2"], tau = tau(est, "u2"))
+  ), y), mf = 0, vf = est["f~~f"], step = 0.1)
+}
+for (lab in c("f=~%s", "%s~f")) {
+  model <- c("f =~ u1 + u2", sprintf(lab, paste0("y", 1:3)),
+             if (lab == "%s~f") "y1 ~~ 0*y2 + 0*y3; y2 ~~ 0*y3")
+  fit <- sem(model, Data3, ordered = c("u1", "u2"), estimator = "MML",
+             se = "none")
+  stopifnot(lavInspect(fit, "converged"))
+  near(logLik(fit), ref(coef(fit), lab), 0.001)
+  near(num_grad(function(est) ref(est, lab), coef(fit)) / n, 0 * coef(fit),
+       1e-04)
+}
+fit <- cfa("f =~ y1 + y2 + y3", Data3, estimator = "MML")
+fit_ml <- cfa("f =~ y1 + y2 + y3", Data3, meanstructure = TRUE)
+near(coef(fit), coef(fit_ml), 1e-04)
+near(logLik(fit), logLik(fit_ml), 1e-06)
