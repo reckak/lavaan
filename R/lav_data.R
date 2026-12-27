@@ -1575,7 +1575,7 @@ lav_data_full <- function(data = NULL, # data.frame
           "some cases are empty and will be ignored: %s.",
           paste(empty_case_idx, collapse = " ")))
       }
-    if (any(mp[[g]]$coverage < 0.1)) {
+    if (any(mp[[g]]$coverage < 0.1, na.rm = TRUE)) {
       coverage_vech <- lav_mat_vech(mp[[g]]$coverage, diagonal = FALSE)
       small_idx <- which(coverage_vech < 0.1)
       if (all(coverage_vech[small_idx] == 0)) {
