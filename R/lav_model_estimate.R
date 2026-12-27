@@ -45,6 +45,14 @@ lav_model_est <- function(lavmodel = NULL,
     }
   }
 
+  # MML: the gradient reuses the last evaluation of the objective function
+  # (only during the optimization, see lav_model_mml_loglik())
+  if (do_fit && estimator == "MML") {
+    for (g in seq_len(ngroups)) {
+      lavcache[[g]]$memo <- new.env(parent = emptyenv())
+    }
+  }
+
   # backwards compatibility < 0.6-11
   if (is.null(lavoptions$optim.partrace)) {
     lavoptions$optim.partrace <- FALSE
@@ -83,6 +91,12 @@ lav_model_est <- function(lavmodel = NULL,
       (lavpartable$op == "~*~" | lavpartable$op == "<~"))
     if (length(scale_idx) > 0L) {
       start_1[scale_idx] <- 1
+    }
+    # MML: the likelihood is zero if the thresholds are not ordered: keep
+    # their starting values
+    if (estimator == "MML") {
+      th_idx <- which(lavpartable$free > 0L & lavpartable$op == "|")
+      start_1[th_idx] <- lavpartable$start[th_idx]
     }
 
     if (lavmodel@ceq.simple.only) {
@@ -378,8 +392,10 @@ lav_model_est <- function(lavmodel = NULL,
   }
 
   # pd_lv = TRUE: the bounds of the (co)variances of the latent variables
-  # do not apply to the elements of the Cholesky factor
-  if (pd_flag) {
+  # do not apply to the elements of the Cholesky factor (with equality
+  # constraints, there are no bounds, and the parameters are packed: x_idx
+  # does not refer to the elements of start_x)
+  if (pd_flag && !eq_orig) {
     if (length(lower) == length(start_x)) {
       lower[pd$x_idx] <- -Inf
     }

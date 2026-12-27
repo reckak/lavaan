@@ -635,6 +635,9 @@ lav_model_info_observed <- function(lavmodel = NULL,
 
   # HESSIAN based
   if (observed_information == "hessian") {
+    # MML: the gradient is slow, but accurate: central differences (with a
+    # larger step) are as accurate, and need half of the evaluations
+    mml_flag <- lavmodel@estimator == "MML"
     hessian <- lav_model_hessian(
       lavmodel = lavmodel,
       lavsamplestats = lavsamplestats,
@@ -642,7 +645,9 @@ lav_model_info_observed <- function(lavmodel = NULL,
       lavoptions = lavoptions,
       lavcache = lavcache,
       group_weight = group_weight,
-      ceq_simple = FALSE
+      ceq_simple = FALSE,
+      h = if (mml_flag) 1e-05 else 1e-06,
+      method = if (mml_flag) "central" else "richardson"
     )
 
     # pd_lv = TRUE, solution on the boundary: add the second-order term of

@@ -967,8 +967,15 @@ lav_options_set <- function(opt = NULL) {
   # random slopes: keep the variance-covariance matrix of the random
   # effects positive definite, unless we mimic Mplus (which does not
   # restrict this matrix)
+  # MML: the marginal likelihood is only defined if the variance-covariance
+  # matrix of the latent variables is positive definite
   if (identical(opt$pd.lv, "default")) {
-    opt$pd.lv <- if (opt$.rv && opt$mimic != "Mplus") "auto" else FALSE
+    opt$pd.lv <- if ((opt$.rv && opt$mimic != "Mplus") ||
+                     lav_options_estimatorgroup(opt$estimator) == "MML") {
+      "auto"
+    } else {
+      FALSE
+    }
   }
 
   # em.h1.args: resolve "default" values

@@ -447,3 +447,77 @@ near(diag(vcov(fit)) / diag(vcov(fit_rep)) * nrow(Data_rep) /
 # the gradient
 check_gradient("f1 =~ u1 + u2 + y4; f2 =~ v1 + v2 + y3; f1 ~ x; v2 ~ x",
                Data2, group = "g", sampling.weights = "wt")
+
+## correlated latent variables ----------------------------------------------
+
+# the covariance matrix of the latent variables must be positive definite
+# during the optimization. An independent likelihood for two factors, with
+# three items each: a dense grid in two dimensions
+ref_logl2 <- function(est, data, loadings) {
+  grid <- as.matrix(expand.grid(seq(-5, 5, by = 0.5), seq(-5, 5, by = 0.5)))
+  slope <- est["f1~~f2"] / est["f1~~f1"]
+  res_var <- est["f2~~f2"] - slope * est["f1~~f2"]
+  f1 <- sqrt(est["f1~~f1"]) * grid[, 1]
+  f2 <- slope * f1 + sqrt(res_var) * grid[, 2]
+  logf <- matrix(rowSums(dnorm(grid, log = TRUE)) + 2 * log(0.5), nrow(data),
+                 nrow(grid), byrow = TRUE)
+  for (j in 1:6) {
+    cuts <- c(-Inf, est[paste0(names(data)[j], "|t", 1:2)], Inf)
+    prob <- pnorm(outer(cuts, loadings[j] * (if (j <= 3) f1 else f2), "-"))
+    logf <- logf + log(prob[-1, ] - prob[-4, ])[data[[j]], ]
+  }
+  top <- apply(logf, 1, max)
+  sum(top + log(rowSums(exp(logf - top))))
+}
+two_factors <- function(seed, cor, n = 300) {
+  set.seed(seed)
+  f1 <- rnorm(n)
+  f2 <- cor * f1 + sqrt(1 - cor^2) * rnorm(n)
+  out <- lapply(1:6, function(j) cut3((if (j <= 3) f1 else f2) + rnorm(n)))
+  names(out) <- c("u1", "u2", "u3", "v1", "v2", "v3")
+  as.data.frame(out)
+}
+model <- "f1 =~ u1 + u2 + u3; f2 =~ v1 + v2 + v3"
+# (a) free (co)variances, (b) an equality constraint for the variances
+for (extra in c("", "; f1 ~~ a*f1; f2 ~~ a*f2")) {
+  for (cor in c(0.7, 0.9)) {
+    Data4 <- two_factors(seed = 10 * cor, cor = cor)
+    fit <- cfa(paste0(model, extra), Data4, ordered = names(Data4),
+               estimator = "MML", se = "none")
+    stopifnot(lavInspect(fit, "converged"))
+    est <- coef(fit)
+    names(est)[names(est) == "a"] <- c("f1~~f1", "f2~~f2")[nzchar(extra)]
+    ref <- function(est) {
+      if (nzchar(extra)) {
+        est["f2~~f2"] <- est["f1~~f1"]
+      }
+      ref_logl2(est, Data4,
+                c(1, est[c("f1=~u2", "f1=~u3")], 1, est[c("f2=~v2", "f2=~v3")]))
+    }
+    near(logLik(fit), ref(est), 0.01)
+    near(num_grad(ref, est) / 300, 0 * est, 2e-04)
+  }
+}
+
+# regressions, and covariates
+Data4 <- two_factors(seed = 5, cor = 0.8)
+Data4$x <- rep(0:1, 150)
+fit <- sem(paste0(model, "; f1 ~ x; f2 ~ f1 + x"), Data4,
+           ordered = names(Data4)[1:6], estimator = "MML", se = "none")
+fit2 <- sem(paste0(model, "; f1 ~ x; f2 ~ x; f1 ~~ f2"), Data4,
+            ordered = names(Data4)[1:6], estimator = "MML", se = "none")
+stopifnot(lavInspect(fit, "converged"), lavInspect(fit2, "converged"))
+near(logLik(fit), logLik(fit2), 1e-05)
+
+# pd_lv = TRUE and equality constraints (for all estimators): the bounds were
+# NA if the first attempt of the optimizer failed
+Data5 <- HolzingerSwineford1939
+for (v in c("x1", "x2", "x3")) {
+  Data5[[v]] <- cut(Data5[[v]], 3, labels = FALSE)
+}
+fits <- lapply(c(TRUE, FALSE), function(pd_lv) {
+  sem("f =~ x1 + c(a, a)*x2 + c(b, b)*x3; f ~ ageyr; x3 ~ c(d, d)*ageyr",
+      Data5, ordered = c("x1", "x2", "x3"), group = "school", pd.lv = pd_lv)
+})
+stopifnot(lavInspect(fits[[1]], "converged"))
+near(coef(fits[[1]]), coef(fits[[2]]), 1e-03)

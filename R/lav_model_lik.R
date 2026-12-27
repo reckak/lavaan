@@ -162,15 +162,19 @@ lav_mml_log_prob <- function(lower, upper, link = "probit") {
   log_prob
 }
 
-# the density at the bounds of the intervals, divided by their probability
-lav_mml_dens <- function(bound, log_prob, link = "probit") {
+# the density at the (lower and upper) bounds of the intervals, divided by
+# their probability
+lav_mml_dens <- function(lower, upper, log_prob, link = "probit") {
   pdf <- if (link == "logit") dlogis else dnorm
-  dens <- pdf(bound) * exp(-log_prob)
+  inv_prob <- exp(-log_prob)
   idx <- which(log_prob < -600)
-  if (length(idx) > 0L) {
-    dens[idx] <- exp(pdf(bound[idx], log = TRUE) - log_prob[idx])
-  }
-  dens
+  lapply(list(lower = lower, upper = upper), function(bound) {
+    dens <- pdf(bound) * inv_prob
+    if (length(idx) > 0L) {
+      dens[idx] <- exp(pdf(bound[idx], log = TRUE) - log_prob[idx])
+    }
+    dens
+  })
 }
 
 # cases with the same values have the same loglikelihood: find the different
@@ -286,11 +290,19 @@ lav_model_mml_loglik <- function(lavmodel = NULL, glist = NULL, group = 1L,
   block <- ceiling(seq_len(nrow(node)) * (nobs / 5e+05))
   block <- split(seq_len(nrow(node)), block)
   log_joint <- matrix(0, nobs, nrow(node))
-  # the gradient needs the probabilities again (store them, if possible)
+  # the gradient needs the probabilities again (store them, if possible).
+  # During the optimization ('memo' is an environment): if the last evaluation
+  # was for the same parameter values (the objective function), it is reused
   log_prob <- vector("list", length(ord_idx))
-  store <- (grad || scores) &&
+  memo <- lavcache[[group]]$memo
+  store <- (grad || scores || !is.null(memo)) &&
     sum(lengths(lower)) * as.numeric(nrow(node)) < 1e+07
-  for (b in seq_along(block)) {
+  known <- !is.null(memo) && identical(memo$mlist, mlist)
+  if (known) {
+    log_joint <- memo$log_joint
+    log_prob <- memo$log_prob
+  }
+  for (b in if (known) integer(0L) else seq_along(block)) {
     idx <- block[[b]]
     node_b <- node[idx, , drop = FALSE]
     out <- matrix(log_weight[idx], nobs, length(idx), byrow = TRUE)
@@ -311,6 +323,11 @@ lav_model_mml_loglik <- function(lavmodel = NULL, glist = NULL, group = 1L,
       }
     }
     log_joint[, idx] <- out
+  }
+  if (!is.null(memo) && !known) {
+    memo$mlist <- mlist
+    memo$log_joint <- log_joint
+    memo$log_prob <- log_prob
   }
   top <- log_joint[cbind(seq_len(nobs), max.col(log_joint, "first"))]
   post <- exp(log_joint - top)
@@ -373,10 +390,9 @@ lav_model_mml_loglik <- function(lavmodel = NULL, glist = NULL, group = 1L,
       } else {
         lav_mml_log_prob(lower_b, upper_b, link = link)
       }
-      dens_l <- matrix(lav_mml_dens(lower_b, prob_b, link = link),
-                       nrow = length(item$first)) / sd_ord[j]
-      dens_u <- matrix(lav_mml_dens(upper_b, prob_b, link = link),
-                       nrow = length(item$first)) / sd_ord[j]
+      dens <- lav_mml_dens(lower_b, upper_b, prob_b, link = link)
+      dens_l <- matrix(dens$lower, length(item$first)) / sd_ord[j]
+      dens_u <- matrix(dens$upper, length(item$first)) / sd_ord[j]
       lower_b[!is.finite(lower_b)] <- 0
       upper_b[!is.finite(upper_b)] <- 0
       dens_var <- (dens_l * lower_b - dens_u * upper_b) / (2 * sd_ord[j])

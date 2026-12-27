@@ -1428,7 +1428,10 @@ Optimization options:
       may not have been estimated in the same way. The default is
       \code{FALSE}, unless the model contains random slopes (see the
       \code{rv()} modifier): in that case, the default is \code{"auto"},
-      except if \code{mimic = "Mplus"}.}
+      except if \code{mimic = "Mplus"}. The default is also \code{"auto"}
+      if \code{estimator = "MML"}: the marginal likelihood is only defined
+      if the variance-covariance matrix of the latent variables is positive
+      definite.}
     \item{\code{em_args}:}{List. Options related to the EM algorithm that
       is used to estimate the model parameters when
       \code{optim_method = "em"} (currently only available for multilevel
