@@ -129,17 +129,24 @@ but not exactly equal to, the model-implied values. If, for some missing data
 patterns, all the indicators of a factor are missing, the transformation for
 these patterns is based on a pseudo-inverse, and the model-implied
 (co)variances involving these factors are only partially restored (a warning
-is issued). When \code{conditional_x = TRUE}, the transformation restores the
-conditional variance-covariance matrix of the factors given the exogenous
-covariates; the total (marginal) variance-covariance matrix of the
-transformed factor scores then matches the unconditional model-implied
-variance-covariance matrix of the factors. For categorical data, the factor
+is issued). If there are exogenous covariates, the transformation is
+conditional on these covariates: the expected values of the factors given the
+covariates are not transformed, and the other part of the scores gets the
+conditional variance-covariance matrix of the factors given the covariates.
+Both the total (marginal) variance-covariance matrix of the transformed factor
+scores and their covariances with the covariates then match the model-implied
+ones. The result does not depend on \code{conditional_x} or \code{fixed_x}, or
+on whether the variances of the covariates are part of the model syntax. If the
+value of a covariate is missing, the transformation is conditional on the
+observed covariates. For categorical data, the factor
 scores are a nonlinear function of the response pattern, and no closed-form
 expression for their variance-covariance matrix exists; the transformation is
 therefore based on the empirical variance-covariance matrix of the factor
 scores, and as a result, the sample variance-covariance matrix of the
-transformed factor scores matches the model-implied variance-covariance
-matrix exactly. For factors without observed indicators (higher-order
+transformed factor scores (given the covariates, if any) matches the
+model-implied variance-covariance matrix exactly (a covariate is not taken into
+account if its variance is part of the model syntax and it has missing values).
+For factors without observed indicators (higher-order
 factors, phantom factors), the factor scores (both the regression and the
 Bartlett scores) are an exact linear function of the factor scores of the
 factors with observed indicators, and no transformation can give them the
@@ -150,7 +157,8 @@ scores: their covariances with the other factors are restored, but their
 variance is smaller than the model-implied one (a warning is issued).
 For two-level models, the transformation matrix is computed for every cluster
 size (and missing data pattern): the scores have the model-implied
-variance-covariance matrix for every cluster size.
+variance-covariance matrix, and the model-implied covariances with the observed
+values of the covariates, for every cluster size.
 Standard errors (\code{se}) and \code{acov} are available for the transformed
 factor scores (see \code{se}), and \code{fsm} returns the factor score matrix
 that includes the transformation (not for two-level models). The resulting

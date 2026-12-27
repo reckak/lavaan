@@ -1253,17 +1253,6 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
     fsc %*% sigma %*% t(fsc) - cl_psi - t(cl_psi) + veta_g
   }
 
-  # transform = TRUE, only for the scores of lav_predict_ml_fsc(): the inverse
-  # of their covariance matrix, in the role of Lambda' Sigma.inv Lambda (which
-  # is the inverse of the covariance matrix of the usual Bartlett scores)
-  compute_info <- function(fsc, sigma, empty_idx) {
-    out <- matrix(0, nrow(fsc), nrow(fsc))
-    idx <- setdiff(which(rowSums(fsc != 0) > 0), empty_idx)
-    fsc <- fsc[idx, , drop = FALSE]
-    out[idx, idx] <- lav_predict_solve(fsc %*% sigma %*% t(fsc))
-    out
-  }
-
   if (is.null(data_obs)) {
     data_obs <- lavdata@X
     newdata_flag <- FALSE
@@ -1385,17 +1374,11 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
     fs_cov_1 <- vector("list", length = lavdata@ngroups)
   }
   partial_n <- 0L # transform + two-level models
-  if (transform && lavdata@nlevels == 1L) {
-    # correlation-preserving transformation: Green (regression) or
-    # Krijnen/McDonald (Bartlett) determinacy matrix
-    if (bartlett) {
-      tmat <- lav_predict_tmat_det(lavmodel = lavmodel, lavimplied = lavimplied,
-                                   mm_lambda = mm_lambda)
-    } else {
-      tmat <- lav_predict_tmat_green(lavmodel = lavmodel,
-                                     lavimplied = lavimplied,
-                                     mm_lambda = mm_lambda)
-    }
+  # transform, and two-level models: the scores (or a part of them) are
+  # conditional on all the exogenous covariates
+  lavmodel_x <- lavmodel
+  if (transform || lavdata@nlevels > 1L) {
+    lavmodel_x <- lav_predict_exo_dummies(lavmodel = lavmodel, lavpta = lavpta)
   }
 
   if (acov != "none") {
@@ -1424,10 +1407,16 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
     # higher-order factors (Bartlett only; NULL otherwise)
     lambda_star_g <- mm_lambda_star[[b]]
     ho_fixes_g <- ho_fixes[[b]]
-    # factors without observed indicators (transform only)
+    # factors without observed indicators (transform only); the covariates are
+    # not indicators
     empty_idx_g <- integer(0L)
     if (transform) {
-      empty_idx_g <- which(apply(lambda_g == 0, 2L, all))
+      x_lv_idx <- lavmodel_x@ov.x.dummy.lv.idx[[b]]
+      x_ov_idx <- lavmodel_x@ov.x.dummy.ov.idx[[b]]
+      y_idx <- setdiff(seq_len(nrow(lambda_g)), x_ov_idx)
+      empty_idx_g <- setdiff(
+        which(colSums(lambda_g[y_idx, , drop = FALSE] != 0) == 0), x_lv_idx
+      )
       lv_names_g <- lavmodel@dimNames[[lambda_mm_idx[b]]][[2L]]
       # (for the warning: the dummies of the observed dependent variables are
       # not factors)
@@ -1438,7 +1427,7 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
 
     if (lavdata@nlevels > 1L) {
       out <- lav_predict_2l_group(
-        lavmodel = lavmodel, lavdata = lavdata, lavimplied = lavimplied,
+        lavmodel = lavmodel_x, lavdata = lavdata, lavimplied = lavimplied,
         y = data_obs[[g]], g = g, level = level,
         m = list(
           sigma = sigma_hat[[b]], sigma_inv = sigma_inv_g, veta = veta_g,
@@ -1529,23 +1518,15 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
       ))
     }
 
-    # transform?
+    # transform? (correlation-preserving factor scores)
     if (transform) {
-      if (length(empty_idx_g) > 0L) {
-        # factors without observed indicators (higher-order factors): their
-        # scores are an exact linear function of the other scores, see
-        # lav_predict_tmat_empty()
-        if (!effect_g) {
-          m_g <- t(lambda_g) %*% sigma_inv_g %*% lambda_g
-        } else {
-          m_g <- compute_info(fsc, sigma_hat[[b]], empty_idx_g)
-        }
-        fsc <- lav_predict_tmat_empty(m = m_g, veta = veta_g,
-          empty_idx = empty_idx_g, bartlett = bartlett) %*% fsc
-        empty_names <- union(empty_names, empty_names_g)
-      } else {
-        fsc <- tmat[[b]] %*% fsc
-      }
+      fsc <- lav_predict_transform_fsc(
+        fsc = fsc, sigma = sigma_hat[[b]], sigma_inv = sigma_inv_g,
+        lambda = lambda_g, veta = veta_g, x_lv_idx = x_lv_idx,
+        x_pos = x_ov_idx, empty_idx = empty_idx_g, bartlett = bartlett,
+        use_fsc = effect_g
+      )
+      empty_names <- union(empty_names, empty_names_g)
     }
 
     # store fsm?
@@ -1589,22 +1570,16 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
         acov_g <- vector("list", length = mp$npatterns)
       }
 
-      # transform: precompute the parts that do not depend on the pattern
       if (transform) {
-        veta_sqrt <- lav_mat_sym_sqrt(veta_g)
-        if (bartlett) {
-          veta_inv_sqrt <- lav_mat_sym_sqrt(lav_predict_solve(veta_g))
-        } else {
-          veta32 <- veta_g %*% veta_sqrt
-        }
-
         # keep track of the patterns where ALL the indicators of a factor
         # are missing: for these patterns, the (pseudo-inverse based)
         # transformation can only restore the model-implied (co)variances
         # on the subspace of the remaining factors (a warning is issued
         # below); factors without indicators in the complete data (e.g.,
         # higher-order factors) do not count
+        # (and covariates are not factors)
         obs_fac <- apply(lambda_g != 0, 2L, any)
+        obs_fac[x_lv_idx] <- FALSE
         empty_fac_idx <- integer(0L)
         empty_fac_ncases <- 0L
       }
@@ -1666,17 +1641,8 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
         # patterns at once.
         #
         # the covariance matrix of the scores depends on the pattern only
-        # through m22 = t(lambda) %*% sigma_22_inv %*% lambda, computed
-        # from the observed indicators of this pattern. regression scores
-        # have covariance matrix veta %*% m22 %*% veta and Bartlett
-        # scores have covariance matrix solve(m22).
-        #
-        # we therefore use the same expressions as
-        # lav_predict_tmat_green_internal() and
-        # lav_predict_tmat_det_internal(), with
-        # t(lambda) %*% solve(sigma) %*% lambda replaced by the m22 of
-        # this pattern. the veta factors do not depend on the pattern and
-        # are precomputed above the loop.
+        # through t(lambda) %*% sigma_22_inv %*% lambda, computed from the
+        # observed indicators of this pattern, see lav_predict_transform_fsc()
         if (transform) {
           # all indicators of a factor missing in this pattern?
           this_empty <- which(obs_fac & !apply(lambda != 0, 2L, any))
@@ -1685,28 +1651,12 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
             empty_fac_ncases <- empty_fac_ncases + length(mp$case.idx[[p]])
           }
 
-          if (!effect_p) {
-            m22 <- t(lambda) %*% sigma_22_inv %*% lambda
-          } else {
-            m22 <- compute_info(
-              fsc, sigma_hat[[b]][var_idx, var_idx, drop = FALSE], empty_idx_g
-            )
-          }
-          if (length(empty_idx_g) > 0L) {
-            # factors without observed indicators: see the complete-data
-            # case
-            fsc <- lav_predict_tmat_empty(m = m22, veta = veta_g,
-              empty_idx = empty_idx_g, bartlett = bartlett) %*% fsc
-            empty_names <- union(empty_names, empty_names_g)
-          } else if (bartlett) {
-            tmp <- veta_sqrt %*% m22 %*% veta_sqrt
-            fsc <- veta_sqrt %*% lav_mat_sym_sqrt(tmp) %*%
-              veta_inv_sqrt %*% fsc
-          } else {
-            tmp <- veta32 %*% m22 %*% veta32
-            fsc <- veta_sqrt %*% lav_mat_sym_sqrt(lav_predict_solve(tmp)) %*%
-              veta_sqrt %*% fsc
-          }
+          fsc <- lav_predict_transform_fsc(
+            fsc = fsc, sigma = sigma_hat[[b]][var_idx, var_idx, drop = FALSE],
+            sigma_inv = sigma_22_inv, lambda = lambda, veta = veta_g,
+            x_lv_idx = x_lv_idx, x_pos = match(x_ov_idx, which(var_idx)),
+            empty_idx = empty_idx_g, bartlett = bartlett, use_fsc = effect_p
+          )
         }
 
         # if all the indicators of a single factor are missing, this column
@@ -4260,6 +4210,15 @@ lav_predict_eta_ebm_ml <- function(lavobject = NULL, # for convenience
   ) ## FIXME?
   mm_theta <- lav_model_theta(lavmodel = lavmodel)
 
+  # transform: the transformation is conditional on all the exogenous covariates
+  if (transform) {
+    given_x <- lav_predict_eta_given_x(
+      lavmodel = lavmodel, lavdata = lavdata, lavsamplestats = lavsamplestats,
+      lavpta = lavpta, data_obs = data_obs, exo = exo, eetax = eetax,
+      vetax = vetax
+    )
+  }
+
   # observed dependent variables: given all the latent variables, see
   # lav_predict_ov_y(). Only used if their regression coefficients are not
   # sufficient (ov_idx is empty otherwise)
@@ -4840,14 +4799,17 @@ lav_predict_eta_ebm_ml <- function(lavobject = NULL, # for convenience
     # deviations from the (per-case) latent means E(ETA|x_i), so that
     # under conditional.x the total (marginal) covariance of the
     # transformed scores matches the unconditional V(ETA). The dummy ov.y
-    # columns (if any) are left untouched.
+    # columns (if any) are left untouched. Covariates that are dummy ov.y's
+    # (their variance is part of the model syntax) are conditioned on too,
+    # see lav_predict_eta_given_x().
     tmat_g <- NULL
     if (transform && ml && ml_inf) {
       # no information (except for the other factors) in any of the cases
       empty_idx <- which(colSums(mm_lambda[[g]] != 0)[seq_len(nfac)] == 0)
       tr <- lav_predict_ml_transform(
-        eta = fs[[g]][, seq_len(nfac), drop = FALSE], mu = eetax[[g]],
-        veta = unname(vetax[[g]]), empty_idx = empty_idx, rep_idx = rep_idx,
+        eta = fs[[g]][, seq_len(nfac), drop = FALSE], mu = given_x$eeta[[g]],
+        veta = unname(given_x$veta[[g]]), empty_idx = empty_idx,
+        rep_idx = rep_idx,
         acov = if (se_flag) lapply(res_list, "[[", "acov")
       )
       if (is.null(tr)) {
@@ -4870,7 +4832,9 @@ lav_predict_eta_ebm_ml <- function(lavobject = NULL, # for convenience
       }
     } else if (transform && nfac > 0L) {
       reg_idx <- seq_len(nfac)
-      dc <- fs[[g]][, reg_idx, drop = FALSE] - eetax[[g]]
+      eeta_g <- given_x$eeta[[g]]
+      veta_g <- given_x$veta[[g]]
+      dc <- fs[[g]][, reg_idx, drop = FALSE] - eeta_g
       # (infinite ML scores cannot be used here)
       ok_idx <- which(rowSums(!is.finite(dc)) == 0L)
       if (length(ok_idx) <= nfac) {
@@ -4884,15 +4848,13 @@ lav_predict_eta_ebm_ml <- function(lavobject = NULL, # for convenience
           # Bartlett/ML: Krijnen/McDonald determinacy form, with the
           # empirical inverse score covariance in the role of
           # Lambda' Sigma.inv Lambda
-          tmat_g <- lav_predict_tmat_det_cov(fs_cov = fs_cov,
-                                             veta = vetax[[g]])
+          tmat_g <- lav_predict_tmat_det_cov(fs_cov = fs_cov, veta = veta_g)
         } else {
           # EBM/regression: Green form, with the empirical score
           # covariance in the role of V(ETA) Lambda' Sigma.inv Lambda V(ETA)
-          tmat_g <- lav_predict_tmat_green_cov(fs_cov = fs_cov,
-                                               veta = vetax[[g]])
+          tmat_g <- lav_predict_tmat_green_cov(fs_cov = fs_cov, veta = veta_g)
         }
-        fs_t <- dc %*% t(tmat_g) + eetax[[g]]
+        fs_t <- dc %*% t(tmat_g) + eeta_g
         # infinite scores stay infinite; the transformed scores of the other
         # latent variables are not defined for these cases
         inf_idx <- which(rowSums(is.infinite(dc)) > 0L)
@@ -4957,6 +4919,52 @@ lav_predict_eta_ebm_ml <- function(lavobject = NULL, # for convenience
   }
 
   fs
+}
+
+# categorical data, transform = TRUE: the means (one row per case, 'eetax') and
+# the covariance matrices ('vetax') of the latent variables given the
+# covariates. If the variance or the mean of a covariate is part of the model
+# syntax, it is a dummy ov.y (see lav_predict_exo_dummies()), and these moments
+# are not conditional on this covariate. Returns the moments given all the
+# exogenous covariates (but not if such a covariate has missing values)
+lav_predict_eta_given_x <- function(lavmodel = NULL, lavdata = NULL,
+                                    lavsamplestats = NULL, lavpta = NULL,
+                                    data_obs = NULL, exo = NULL, eetax = NULL,
+                                    vetax = NULL) {
+  new <- lav_predict_exo_dummies(lavmodel = lavmodel, lavpta = lavpta)
+  mm_idx <- lav_model_group_mm_indices(lavmodel@nmat)
+  eetax_all <- NULL
+  for (g in seq_len(lavdata@ngroups)) {
+    old_lv_idx <- lavmodel@ov.x.dummy.lv.idx[[g]]
+    keep <- !new@ov.x.dummy.lv.idx[[g]] %in% old_lv_idx
+    x_lv_idx <- new@ov.x.dummy.lv.idx[[g]][keep]
+    x <- data_obs[[g]][, new@ov.x.dummy.ov.idx[[g]][keep], drop = FALSE]
+    complete <- colSums(is.na(x)) == 0
+    x_lv_idx <- x_lv_idx[complete]
+    x <- x[, complete, drop = FALSE]
+    if (length(x_lv_idx) == 0L || ncol(vetax[[g]]) == 0L) next
+
+    # the moments of the latent variables and these covariates
+    mlist <- lavmodel@GLIST[mm_idx[[g]]]
+    mlist$psi[old_lv_idx, ] <- 0
+    mlist$psi[, old_lv_idx] <- 0
+    veta <- lav_lisrel_vetax(mlist = mlist)
+    if (is.null(eetax_all)) {
+      eetax_all <- lav_model_eetax(
+        lavmodel = lavmodel, lavsamplestats = lavsamplestats, exo = exo,
+        nobs = lapply(data_obs, NROW), remove_dummy_lv = FALSE
+      )
+    }
+    reg_idx <- seq_len(ncol(vetax[[g]]))
+    cov_x <- veta[reg_idx, x_lv_idx, drop = FALSE]
+    slopes <- cov_x %*%
+      lav_predict_solve(veta[x_lv_idx, x_lv_idx, drop = FALSE])
+    eetax[[g]] <- eetax[[g]] +
+      (x - eetax_all[[g]][, x_lv_idx, drop = FALSE]) %*% t(slopes)
+    vetax[[g]] <- vetax[[g]] - slopes %*% t(cov_x)
+  }
+
+  list(eeta = eetax, veta = vetax)
 }
 
 # categorical data, ML scores: the factors without any observed indicators
@@ -5389,6 +5397,8 @@ lav_predict_yhat_2l <- function(lavmodel = NULL, lavdata = NULL,
 
   mm_idx <- lav_model_group_mm_indices(lavmodel@nmat)
   ey <- lav_model_ey(lavmodel = lavmodel, lavsamplestats = lavsamplestats)
+  # (the scores contain the values of the dummies)
+  lavmodel <- lav_predict_exo_dummies(lavmodel = lavmodel, lavpta = lavpta)
   eta <- vector("list", length = 2L)
   for (l in level:2) {
     eta[[l]] <- lav_predict_eta(
@@ -5397,8 +5407,6 @@ lav_predict_yhat_2l <- function(lavmodel = NULL, lavdata = NULL,
       data_obs = data_obs, exo = exo, method = method, level = l
     )
   }
-  # (the scores contain the values of the dummies)
-  lavmodel <- lav_predict_exo_dummies(lavmodel = lavmodel, lavpta = lavpta)
 
   lapply(seq_len(lavdata@ngroups), function(g) {
     lp <- lavdata@Lp[[g]]
@@ -6492,84 +6500,79 @@ lav_predict_ghk_points <- function(ndim = 1L, npoints = 2000L) {
          numeric(npoints))
 }
 
-# gather the (unconditional) per-block ingredients shared by both
-# correlation-preserving transformations: model-implied Sigma, latent
-# covariance Psi (veta) and factor loadings Lambda
-lav_predict_tmat_blocks <- function(lavobject = NULL,
-                                    lavmodel = NULL, lavimplied = NULL,
-                                    mm_lambda = NULL) {
-  if (!is.null(lavobject)) {
-    lavmodel <- lav_model_delta_absorb(lavobject@Model)
-    lavimplied <- lavobject@implied
+# transform = TRUE, single-level models, continuous data: the coefficients of
+# the transformed (correlation-preserving) factor scores
+#
+# The transformation is conditional on the (observed) exogenous covariates x: if
+# the scores are C_y (y - E(y | x)) + E(eta | x), the transformed scores are
+#
+#   T C_y (y - E(y | x)) + E(eta | x)
+#
+# and T gives the first part the covariance matrix V(eta | x). The covariance
+# matrix of the transformed scores is then V(eta), and their covariances with
+# the covariates are Cov(eta, x)
+#
+# fsc: the coefficients of the scores, for the observed variables; sigma: the
+# covariance matrix of these variables, sigma_inv: its inverse; lambda: their
+# loadings; veta: V(eta), including the dummies. x_lv_idx: the dummies of the
+# covariates, x_pos: their positions among the observed variables (NA if a
+# covariate is missing: it is not used). conditional.x = TRUE: all the moments
+# are already conditional on the other covariates
+# empty_idx: the factors without indicators, see lav_predict_tmat_empty()
+# use_fsc = TRUE: the scores of lav_predict_ml_fsc(); their covariance matrix is
+# not a function of Lambda' Sigma.inv Lambda. (This also holds if a covariate
+# with a direct effect is missing)
+lav_predict_transform_fsc <- function(fsc = NULL, sigma = NULL,
+                                      sigma_inv = NULL, lambda = NULL,
+                                      veta = NULL, x_lv_idx = integer(0L),
+                                      x_pos = integer(0L),
+                                      empty_idx = integer(0L),
+                                      bartlett = FALSE, use_fsc = FALSE) {
+  lv <- setdiff(seq_len(ncol(veta)), x_lv_idx)
+  known <- !is.na(x_pos)
+  x <- x_pos[known]
+  y <- setdiff(seq_len(nrow(sigma)), x)
+
+  # the moments given x
+  veta_x <- veta[lv, lv, drop = FALSE]
+  sigma_x <- sigma[y, y, drop = FALSE]
+  if (length(x) > 0L) {
+    x_inv <- lav_predict_solve(sigma[x, x, drop = FALSE])
+    x_lv <- veta[x_lv_idx[known], lv, drop = FALSE]
+    lv_slopes <- t(x_lv) %*% x_inv
+    y_slopes <- sigma[y, x, drop = FALSE] %*% x_inv
+    veta_x <- veta_x - lv_slopes %*% x_lv
+    sigma_x <- sigma_x - y_slopes %*% sigma[x, y, drop = FALSE]
   }
 
-  if (is.null(lavimplied) || length(lavimplied) == 0L) {
-    lavimplied <- lav_model_implied(lavmodel)
-  }
-  if (lavmodel@conditional.x) {
-    # conditional.x: the factor-score coefficient matrix C is based on the
-    # conditional (given-x) quantities (e.g., C = V(ETA|x) Lambda' res.cov^-1
-    # for the regression method), and the transformation is applied to C
-    # only, while the per-case latent means E(ETA|x_i) are added
-    # untransformed. The transformation must therefore restore the
-    # *conditional* covariance V(ETA|x); the total (marginal) covariance of
-    # the transformed factor scores then matches the unconditional
-    # V(ETA) = V(ETA|x) + Var(E(ETA|x)).
-    sigma <- lavimplied$res.cov
-    veta <- lav_model_vetax(lavmodel = lavmodel, remove_dummy_lv = FALSE)
+  # m: Lambda' Sigma.inv Lambda. The covariance matrix of the scores is
+  # V(eta) m V(eta) (regression) or m^{-1} (Bartlett)
+  fsc_y <- fsc[lv, y, drop = FALSE]
+  empty <- match(intersect(empty_idx, lv), lv)
+  if (use_fsc || !all(known)) {
+    m <- matrix(0, length(lv), length(lv))
+    idx <- setdiff(which(rowSums(fsc_y != 0) > 0), empty)
+    tmp <- fsc_y[idx, , drop = FALSE]
+    tmp <- tmp %*% sigma_x %*% t(tmp)
+    if (bartlett) {
+      m[idx, idx] <- lav_predict_solve(tmp)
+    } else {
+      v_inv <- lav_predict_solve(veta_x[idx, idx, drop = FALSE])
+      m[idx, idx] <- v_inv %*% tmp %*% v_inv
+    }
   } else {
-    sigma <- lavimplied$cov
-    veta <- lav_model_veta(lavmodel = lavmodel, remove_dummy_lv = FALSE)
+    lambda <- lambda[y, lv, drop = FALSE]
+    m <- t(lambda) %*% sigma_inv[y, y, drop = FALSE] %*% lambda
   }
+  fsc_y <- lav_predict_tmat_empty(
+    m = m, veta = veta_x, empty_idx = empty, bartlett = bartlett
+  ) %*% fsc_y
 
-  if (is.null(mm_lambda)) {
-    mm_lambda <- lav_model_lambda(lavmodel, remove_dummy_lv = FALSE,
-                                  use_wmat = TRUE)
+  fsc[lv, y] <- fsc_y
+  if (length(x) > 0L) {
+    fsc[lv, x] <- lv_slopes - fsc_y %*% y_slopes
   }
-
-  list(
-    sigma = sigma,
-    veta = veta,
-    lambda = mm_lambda,
-    nblocks = lavmodel@nblocks
-  )
-}
-
-# compute `transformation' matrix to convert regression factor scores
-# to (Green's) correlation-preserving factor scores
-lav_predict_tmat_green <- function(lavobject = NULL,
-                                   lavmodel = NULL, lavimplied = NULL,
-                                   mm_lambda = NULL) {
-  mm <- lav_predict_tmat_blocks(lavobject, lavmodel, lavimplied, mm_lambda)
-
-  lapply(seq_len(mm$nblocks), function(b) {
-    lav_predict_tmat_green_internal(mm$sigma[[b]], mm$veta[[b]], mm$lambda[[b]])
-  })
-}
-
-# compute `transformation' matrix to convert Bartlett factor scores
-# to (Krijnen/McDonald) correlation-preserving factor scores
-lav_predict_tmat_det <- function(lavobject = NULL,
-                                 lavmodel = NULL, lavimplied = NULL,
-                                 mm_lambda = NULL) {
-  mm <- lav_predict_tmat_blocks(lavobject, lavmodel, lavimplied, mm_lambda)
-
-  lapply(seq_len(mm$nblocks), function(b) {
-    lav_predict_tmat_det_internal(mm$sigma[[b]], mm$veta[[b]], mm$lambda[[b]])
-  })
-}
-
-# single block only (Green/regression)
-lav_predict_tmat_green_internal <- function(sigma_1 = NULL, veta = NULL,
-                                            lambda = NULL) {
-  sigma_inv <- solve(sigma_1)
-  veta_sqrt <- lav_mat_sym_sqrt(veta)
-  veta32 <- veta %*% veta_sqrt
-  tmp <- veta32 %*% t(lambda) %*% sigma_inv %*% lambda %*% veta32
-  # (pseudo-inverse if some factors have no indicators; such blocks use
-  # lav_predict_tmat_empty() instead)
-  tmp_inv_sqrt <- lav_mat_sym_sqrt(lav_predict_solve(tmp))
-  veta_sqrt %*% tmp_inv_sqrt %*% veta_sqrt
+  fsc
 }
 
 # single block only (Bartlett/determinacy), for internal use in
@@ -6610,10 +6613,12 @@ lav_predict_tmat_green_cov <- function(fs_cov = NULL, veta = NULL) {
   veta_sqrt %*% lav_mat_sym_sqrt(lav_predict_solve(tmp)) %*% veta_sqrt
 }
 
-# transformation matrix when some factors have no observed indicators
-# (empty columns in Lambda: higher-order factors, phantom factors), starting
-# from m = Lambda' Sigma.inv Lambda (or its missing-data-pattern version)
+# the transformation matrix, starting from m = Lambda' Sigma.inv Lambda (or its
+# missing-data-pattern version): Green (regression scores) or Krijnen/McDonald
+# (Bartlett scores), with a pseudo-inverse if a factor has no information
 #
+# empty_idx: factors without observed indicators (empty columns in Lambda:
+# higher-order factors, phantom factors):
 # the observed indicators carry no information about these factors beyond
 # the scores of the factors with indicators (block 1): both the regression
 # scores and the (collapsed) Bartlett scores of a higher-order factor are an
