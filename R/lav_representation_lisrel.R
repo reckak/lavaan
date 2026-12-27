@@ -921,12 +921,15 @@ lav_lisrel_eyetax3 <- function(mlist = NULL,
                                ov_y_dummy_lv_idx = NULL,
                                ov_x_dummy_lv_idx = NULL,
                                delta = TRUE,
-                               direct_x = FALSE) {
+                               direct_x = FALSE,
+                               use_wmat = FALSE) {
   # direct_x: the expected values of the dummy ov.y, given the regular latent
   # variables AND the dummy ov.x (and also if there are no regular latent
   # variables)? If FALSE, their regressions on the dummy ov.x and on each other
   # are ignored. Not (yet) for estimator = "MML": the gradient ignores them
-  mm_lambda <- mlist$lambda
+  # use_wmat: include the implied loadings of the indicators of the composites?
+  # If FALSE, their expected values are their means
+  mm_lambda <- lav_lisrel_lambda(mlist = mlist, use_wmat = use_wmat)
 
   # special case: empty lambda
   if (ncol(mm_lambda) == 0L && !direct_x) {

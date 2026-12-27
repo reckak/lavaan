@@ -1607,3 +1607,280 @@ stopifnot(is.na(d2(fit, method = "ML")[4]))
 s <- lavPredict(fit, se = "standard")
 check(d2(fit)[4], s[4, 1]^2 / (1 - attr(s, "se")[[1]][4, 1]^2), 1e-06)
 check(lavInspect(fit, "mdist2.fs"), d2(fit, method = "ML"), 1e-08)
+
+## 36. type = "yhat", "resid" and "fy": the indicators of composites ----------
+
+# the expected value of an indicator, given the score of its composite
+model <- "c1 <~ x1 + x2 + x3 \n c2 <~ x9 + x8 \n c3 <~ x7
+  f =~ x4 + x5 + x6 \n f ~ c1 + c2 + c3"
+dat <- HolzingerSwineford1939
+dat[cbind(1:20, rep(match(c("x1", "x3", "x5", "x8"), names(dat)), 5))] <- NA
+for (std_lv in c(FALSE, TRUE)) {
+  fits <- list(
+    sem_fast(model, HolzingerSwineford1939, std.lv = std_lv),
+    sem_fast(model, HolzingerSwineford1939, std.lv = std_lv, group = "school",
+             meanstructure = TRUE),
+    sem_fast(model, dat, std.lv = std_lv, missing = "ml")
+  )
+  for (i in 1:3) {
+    fit <- fits[[i]]
+    pred <- function(...) lavPredict(fit, ..., drop_list_single_group = FALSE)
+    est <- lavInspect(fit, "est", drop.list.single.group = FALSE)
+    for (method in c("EBM", "ML")) {
+      s <- pred(method = method)
+      yhat <- pred(method = method, type = "yhat")
+      resid <- pred(method = method, type = "resid")
+      fy <- pred(method = method, type = "fy")
+      for (g in seq_along(est)) {
+        idx <- fit@Data@case.idx[[g]]
+        for (k in c("c1", "c2", "c3")) {
+          w <- est[[g]]$wmat[, k]
+          w <- w[w != 0]
+          y <- as.matrix((if (i == 3) dat else HS)[idx, names(w), drop = FALSE])
+          sigma <- unclass(est[[g]]$theta)[names(w), names(w), drop = FALSE]
+          # (without a meanstructure, the scores have mean zero)
+          mu <- if (i == 1) colMeans(y) else est[[g]]$nu[names(w), 1]
+          score <- s[[g]][, k] - (if (i == 1) 0 else sum(w * mu))
+          if (method == "ML" && !anyNA(y)) {
+            check(score, drop(t(t(y) - mu) %*% w), 1e-08)
+          }
+          cov_y <- drop(sigma %*% w)
+          ref <- t(mu + outer(cov_y / sum(w * cov_y), score))
+          check(yhat[[g]][, names(w)], ref, 1e-08)
+          check(resid[[g]][, names(w)], y - ref, 1e-08)
+          sd <- sqrt(diag(sigma) - cov_y^2 / sum(w * cov_y))
+          if (k == "c3") {
+            stopifnot(all(is.na(fy[[g]][, "x7"]))) # no residual variance
+          } else {
+            check(fy[[g]][, names(w)],
+                  dnorm(y, ref, rep(sd, each = nrow(y))), 1e-08)
+          }
+        }
+      }
+    }
+  }
+}
+# the distances are based on the same slopes
+fit <- fits[[1]]
+sigma <- unclass(lavInspect(fit, "sigma.hat"))
+y <- as.matrix(HS[colnames(sigma)])
+for (type in c("yhat", "resid")) {
+  pred <- unclass(lavPredict(fit, type = type, method = "ML"))
+  slopes <- coef(lm(pred ~ y))[-1, ]
+  eig <- eigen(t(slopes) %*% sigma %*% slopes, symmetric = TRUE)
+  k <- if (type == "yhat") 1:4 else 1:5 # 9 variables, 4 latent variables
+  dev <- if (type == "yhat") t(t(pred) - colMeans(y)) else pred
+  check(d2(fit, type = type, method = "ML"),
+        (dev %*% eig$vectors[, k])^2 %*% (1 / eig$values[k]), 1e-06)
+}
+
+## 37. type = "fy": infinite values for the latent variables -------------------
+
+items <- paste0("x", 1:3)
+dat <- HS[1:200, items]
+dat[] <- lapply(dat, function(x) findInterval(x, quantile(x, c(0.3, 0.7))) + 1L)
+fit <- cfa("f =~ x1 + x2 + x3", dat, ordered = items)
+new <- as.data.frame(matrix(1:3, 3, 3, dimnames = list(NULL, items)))
+for (value in c(-Inf, Inf)) {
+  fy <- lavPredict(fit, newdata = new, type = "fy", eta = value)
+  check(fy, matrix(as.numeric(1:3 == (if (value < 0) 1 else 3)), 3, 3), 1e-12)
+}
+
+## 38. ordered data, ML: type = "yhat" and "fy" if a score is infinite --------
+
+# the predicted values are based on the scores of type = "lv"; x6 depends on
+# both latent variables
+x <- make_model(cbind(c(0.8, 0.7, 0.6, 0, 0, 0.3), c(0, 0, 0, 0.6, 0.8, 0.7)),
+                psi2, rep(0.5, 6), rep(list(t4), 6))
+dat <- as.data.frame(rbind(
+  c(1, 1, 1, 2, 3, 1), c(4, 4, 4, 4, 4, 4), c(4, 4, 4, 1, 1, 1),
+  c(1, 2, 3, 2, 3, 2), c(NA, NA, NA, 2, 3, NA)
+))
+names(dat) <- paste0("y", 1:6)
+s <- lavPredict(x$fit, newdata = dat, method = "ML")
+stopifnot(identical(as.numeric(s[1:3, 1]), c(-Inf, Inf, Inf)),
+          is.finite(s[1, 2]), identical(as.numeric(s[2:3, 2]), c(Inf, -Inf)),
+          all(is.finite(s[4, ])), is.na(s[5, 1]), is.finite(s[5, 2]))
+ref <- t(apply(s, 1, function(eta) {
+  apply(x$par$lambda, 1, function(l) sum((l * eta)[l != 0]))
+}))
+ref[is.nan(ref)] <- NA
+yhat <- lavPredict(x$fit, newdata = dat, method = "ML", type = "yhat")
+stopifnot(!any(is.nan(yhat)), any(is.infinite(yhat)), is.na(yhat[3, "y6"]))
+scale <- lavInspect(x$fit, "est")$delta[names(dat), 1]
+check(yhat[, names(dat)], t(t(ref) * scale), 1e-10)
+y <- as.matrix(dat)
+up <- (c(t4, Inf)[y] - ref) / sqrt(0.5)
+low <- (c(-Inf, t4)[y] - ref) / sqrt(0.5)
+up[y == 4 & !is.na(ref)] <- Inf
+low[y == 1 & !is.na(ref)] <- -Inf
+fy <- lavPredict(x$fit, newdata = dat, method = "ML", type = "fy")
+check(fy[, names(dat)], pnorm(up) - pnorm(low), 1e-10)
+
+## 39. mdist, type = "resid": no latent variables ------------------------------
+
+mdist_cat <- getFromNamespace("lav_predict_mdist_cat", "lavaan")
+model <- "x3 ~ x1 + x2 \n x4 ~ x3 + x1"
+dat <- HS
+dat$x3[1:3] <- NA
+dat$x4[3:5] <- NA
+dat$x2[6:8] <- NA # affects both dependent variables
+dat$x1[9] <- NA
+fits <- list(
+  sem_fast(model, HS, meanstructure = TRUE),
+  sem_fast(model, HS, conditional.x = TRUE, meanstructure = TRUE),
+  sem_fast(model, dat, missing = "ml.x", fixed.x = FALSE),
+  sem_fast(model, dat[-(6:9), ], missing = "ml", conditional.x = TRUE)
+)
+for (i in 1:4) {
+  est <- lavInspect(fits[[i]], "est")
+  slopes_x <- if (is.null(est$gamma)) est$beta else est$gamma
+  y <- c("x3", "x4")
+  x <- c("x1", "x2")
+  ib_inv <- solve(diag(2) - est$beta[y, y])
+  slopes <- ib_inv %*% slopes_x[y, x]
+  v <- ib_inv %*% est$psi[y, y] %*% t(ib_inv)
+  new <- list(HS, HS, dat, dat[-(6:9), ])[[i]]
+  r <- as.matrix(new[y]) - tcrossprod(as.matrix(new[x]), slopes) -
+    rep(drop(ib_inv %*% est$alpha[y, 1]), each = nrow(new))
+  ref <- apply(r, 1, function(r) {
+    o <- !is.na(r)
+    if (any(o)) sum(r[o] * solve(v[o, o], r[o])) else NA
+  })
+  for (method in c("EBM", "ML")) {
+    check(suppressWarnings(d2(fits[[i]], type = "resid", method = method)),
+          ref, 1e-08)
+  }
+  if (i < 3) {
+    stopifnot(abs(mean(ref) - 2) < 1e-04)
+    # the function for ordered variables (exact, if there are none)
+    check(mdist_cat(lavobject = fits[[i]], type = "resid")[[1]]$d2, ref, 1e-08)
+  }
+}
+
+## 40. ML scores: an observed dependent variable affects a latent variable ----
+
+# the latent variables are constants: generalized least squares, without 'm'
+n <- 300
+x <- rnorm(n, 1)
+m <- 0.6 * x + rnorm(n)
+f <- 0.7 * m + rnorm(n, 0, 0.8)
+z <- 0.6 * f + rnorm(n)
+f2 <- 0.5 * z + 0.4 * m + rnorm(n)
+dat <- data.frame(outer(f, c(1, 0.8, 0.7)), outer(f2, c(1, 0.9, 0.8))) +
+  matrix(rnorm(6 * n), n)
+items <- paste0("y", 1:6)
+names(dat) <- items
+dat <- cbind(dat, x, m, z)
+dat_na <- dat
+dat_na[matrix(rbinom(9 * n, 1, 0.15), n) == 1 & col(dat) != 7] <- NA
+dat_na[1, 1:3] <- NA
+dat_na[2, c(1:3, 9)] <- NA
+gls <- function(y, lambda, theta, nu) {
+  out <- rep(NA_real_, 2 * ncol(lambda))
+  o <- which(!is.na(y))
+  k <- which(colSums(lambda[o, , drop = FALSE] != 0) > 0)
+  if (length(k) > 0) {
+    b <- t(lambda[o, k, drop = FALSE] / diag(theta)[o])
+    v <- solve(b %*% lambda[o, k, drop = FALSE])
+    out[c(k, ncol(lambda) + k)] <- c(v %*% b %*% (y - nu)[o], sqrt(diag(v)))
+  }
+  out
+}
+model <- "f =~ y1 + y2 + y3 \n f2 =~ y4 + y5 + y6 \n m ~ x \n f ~ m \n z ~ f
+          f2 ~ z + m \n z ~~ 0*m + 0*f2"
+lv <- c("f", "f2")
+for (missing in c("listwise", "ml")) {
+  new <- if (missing == "ml") dat_na else dat
+  for (conditional_x in c(FALSE, TRUE)) {
+    fit <- sem_fast(model, new, missing = missing, meanstructure = TRUE,
+                    conditional.x = conditional_x, fixed.x = TRUE)
+    est <- lavInspect(fit, "est")
+    # z is an indicator of f (but its effect on f2 is not used)
+    lambda <- rbind(unclass(est$lambda)[items, lv], c(est$beta["z", "f"], 0))
+    theta <- diag(c(diag(est$theta)[items], est$psi["z", "z"]))
+    nu <- c(est$nu[items, 1], est$alpha["z", 1])
+    ref <- t(apply(new[c(items, "z")], 1, gls, lambda, theta, nu))
+    s <- lavPredict(fit, method = "ML", se = "standard", mdist = TRUE,
+                    rel = TRUE)
+    check(s, ref[, 1:2], 1e-08)
+    se <- attr(s, "se")[[1]]
+    check(se[rep_len(seq_len(nrow(se)), n), ], ref[, 3:4], 1e-08)
+    check(lavPredict(fit, method = "ML", newdata = new[1:9, ]), ref[1:9, 1:2],
+          1e-08)
+    if (missing == "listwise" && conditional_x) {
+      check(attr(s, "mdist")[[1]], dist, 1e-03) # the same model
+    } else if (missing == "listwise") {
+      # (not the usual expression for the covariance matrix of the scores: the
+      # residual of z affects f2)
+      v_all <- unclass(lavInspect(fit, "cov.all"))
+      y <- c(items, "z")
+      b <- t(lambda) %*% solve(theta)
+      b <- solve(b %*% lambda, b)
+      v_s <- b %*% v_all[y, y] %*% t(b)
+      dev <- t(ref[, 1:2]) - lavInspect(fit, "mean.lv")[lv]
+      dist <- colSums(dev * solve(v_s, dev))
+      check(attr(s, "mdist")[[1]], dist, 1e-06)
+      check(mdist_cat(lavobject = fit, type = "lv")[[1]]$d2, dist, 1e-06)
+      cov_s <- b %*% v_all[y, lv]
+      check(attr(s, "rel")[[1]][1:2],
+            diag(cov_s)^2 / (diag(v_s) * diag(v_all[lv, lv])), 1e-08)
+      # transformed scores: a linear function of the scores and x
+      s2 <- suppressWarnings(
+        lavPredict(fit, method = "ML", transform = TRUE)
+      )
+      slopes <- t(coef(lm(s2 ~ s + x))[-1, ])
+      cov_x <- b %*% v_all[y, "x"]
+      v_s <- rbind(cbind(v_s, cov_x), c(cov_x, v_all["x", "x"]))
+      check(slopes %*% v_s %*% t(slopes), v_all[lv, lv], 1e-05)
+    }
+  }
+}
+# data from the model: the slope is one, and the standard errors are correct
+model <- "f =~ 1*y1 + 0.8*y2 + 0.7*y3 \n m ~ 0.6*x \n f ~ 0.8*m
+          f ~~ 0.4*f \n m ~~ 1*m \n y1 ~~ 1*y1 \n y2 ~~ 1*y2 \n y3 ~~ 1*y3
+          y1 + y2 + y3 + m ~ 0*1"
+n <- 10000
+x <- rnorm(n)
+m <- 0.6 * x + rnorm(n)
+f <- 0.8 * m + rnorm(n, 0, sqrt(0.4))
+dat <- data.frame(outer(f, c(1, 0.8, 0.7)) + matrix(rnorm(3 * n), n), m, x)
+names(dat)[1:3] <- items[1:3]
+fit <- sem_fast(model, dat, do.fit = FALSE)
+s <- lavPredict(fit, method = "ML", se = "standard")
+stopifnot(abs(cov(s[, 1], f) / var(f) - 1) < 0.04,
+          abs(sqrt(mean((s[, 1] - f)^2)) / attr(s, "se")[[1]][1] - 1) < 0.03)
+
+## 41. two levels: assemble = TRUE --------------------------------------------
+
+# level = 2: one row per cluster (the groups and the clusters are not sorted)
+dat <- dat_2l
+dat$id <- paste0("c", dat$cl)
+dat$g <- c("b", "a", "b")[1 + dat$cl %% 3]
+dat <- dat[order(sin(seq_len(nrow(dat)))), ]
+model <- "level: 1 \n fw =~ y1 + y2 + y3 \n level: 2 \n fb =~ y1 + y2 + y3"
+fits <- list(
+  sem_fast(model, dat, cluster = "id"),
+  sem_fast(paste("group: 1 \n", model, "\n group: 2 \n", model), dat,
+           cluster = "id", group = "g")
+)
+for (type in c("lv", "yhat")) {
+  for (i in 1:2) {
+    s <- lavPredict(fits[[i]], level = 2, type = type,
+                    drop_list_single_group = FALSE)
+    s2 <- lavPredict(fits[[i]], level = 2, type = type, assemble = TRUE)
+    # the clusters of every group, in the order of the data
+    id <- list(unique(dat$id))
+    if (i == 2) id <- lapply(names(s), function(g) unique(dat$id[dat$g == g]))
+    stopifnot(is.data.frame(s2), nrow(s2) == 60,
+              identical(names(s2), c(colnames(s[[1]]), if (i == 2) "g", "id")),
+              identical(s2$id, unlist(id)))
+    if (i == 2) {
+      stopifnot(identical(s2$g, dat$g[match(s2$id, dat$id)]))
+    }
+    check(as.matrix(s2[colnames(s[[1]])]), do.call(rbind, s), 1e-12)
+  }
+}
+# level = 1: one row per case, as before
+s <- lavPredict(fits[[2]], assemble = TRUE)
+check(s$fw[dat$g == "a"], lavPredict(fits[[2]])$a, 1e-12)

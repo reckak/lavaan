@@ -42,9 +42,20 @@ variable (for example \code{y} in \code{y ~ f + x}) is its expected value
 given the latent variables and the exogenous covariates; if it depends on
 another observed dependent variable, the predicted value of the latter is used
 (and for \code{type = "fy"}, the variance includes its residual variance).
+The predicted value of an indicator of a composite (\code{<~}) is its expected
+value given the score of the composite: the mean of the indicator, plus the
+slope of its regression on the composite times the (centered) score. For
+\code{type = "fy"}, the variance is the residual variance of this regression;
+if it is zero (a composite with a single indicator), there is no density, and
+the result is \code{NA}.
 If the value of a covariate is missing, the predicted values that depend on it
 are \code{NA}; the same holds if the score of a latent variable is \code{NA}
 (for example, with \code{method = "ML"}, if all its indicators are missing).
+If the \code{"ML"} score of a latent variable is infinite (ordered data only,
+see \code{optim_method}), the predicted values that depend on it are \code{-Inf}
+or \code{Inf}, and the probabilities (\code{type = "fy"}) are 0 or 1; if a
+variable depends on several infinite scores, and their contributions do not have
+the same sign, the result is \code{NA}.
 For two-level models, see the \code{level} argument.}
 \item{method}{A character string. In the linear case (when the indicators are
 continuous), the possible options are \code{"regression"} or \code{"Bartlett"}.
@@ -74,7 +85,11 @@ computed from the collapsed measurement model (regressing the observed
 indicators of the lower-order factors on the higher-order factors), as in
 \code{\link{sam}}; for categorical data, this requires numerical integration
 over the lower-order factors. If all the indicators of a latent variable are
-missing for a case, its \code{"ML"} score is \code{NA}. For two-level models,
+missing for a case, its \code{"ML"} score is \code{NA}. For the \code{"ML"}
+(and \code{"Bartlett"}) scores, the latent variables are unknown constants: the
+effect of an observed dependent variable on a latent variable (for example
+\code{f ~ m}) only tells us how the latent variable is distributed, and is not
+used. For two-level models,
 the \code{"ML"} (Bartlett) scores are the generalized least squares estimates
 of the latent variables of a cluster (\code{level = 2}) or a case
 (\code{level = 1}), based on all the observed values of the cluster: these
@@ -189,7 +204,12 @@ vary. For continuous data with missing values, the variance-covariance matrix
 depends on the missing data pattern of the case. The distances of the residuals
 are based on the available residuals of each case, and \code{NA} if there are
 none; the distance of the scores is \code{NA} if one of the scores is
-\code{NA}. If (some of) the data is ordered categorical, the distances
+\code{NA}. If there are no latent variables in a (single-level) model, the
+distances of the residuals are based on the dependent variables minus their
+expected values given the covariates (also if \code{conditional_x = FALSE},
+although \code{type = "resid"} then returns zeros, see Details): their
+expected value is the number of dependent variables. If (some of)
+the data is ordered categorical, the distances
 are generalized as in Mansolf and Reise (2017): the continuous distance is
 replaced by its expected value over the region of the (multivariate
 normally distributed) latent response vector that is consistent with the
@@ -216,7 +236,11 @@ in the newdata argument) is appended to the factor scores.}
 \item{assemble}{Logical. If TRUE,
 the separate groups are reassembled into a single data.frame
 with a group column, having the same dimensions as the original (or
-newdata) dataset.}
+newdata) dataset. For two-level models and \code{level = 2}, the result is a
+single data.frame (also if there is only one group) with one row per cluster, in
+the order of the groups and the clusters (within each group, the order in which
+the clusters appear in the data); the last columns are the group variable (if
+there are multiple groups) and the cluster variable.}
 \item{level}{Integer. Only used in a multilevel SEM.
 If \code{level = 1}, only factor scores for latent variable
 defined at the first (within) level are computed; if \code{level = 2},

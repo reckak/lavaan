@@ -865,7 +865,8 @@ lav_model_yhat <- function(lavmodel = NULL, glist = NULL, lavsamplestats = NULL,
           ov_x_dummy_ov_idx = lavmodel@ov.x.dummy.ov.idx[[g]],
           ov_y_dummy_lv_idx = lavmodel@ov.y.dummy.lv.idx[[g]],
           ov_x_dummy_lv_idx = lavmodel@ov.x.dummy.lv.idx[[g]],
-          delta = delta, direct_x = ncol(mlist$lambda) > n_dummy
+          delta = delta, direct_x = ncol(mlist$lambda) > n_dummy,
+          use_wmat = TRUE
         )
         # impute back ov.y values that are NOT indicators
       }

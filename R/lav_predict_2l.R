@@ -216,7 +216,6 @@ lav_predict_2l_ml <- function(lavmodel = NULL, lavdata = NULL, implied = NULL,
                     lavmodel@ov.x.dummy.ov.idx[[b]])
   nvar <- nrow(m$lambda)
   nlv <- ncol(m$lambda)
-  reg_idx <- setdiff(seq_len(nlv), dummy_lv_idx)
 
   # the covariates
   x <- lav_predict_2l_x_idx(lavmodel = lavmodel, lavdata = lavdata, g = g,
@@ -225,40 +224,18 @@ lav_predict_2l_ml <- function(lavmodel = NULL, lavdata = NULL, implied = NULL,
     y = y, yc = yc, ey = m$ey, x = x, lp = lp, implied = implied, level = level
   )
 
-  # Cov(y, eta), and the moments that are used to compute the scores
-  lambda_all <- m$lambda
-  lambda_all[dummy_ov_idx, ] <- 0
-  lambda_all[cbind(dummy_ov_idx, dummy_lv_idx)] <- 1
-  true <- list(sigma = m$sigma, veta = m$veta, cov = lambda_all %*% m$veta)
-  model <- true
+  # the moments, and the latent variables that are scored together
+  mom <- lav_predict_ml_moments(
+    lavmodel = lavmodel, b = b, sigma = m$sigma, veta = m$veta,
+    lambda = m$lambda, cut_lv_idx = x$cut_lv_idx
+  )
+  true <- mom$true
+  model <- mom$model
   cut_flag <- length(x$cut_lv_idx) > 0L
-  if (cut_flag) {
-    # do not use the effects of these variables on the latent variables
-    mm_idx <- lav_model_group_mm_indices(lavmodel@nmat)[[b]]
-    mlist <- lavmodel@GLIST[mm_idx]
-    mlist$beta[reg_idx, x$cut_lv_idx] <- 0
-    mlist$psi[reg_idx, x$cut_lv_idx] <- 0
-    mlist$psi[x$cut_lv_idx, reg_idx] <- 0
-    lavmodel@GLIST[mm_idx] <- mlist
-    veta <- lav_model_veta(lavmodel = lavmodel)[[b]]
-    model <- list(sigma = lav_model_implied(lavmodel)$cov[[b]], veta = veta,
-                  cov = lambda_all %*% veta)
-  }
-
-  # the latent variables that are scored together, and their loadings. All the
-  # factors with indicators, and every layer of higher-order factors (see
-  # lav_predict_collapse())
-  layers <- list(list(
-    lambda = m$lambda, tol = 0,
-    tcols = reg_idx[colSums(m$lambda[, reg_idx, drop = FALSE] != 0) > 0]
-  ))
-  layers[[1]]$cols <- layers[[1]]$tcols
-  for (fx in m$fixes) {
-    layers <- c(layers, list(list(
-      lambda = m$lambda_star, tol = 1e-12, # (rounding errors)
-      tcols = intersect(fx$tcols, reg_idx), cols = fx$cols
-    )))
-  }
+  layers <- lav_predict_ml_layers(
+    lavmodel = lavmodel, b = b, lambda = m$lambda, lambda_star = m$lambda_star,
+    fixes = m$fixes
+  )
 
   # which variables have an observed value?
   obs <- !is.na(y[, lp$ov.idx[[level]], drop = FALSE])
@@ -349,19 +326,8 @@ lav_predict_2l_ml <- function(lavmodel = NULL, lavdata = NULL, implied = NULL,
 lav_predict_2l_x_idx <- function(lavmodel = NULL, lavdata = NULL, g = 1L,
                                  level = 1L) {
   b <- lav_predict_block_idx(lavdata, g, level)
-  ov_idx <- lavmodel@ov.x.dummy.ov.idx[[b]]
-  y_lv_idx <- lavmodel@ov.y.dummy.lv.idx[[b]]
-  cut_lv_idx <- integer(0L)
-  mlist <- lavmodel@GLIST[lav_model_group_mm_indices(lavmodel@nmat)[[b]]]
-  if (length(y_lv_idx) > 0L && !is.null(mlist$beta)) {
-    path <- lav_predict_lv_paths(mlist$beta)
-    reg_idx <- setdiff(seq_len(ncol(path)),
-                       c(y_lv_idx, lavmodel@ov.x.dummy.lv.idx[[b]]))
-    effect <- colSums(path[reg_idx, y_lv_idx, drop = FALSE]) > 0
-    depends <- rowSums(path[y_lv_idx, reg_idx, drop = FALSE]) > 0
-    ov_idx <- c(ov_idx, lavmodel@ov.y.dummy.ov.idx[[b]][effect & !depends])
-    cut_lv_idx <- y_lv_idx[effect & depends]
-  }
+  y_effect <- lav_predict_ml_y_effect(lavmodel = lavmodel, b = b)
+  ov_idx <- c(lavmodel@ov.x.dummy.ov.idx[[b]], y_effect$ov_idx)
 
   lp <- lavdata@Lp[[g]]
   other <- 3L - level
@@ -371,7 +337,7 @@ lav_predict_2l_x_idx <- function(lavmodel = NULL, lavdata = NULL, g = 1L,
     ov_idx = ov_idx,
     data_idx = c(lp$ov.idx[[level]][ov_idx],
                  setdiff(other_idx, lp$ov.idx[[level]])),
-    cut_lv_idx = cut_lv_idx
+    cut_lv_idx = y_effect$cut_lv_idx
   )
 }
 
@@ -610,6 +576,31 @@ lav_predict_mdist_2l <- function(fs = NULL, fs_cov = NULL, lavmodel = NULL,
     }
     d2
   })
+}
+
+# level = 2 and assemble = TRUE: a single data.frame with one row per cluster,
+# for all the groups, in the order of the groups and the clusters. The last
+# columns are the group (if there are multiple groups) and the cluster id. A
+# column that is not available for a group is NA
+lav_predict_2l_assemble <- function(out = NULL, lavdata = NULL) {
+  out <- lapply(out, function(x) {
+    if (is.null(colnames(x))) {
+      colnames(x) <- sprintf("V%d", seq_len(ncol(x)))
+    }
+    x
+  })
+  col_names <- unique(unlist(lapply(out, colnames)))
+  do.call(rbind, lapply(seq_len(lavdata@ngroups), function(g) {
+    data_1 <- matrix(as.numeric(NA), nrow(out[[g]]), length(col_names),
+                     dimnames = list(NULL, col_names))
+    data_1[, colnames(out[[g]])] <- out[[g]]
+    data_1 <- as.data.frame(data_1)
+    if (lavdata@ngroups > 1L) {
+      data_1[[lavdata@group]] <- rep(lavdata@group.label[g], nrow(data_1))
+    }
+    data_1[[lavdata@cluster[1L]]] <- lavdata@Lp[[g]]$cluster.id[[2L]]
+    data_1
+  }))
 }
 
 # two-level models with conditional.x = TRUE: rewrite the model matrices as if
