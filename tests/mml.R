@@ -550,12 +550,15 @@ two_factors <- function(seed, cor, n = 200) {
   as.data.frame(out)
 }
 model <- "f1 =~ u1 + u2 + u3; f2 =~ v1 + v2 + v3"
-# free (co)variances, or an equality constraint for the variances
+# free (co)variances (this data set needs pd_lv = "auto", the default for
+# MML), or an equality constraint for the variances
 for (extra in c("", "; f1 ~~ a*f1; f2 ~~ a*f2")) {
-  Data4 <- two_factors(seed = 1, cor = if (nzchar(extra)) 0.7 else 0.9)
+  Data4 <- two_factors(seed = if (nzchar(extra)) 1 else 13,
+                       cor = if (nzchar(extra)) 0.7 else 0.95)
   fit <- cfa(paste0(model, extra), Data4, ordered = names(Data4),
-             estimator = "MML", se = "none")
-  stopifnot(lavInspect(fit, "converged"))
+             estimator = "MML", se = "none", integration.ngh = 31)
+  stopifnot(lavInspect(fit, "converged"),
+            lavInspect(fit, "options")$pd.lv == "auto")
   est <- coef(fit)
   if (nzchar(extra)) {
     # (the two parameters with the same label)
@@ -650,6 +653,24 @@ near(lrt[["Df diff"]][2], 1, 1e-08)
 is_error(lavTestScore(fit0, add = "u1 ~~ v1"), "correlated residuals")
 is_error(lavTestScore(fit0, add = "v1 ~ x", information = "expected"),
          "not available for estimator")
+
+# a negative eigenvalue of the hessian of the extended model: NA, and a warning
+fit <- cfa("f =~ x1 + x2 + x3 + x4; x1 ~~ 0*x2", HolzingerSwineford1939,
+           estimator = "MML")
+warn <- character(0L)
+score <- withCallingHandlers(
+  lavTestScore(fit, add = "x1 ~~ x4", epc = TRUE),
+  warning = function(w) {
+    warn <<- c(warn, conditionMessage(w))
+    invokeRestart("muffleWarning")
+  }
+)
+stopifnot(length(warn) == 1L, grepl("negative\\s+eigenvalue", warn),
+          is.na(score$test$X2), is.na(score$test$p.value),
+          is.na(score$uni$X2), is.na(score$uni$p.value), is.na(score$uni$epc),
+          is.na(score$epc$epc))
+score <- lavTestScore(fit, add = "x1 ~~ x4", information = "first.order")
+stopifnot(is.finite(score$test$X2), score$test$X2 > 0)
 
 # groups and equality constraints
 args <- list("f =~ y4 + z + y3; f ~ x", Data2, group = "g")
