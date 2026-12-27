@@ -44,7 +44,8 @@ another observed dependent variable, the predicted value of the latter is used
 (and for \code{type = "fy"}, the variance includes its residual variance).
 If the value of a covariate is missing, the predicted values that depend on it
 are \code{NA}; the same holds if the score of a latent variable is \code{NA}
-(for example, with \code{method = "ML"}, if all its indicators are missing). For two-level models, see the \code{level} argument.}
+(for example, with \code{method = "ML"}, if all its indicators are missing).
+For two-level models, see the \code{level} argument.}
 \item{method}{A character string. In the linear case (when the indicators are
 continuous), the possible options are \code{"regression"} or \code{"Bartlett"}.
 In the categorical case, the options are \code{"EBM"} for
