@@ -82,7 +82,12 @@ lav_options_check_se <- function(opt = NULL) {
       "two.stage", "robust.two.stage"
     ))
   # OTHERS
-  } else if (any(opt$estimator == c("fml", "mml", "reml"))) {
+  } else if (opt$estimator == "mml") {
+    ok_flag <- any(opt$se == c(
+      "default", "none", "standard", "external",
+      "robust", "robust.huber.white"
+    ))
+  } else if (any(opt$estimator == c("fml", "reml"))) {
     ok_flag <- any(opt$se == c("default", "none", "standard", "external"))
   }
 

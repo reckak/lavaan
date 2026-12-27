@@ -765,7 +765,7 @@ lav_model_info_firstorder <- function(lavmodel = NULL,
   # b1_attr: if extra = TRUE, should the first-order information of the
   # saturated model (B1) be added as an attribute ("WLS.V")? if B1 is not
   # needed, t(Delta) B1 Delta is computed without forming B1 (if possible)
-  if (!lavmodel@estimator %in% c("ML", "PML")) {
+  if (!lavmodel@estimator %in% c("ML", "PML", "MML")) {
     lav_msg_stop(gettext(
       "information = \"first.order\" not available for estimator"),
       sQuote(lavmodel@estimator))
@@ -823,17 +823,28 @@ lav_model_info_firstorder <- function(lavmodel = NULL,
   delta <- lav_model_delta(lavmodel = lavmodel)
 
   # 2. H1 information (or directly t(Delta) B1 Delta, if B1 is not needed)
-  need_b1 <- (extra && b1_attr)
-  b1 <- lav_model_h1_info_firstorder(
-    lavmodel = lavmodel,
-    lavsamplestats = lavsamplestats,
-    lavdata = lavdata,
-    lavoptions = lavoptions,
-    lavimplied = lavimplied,
-    lavh1 = lavh1,
-    lavcache = lavcache,
-    delta = if (need_b1) NULL else delta
-  )
+  if (lavmodel@estimator == "MML") {
+    # (there is no saturated model) the scores of the marginal loglikelihood
+    need_b1 <- FALSE
+    b1 <- lapply(seq_len(lavdata@ngroups), function(g) {
+      lav_mml_info_firstorder(
+        lavmodel = lavmodel, group = g, lavdata = lavdata,
+        lavcache = lavcache, lavoptions = lavoptions
+      )
+    })
+  } else {
+    need_b1 <- (extra && b1_attr)
+    b1 <- lav_model_h1_info_firstorder(
+      lavmodel = lavmodel,
+      lavsamplestats = lavsamplestats,
+      lavdata = lavdata,
+      lavoptions = lavoptions,
+      lavimplied = lavimplied,
+      lavh1 = lavh1,
+      lavcache = lavcache,
+      delta = if (need_b1) NULL else delta
+    )
+  }
 
   # 3. compute Information per group
   info_group <- vector("list", length = lavsamplestats@ngroups)
@@ -866,9 +877,9 @@ lav_model_info_firstorder <- function(lavmodel = NULL,
     # >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 
     # compute information for this group
-    if (lavmodel@estimator == "PML") {
+    if (lavmodel@estimator %in% c("PML", "MML")) {
       # (fixed July 2026, resolving the "WHAT IS THE ROLE OF fg?" note):
-      # for PML, b0_group is a TOTAL (summed-over-cases) information --
+      # for PML (and MML), b0_group is a TOTAL (summed-over-cases) information --
       # the crossprod of the casewise pairwise scores -- so the correct
       # aggregate is the plain sum, divided by N further below. The extra
       # fg weight double-counted the group sizes and, combined with the
@@ -922,7 +933,7 @@ lav_model_info_firstorder <- function(lavmodel = NULL,
   if (extra) {
     attr(information, "B0.group") <- b0_group
     attr(information, "Delta") <- delta
-    if (b1_attr) {
+    if (b1_attr && lavmodel@estimator != "MML") {
       attr(information, "WLS.V") <- b1
     }
   }

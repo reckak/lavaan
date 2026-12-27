@@ -648,8 +648,12 @@ lav_options_est_reml <- function(opt) {
 
 lav_options_est_mml <- function(opt) {
   # MML                                                            ####
-  # se
-  if (opt$se == "default") {
+  # se: with sampling weights, the default is the sandwich estimator (as for
+  # estimator = "ML")
+  if (opt$se == "robust" ||
+      (opt$se == "default" && isTRUE(opt$.sampling.weights))) {
+    opt$se <- "robust.huber.white"
+  } else if (opt$se == "default") {
     opt$se <- "standard"
   }
   # information

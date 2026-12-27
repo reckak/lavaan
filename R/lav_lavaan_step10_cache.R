@@ -57,7 +57,8 @@ lav_step10_cache <- function(slot_cache = NULL,
   # if lavoptions$estimator is "MML"
   #   stop if the marginal likelihood is not available (lav_mml_check)
   #   compute for all groups g lavcache[[g]]$GH via
-  #     lav_integration_gauss_hermite
+  #     lav_integration_gauss_hermite, and lavcache[[g]]$patterns via
+  #     lav_mml_patterns
   #
   # (*) !!! computations too complicated to summarize here !!!
 
@@ -383,6 +384,12 @@ lav_step10_cache <- function(slot_cache = NULL,
       if (nfac == 0L) {
         lavcache[[g]]$GH <- list(x = matrix(0, 1L, 0L), w = 1)
       }
+      # the different rows of the data
+      ord_idx <- lavmodel@th.idx[[g]]
+      lavcache[[g]]$patterns <- lav_mml_patterns(
+        y = lavdata@X[[g]], exo = if (lavmodel@conditional.x) lavdata@eXo[[g]],
+        ord_idx = unique(ord_idx[ord_idx > 0L])
+      )
     }
   }
 

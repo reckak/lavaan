@@ -13,8 +13,9 @@ near <- function(x, y, tol) {
 # instead of Gauss-Hermite quadrature. Each element of 'items' has the values
 # (y), the intercept/regression part for each case (m), the loading (l), and
 # the thresholds (tau; residual variance 1), or the residual variance (v);
-# 'mf' and 'vf' are the mean (for each case) and the variance of the factor
-ref_logl <- function(items, mf, vf, cdf = pnorm, step = 0.4) {
+# 'mf' and 'vf' are the mean (for each case) and the variance of the factor;
+# 'wt' are the weights of the cases (NULL: the casewise loglikelihoods)
+ref_logl <- function(items, mf, vf, cdf = pnorm, step = 0.4, wt = 1) {
   node <- seq(-6, 6, by = step)
   n <- length(items[[1]]$y)
   logf <- matrix(dnorm(node, log = TRUE) + log(step), n, length(node),
@@ -31,7 +32,8 @@ ref_logl <- function(items, mf, vf, cdf = pnorm, step = 0.4) {
     }
   }
   top <- apply(logf, 1, max)
-  sum(top + log(rowSums(exp(logf - top))))
+  logl <- top + log(rowSums(exp(logf - top)))
+  if (is.null(wt)) logl else sum(wt * logl)
 }
 
 ## data --------------------------------------------------------------------
@@ -371,3 +373,77 @@ fit <- cfa("f =~ y1 + y2 + y3", Data3, estimator = "MML")
 fit_ml <- cfa("f =~ y1 + y2 + y3", Data3, meanstructure = TRUE)
 near(coef(fit), coef(fit_ml), 1e-04)
 near(logLik(fit), logLik(fit_ml), 1e-06)
+
+## sampling weights ---------------------------------------------------------
+
+# only numeric variables: the same results as for estimator = "ML"
+set.seed(3)
+Data2$wt <- runif(n2, 0.3, 2)
+Data2$freq <- rep(c(1, 2, 1, 3), n2 / 4)
+model <- "f =~ y4 + z + y3 + z2; f ~ x; z2 ~ x"
+for (args in list(
+  list(), list(se = "standard", information = "observed"),
+  list(sampling.weights.normalization = "none"),
+  list(group = "g", sampling.weights.normalization = "total",
+       group.equal = "loadings"),
+  list(group = "g", group.equal = "loadings", ceq.simple = TRUE)
+)) {
+  args <- c(list(model, Data2, sampling.weights = "wt"), args)
+  fit <- do.call(sem, c(args, estimator = "MML"))
+  fit_ml <- do.call(sem, c(args, estimator = "ML", meanstructure = TRUE))
+  near(coef(fit), coef(fit_ml), 1e-04)
+  near(sqrt(diag(vcov(fit)) / diag(vcov(fit_ml))), 1 + 0 * coef(fit), 1e-03)
+  near(logLik(fit), logLik(fit_ml), 1e-06)
+  near(BIC(fit), BIC(fit_ml), 1e-06)
+  stopifnot(lavInspect(fit, "options")$se == lavInspect(fit_ml, "options")$se)
+}
+
+# ordered variables: the weighted sum of the independent loglikelihoods, and
+# the sandwich standard errors
+ref_wt <- function(est, wt = Data2$wt / mean(Data2$wt)) {
+  ref_logl(list(
+    list(y = Data2$u1, m = 0, l = 1, tau = tau(est, "u1")),
+    list(y = Data2$v1, m = est["v1~x"] * Data2$x, l = est["f=~v1"],
+         tau = tau(est, "v1")),
+    list(y = Data2$y4, m = est["y4~1"], l = est["f=~y4"], v = est["y4~~y4"])
+  ), mf = est["f~x"] * Data2$x, vf = est["f~~f"], wt = wt)
+}
+model <- "f =~ u1 + v1 + y4; f ~ x; v1 ~ x"
+fit <- sem(model, Data2, ordered = c("u1", "v1"), estimator = "MML",
+           sampling.weights = "wt", integration.ngh = 41)
+est <- coef(fit)
+near(logLik(fit), ref_wt(est), 0.001)
+near(num_grad(ref_wt, est) / n2, 0 * est, 1e-05)
+jac <- vapply(seq_along(est), function(j) {
+  vapply(c(-2, -1, 1, 2), function(k) {
+    ref_wt(replace(est, j, est[j] + k * 1e-03), wt = NULL)
+  }, numeric(n2)) %*% c(1, -8, 8, -1) / (12 * 1e-03)
+}, numeric(n2))
+hessian <- vapply(seq_along(est), function(j) {
+  step <- 1e-03 * (seq_along(est) == j)
+  (num_grad(ref_wt, est + step) - num_grad(ref_wt, est - step)) / 2e-03
+}, 0 * est)
+bread <- solve(-hessian)
+meat <- crossprod(Data2$wt / mean(Data2$wt) * jac)
+near(sqrt(diag(vcov(fit)) / diag(bread %*% meat %*% bread)), 1 + 0 * est, 1e-03)
+
+# weights that are frequencies: the same results as for replicated rows
+Data_rep <- Data2[rep(seq_len(n2), Data2$freq), ]
+args <- list(model, ordered = c("u1", "v1"), estimator = "MML",
+             group = "g", group.equal = "loadings", se = "robust")
+fit <- do.call(sem, c(args, list(
+  data = Data2, sampling.weights = "freq",
+  sampling.weights.normalization = "none", sampling.weights.type = "frequency"
+)))
+fit_rep <- do.call(sem, c(args, list(data = Data_rep)))
+near(coef(fit), coef(fit_rep), 1e-04)
+near(logLik(fit), logLik(fit_rep), 1e-06)
+near(AIC(fit), AIC(fit_rep), 1e-06)
+near(BIC(fit), BIC(fit_rep), 1e-06)
+# (without weights, vcov() has N - 2 instead of N in the denominator)
+near(diag(vcov(fit)) / diag(vcov(fit_rep)) * nrow(Data_rep) /
+       (nrow(Data_rep) - 2), 1 + 0 * coef(fit), 1e-04)
+
+# the gradient
+check_gradient("f1 =~ u1 + u2 + y4; f2 =~ v1 + v2 + y3; f1 ~ x; v2 ~ x",
+               Data2, group = "g", sampling.weights = "wt")
