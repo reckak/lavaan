@@ -447,7 +447,8 @@ lav_predict_internal <- function(lavmodel = NULL,
         "mdist with categorical data is not available if level > 1L"))
     }
     mdist_cat <- lav_predict_mdist_cat(
-      lavmodel = lavmodel, lavdata = lavdata, lavimplied = lavimplied,
+      lavmodel = lavmodel, lavdata = lavdata,
+      lavsamplestats = lavsamplestats, lavimplied = lavimplied,
       lavpta = lavpta, data_obs = data_obs, exo = exo,
       type = type, method = method, ndraws = mdist_draws
     )
@@ -1345,15 +1346,18 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
   }
 
   # Bartlett + observed dependent variables with an effect on a latent variable
+  # ('always' = TRUE), or missing covariates (only used for these cases)
   # (two-level models: see lav_predict_2l_ml())
   y_effect <- vector("list", length = length(mm_lambda))
   if (bartlett && lavdata@nlevels == 1L) {
     y_effect <- lapply(seq_along(mm_lambda), function(b) {
       tmp <- lav_predict_ml_y_effect(lavmodel = lavmodel, b = b)
-      if (length(unlist(tmp)) == 0L) {
+      always <- length(unlist(tmp)) > 0L
+      if (!always &&
+            !anyNA(data_obs[[b]][, lavmodel@ov.x.dummy.ov.idx[[b]]])) {
         return(NULL)
       }
-      list(
+      list(always = always, args = list(
         mom = lav_predict_ml_moments(
           lavmodel = lavmodel, b = b, sigma = sigma_hat[[b]], veta = veta[[b]],
           lambda = mm_lambda[[b]], cut_lv_idx = tmp$cut_lv_idx
@@ -1366,7 +1370,7 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
         x_lv_idx = lavmodel@ov.x.dummy.lv.idx[[b]],
         x_ov_idx = lavmodel@ov.x.dummy.ov.idx[[b]],
         cut_flag = length(tmp$cut_lv_idx) > 0L
-      )
+      ))
     })
   }
 
@@ -1514,13 +1518,14 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
     # estimates and the weighted mean used for centering above.
 
     # global factor score coefficient matrix 'C'
-    if (is.null(y_effect[[b]])) {
+    effect_g <- isTRUE(y_effect[[b]]$always)
+    if (!effect_g) {
       fsc <- compute_fsc(lambda_g, sigma_inv_g, veta_g,
         lambda_star = lambda_star_g, fixes = ho_fixes_g
       )
     } else {
       fsc <- do.call(lav_predict_ml_fsc, c(
-        y_effect[[b]], list(obs = seq_len(nrow(lambda_g)))
+        y_effect[[b]]$args, list(obs = seq_len(nrow(lambda_g)))
       ))
     }
 
@@ -1530,7 +1535,7 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
         # factors without observed indicators (higher-order factors): their
         # scores are an exact linear function of the other scores, see
         # lav_predict_tmat_empty()
-        if (is.null(y_effect[[b]])) {
+        if (!effect_g) {
           m_g <- t(lambda_g) %*% sigma_inv_g %*% lambda_g
         } else {
           m_g <- compute_info(fsc, sigma_hat[[b]], empty_idx_g)
@@ -1625,13 +1630,15 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
         if (!is.null(lambda_star_g)) {
           lambda_star_p <- lambda_star_g[var_idx, , drop = FALSE]
         }
-        if (is.null(y_effect[[b]])) {
+        effect_p <- effect_g || (!is.null(y_effect[[b]]) &&
+          any(lavmodel@ov.x.dummy.ov.idx[[b]] %in% na_idx))
+        if (!effect_p) {
           fsc <- compute_fsc(lambda, sigma_22_inv, veta_g,
             lambda_star = lambda_star_p, fixes = ho_fixes_g
           )
         } else {
           fsc <- do.call(lav_predict_ml_fsc, c(
-            y_effect[[b]], list(obs = which(var_idx))
+            y_effect[[b]]$args, list(obs = which(var_idx))
           ))
         }
 
@@ -1678,7 +1685,7 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
             empty_fac_ncases <- empty_fac_ncases + length(mp$case.idx[[p]])
           }
 
-          if (is.null(y_effect[[b]])) {
+          if (!effect_p) {
             m22 <- t(lambda) %*% sigma_22_inv %*% lambda
           } else {
             m22 <- compute_info(
@@ -3879,11 +3886,12 @@ lav_predict_ml_layers <- function(lavmodel = NULL, b = 1L, lambda = NULL,
 }
 
 # single-level models, continuous data: the coefficients of the ML (Bartlett)
-# scores if an observed dependent variable has an effect on a latent variable.
-# This is the same definition as for two-level models, see lav_predict_2l_ml():
+# scores if an observed dependent variable has an effect on a latent variable,
+# or if a covariate is missing. The latent variables are unknown constants:
 # - the variables that can be treated as covariates (x_idx: the covariates, and
 #   see lav_predict_ml_y_effect()) are conditioned on. If they are missing, they
-#   are random, given the observed ones
+#   are random, given the observed ones; their effects on the latent variables
+#   are not used
 # - the effects of the other ones on the latent variables are not used
 # (otherwise, the loadings do not agree with Sigma, and these variables are
 # used as if they are indicators)
@@ -3918,12 +3926,9 @@ lav_predict_ml_fsc <- function(mom = NULL, layers = NULL, x_idx = integer(0L),
   # the other observed variables
   pos <- which(gx$keep %in% obs)
   y_idx <- gx$keep[pos]
-  omega <- gx$sigma
+  sigma_y <- gx$sigma
   if (cut_flag) {
-    omega <- omega + gx$delta
-  }
-  if (length(pos) > 0L) {
-    omega <- lav_predict_2l_solve(omega[pos, pos, drop = FALSE])
+    sigma_y <- sigma_y + gx$delta
   }
 
   out <- matrix(0, ncol(mom$true$cov), nrow(sigma))
@@ -3934,10 +3939,18 @@ lav_predict_ml_fsc <- function(mom = NULL, layers = NULL, x_idx = integer(0L),
     cols <- intersect(layer$cols, tcols)
     if (length(cols) == 0L) next
     z <- layer$lambda[gx$keep, tcols, drop = FALSE]
+    sigma_l <- sigma_y
     if (gx$unknown_x) {
-      z <- z + lav_predict_2l_x_loadings(z, gx = gx, tcols = tcols)
+      # y = z eta + direct x + e, where x is not known: remove the covariances
+      # of z eta and direct x (the variance of z eta has no influence)
+      x <- gx$x_part
+      x_lv <- x$cov[, tcols, drop = FALSE]
+      direct <- (x$sigma - z %*% t(x_lv)) %*% x$sigma_x_inv
+      tmp <- z %*% t(x_lv) %*% x$sigma_x_inv %*% x$x_cov %*% t(direct)
+      sigma_l <- sigma_l - tmp - t(tmp)
     }
     z <- z[pos, , drop = FALSE]
+    omega <- lav_predict_2l_solve(sigma_l[pos, pos, drop = FALSE])
     fsc <- lav_predict_2l_solve_info(t(z) %*% omega %*% z) %*% t(z) %*% omega
     fsc <- fsc[match(cols, tcols), , drop = FALSE]
     out[cols, y_idx] <- fsc

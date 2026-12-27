@@ -756,36 +756,19 @@ lav_mvreg_cl_sc_2l <- function(y1 = NULL,
   y1_idx <- lp$ov.y.idx[[1]]
   x1_idx <- c(within_x_idx, between_x_idx) # in that order
 
-  # residuals for 'Y'
-  y1_wb <- y1[, y1_idx, drop = FALSE]
-
-  if (length(x1_idx) > 0L) {
-    exo_wb <- cbind(1, y1[, x1_idx, drop = FALSE])
-    y1_wb_hat <- exo_wb %*% beta_wb
-    y1_wb_res <- y1_wb - y1_wb_hat
-  } else {
-    y1_wb_res <- y1_wb
-  }
+  # residuals for 'Y' (without covariates, beta only has the intercepts)
+  exo_wb <- cbind(1, y1[, x1_idx, drop = FALSE])
+  y1_wb_res <- y1[, y1_idx, drop = FALSE] - exo_wb %*% beta_wb
 
   # residuals 'Y' (level 2)
   y2 <- ylp[[2]]$Y2
-  if (length(x1_idx) > 0L) {
-    exo_wb2 <- cbind(1, y2[, x1_idx, drop = FALSE])
-    y2w_res <- y2[, y1_idx, drop = FALSE] - exo_wb2 %*% beta_wb
-  } else {
-    exo_wb2 <- matrix(1, nrow(y2), 1L)
-    y2w_res <- y2[, y1_idx, drop = FALSE]
-  }
+  exo_wb2 <- cbind(1, y2[, x1_idx, drop = FALSE])
+  y2w_res <- y2[, y1_idx, drop = FALSE] - exo_wb2 %*% beta_wb
 
   # residual 'Z' (level 2)
   if (length(between_y_idx) > 0L) {
-    if (length(between_x_idx) > 0L) {
-      exo_z_1 <- cbind(1, y2[, between_x_idx, drop = FALSE])
-      y2_z <- y2[, between_y_idx, drop = FALSE]
-      y2z_res <- y2_z - exo_z_1 %*% beta_z
-    } else {
-      y2z_res <- y2[, between_y_idx, drop = FALSE]
-    }
+    exo_z_1 <- cbind(1, y2[, between_x_idx, drop = FALSE])
+    y2z_res <- y2[, between_y_idx, drop = FALSE] - exo_z_1 %*% beta_z
   }
 
   # common parts:
@@ -974,7 +957,9 @@ lav_mvreg_cl_sc_2l <- function(y1 = NULL,
   beta_b_idx <- matrix(seq_along(beta_b), nrow(beta_b), ncol(beta_b))
 
   res_int_w <- g_beta_w[, beta_w_idx[1L, ], drop = FALSE]
-  res_pi_w <- g_beta_w[, lav_mat_vecr(beta_w_idx[-1L, ]), drop = FALSE]
+  res_pi_w <- g_beta_w[, lav_mat_vecr(beta_w_idx[-1L, , drop = FALSE]),
+    drop = FALSE
+  ]
   res_sigma_w <- g_sigma_w
 
   # Sigma.B
@@ -983,15 +968,15 @@ lav_mvreg_cl_sc_2l <- function(y1 = NULL,
   sigma_b_tilde[, col_idx] <- g_sigma_b_1
 
   # Int.B
-  beta_b_tilde <- matrix(seq_len(nrow(beta_b) * p_tilde), nrow(beta_b), p_tilde)
   int_b <- matrix(0, nclusters, p_tilde)
   int_b[, ov_y_idx1] <- g_beta_b[, beta_b_idx[1L, ]]
 
-  # Pi.B
-  pi_b <- matrix(0, nclusters, p_tilde * (nrow(beta_b) - 1L))
-  col_idx <- lav_mat_vecr(beta_b_tilde[-1L, ov_y_idx1, drop = FALSE])
-  pi_b[, col_idx] <- g_beta_b[, lav_mat_vecr(beta_b_idx[-1L, ]),
-                                                                drop = FALSE]
+  # Pi.B (the columns of pi_b do not include the intercepts)
+  npi_b <- p_tilde * (nrow(beta_b) - 1L)
+  pi_b <- matrix(0, nclusters, npi_b)
+  pi_b_tilde <- matrix(seq_len(npi_b), nrow(beta_b) - 1L, p_tilde)
+  col_idx <- lav_mat_vecr(pi_b_tilde[, ov_y_idx1, drop = FALSE])
+  pi_b[, col_idx] <- g_beta_b[, lav_mat_vecr(beta_b_idx[-1L, , drop = FALSE])]
 
   if (length(between_y_idx) > 0L) {
     # Sigma.B: add yz/zz parts
@@ -1007,9 +992,9 @@ lav_mvreg_cl_sc_2l <- function(y1 = NULL,
     int_b[, between_y_idx] <- g_beta_z[, beta_z_idx[1L, ], drop = FALSE]
 
     # Pi.B: add beta_z
-    col_idx <- lav_mat_vecr(beta_b_tilde[-1L, between_y_idx, drop = FALSE])
+    col_idx <- lav_mat_vecr(pi_b_tilde[, between_y_idx, drop = FALSE])
     pi_b[, col_idx] <-
-      g_beta_z[, lav_mat_vecr(beta_z_idx[-1L, ]), drop = FALSE]
+      g_beta_z[, lav_mat_vecr(beta_z_idx[-1L, , drop = FALSE])]
   }
 
   # only extract ov.y.idx2 for BETWEEN
@@ -1018,7 +1003,7 @@ lav_mvreg_cl_sc_2l <- function(y1 = NULL,
 
   res_int_b <- int_b[, ov_y_idx2, drop = FALSE]
 
-  col_idx <- lav_mat_vecr(beta_b_tilde[-1, ov_y_idx2])
+  col_idx <- lav_mat_vecr(pi_b_tilde[, ov_y_idx2, drop = FALSE])
   res_pi_b <- pi_b[, col_idx, drop = FALSE]
 
   scores <- cbind(

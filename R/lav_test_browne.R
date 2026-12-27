@@ -471,7 +471,6 @@ lav_test_browne_2l <- function(lavobject = NULL,
     )
   }
   res <- vector("list", ngroups)
-  fold_idx <- vector("list", ngroups)
   for (g in seq_len(ngroups)) {
     w_idx <- (g - 1L) * nlevels + 1L
     b_idx <- (g - 1L) * nlevels + 2L
@@ -511,24 +510,14 @@ lav_test_browne_2l <- function(lavobject = NULL,
     # information matrices, see lav_model_delta): add the within-level
     # residual to the between-level residual
     fold <- lav_model_delta_fold_idx(
-      lavmodel = lavmodel, g = g, cond2uncond = TRUE
+      lavmodel = lavmodel, g = g,
+      nrow_w = length(s_h1_w), nrow_b = length(s_h1_b)
     )
     if (length(fold$w_idx) > 0L) {
-      if (condx_flag) {
-        fold$w_idx <- (fold$w_idx - 1L) * (1L + lavmodel@nexo[w_idx]) + 1L
-        fold$b_idx <- (fold$b_idx - 1L) * (1L + lavmodel@nexo[b_idx]) + 1L
-      }
       fold$b_idx <- length(s_h1_w) + fold$b_idx
       res[[g]][fold$b_idx] <- res[[g]][fold$b_idx] + res[[g]][fold$w_idx]
       res[[g]][fold$w_idx] <- 0
-      if (condx_flag) {
-        # the unconditional Delta is already folded (lav_model_delta)
-        delta[[g]][fold$b_idx, ] <- delta[[g]][fold$b_idx, , drop = FALSE] +
-          delta[[g]][fold$w_idx, , drop = FALSE]
-        delta[[g]][fold$w_idx, ] <- 0
-      }
     }
-    fold_idx[[g]] <- fold
   }
 
   # the information matrix A (per group), and the sample-size factor
@@ -547,7 +536,8 @@ lav_test_browne_2l <- function(lavobject = NULL,
     if (condx_flag) {
       # Gamma is in the unconditional statistic space
       a_mat <- lav_model_h1_info_uncond2cond(
-        info = a_mat, lavimplied = lavimplied, lavmodel = lavmodel
+        info = a_mat, lavimplied = lavimplied, lavmodel = lavmodel,
+        lavsamplestats = lavsamplestats, lavdata = lavdata
       )
     }
   } else {
@@ -569,12 +559,6 @@ lav_test_browne_2l <- function(lavobject = NULL,
     }
     for (g in seq_len(ngroups)) {
       if (adf) {
-        if (condx_flag && length(fold_idx[[g]]$w_idx) > 0L) {
-          # the conditional.x kernel does not zero the rows/columns of
-          # the within-level intercepts of the shared variables
-          b1[[g]][fold_idx[[g]]$w_idx, ] <- 0
-          b1[[g]][, fold_idx[[g]]$w_idx] <- 0
-        }
         a_mat[[g]] <- a1[[g]] %*% lav_mat_sym_inverse_ginv(b1[[g]]) %*%
           a1[[g]]
       } else {

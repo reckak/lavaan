@@ -2524,3 +2524,208 @@ for (m in models) {
     }
   }
 }
+
+## 60. two levels, conditional.x = TRUE: robust standard errors and tests -----
+
+# (with the data and the models of section 59)
+fit_2l <- function(model, cond_x, ...) {
+  suppressWarnings(sem(model, dat, cluster = "j", conditional.x = cond_x,
+                       baseline = FALSE, fit.by.level = FALSE, ...))
+}
+se_of <- function(fit) sqrt(diag(vcov(fit)))
+m <- model("z", "w")
+fit <- fit_2l(m, TRUE, se = "first.order", test = "none")
+# the loglikelihood of every cluster, as a function of the free parameters
+logl_cluster <- function(par) {
+  l_w <- c(1, par[c("fw=~y2", "fw=~y3")])
+  l_b <- c(1, par[c("fb=~y2.l2", "fb=~y3.l2")])
+  s_w <- par["fw~~fw"] * tcrossprod(l_w) +
+    diag(par[c("y1~~y1", "y2~~y2", "y3~~y3")])
+  s_b <- par["fb~~fb.l2"] * tcrossprod(l_b) +
+    diag(par[c("y1~~y1.l2", "y2~~y2.l2", "y3~~y3.l2")])
+  e <- as.matrix(dat[c("y1", "y2", "y3")]) -
+    rep(par[c("y1~1.l2", "y2~1.l2", "y3~1.l2")], each = n) -
+    outer(par["fw~z"] * dat$z, l_w) - outer(par["fb~w.l2"] * dat$w, l_b)
+  # the cluster means and the deviations from these means are independent
+  e_mean <- rowsum(e, dat$j) / size
+  e_dev <- e - e_mean[dat$j, ]
+  out <- -0.5 * rowsum(rowSums((e_dev %*% solve(s_w)) * e_dev), dat$j)[, 1] -
+    0.5 * (size - 1) * log(det(s_w))
+  for (k in unique(size)) {
+    idx <- which(size == k)
+    v <- s_b + s_w / k
+    out[idx] <- out[idx] - 0.5 * log(det(v)) -
+      0.5 * rowSums((e_mean[idx, ] %*% solve(v)) * e_mean[idx, ])
+  }
+  out
+}
+par <- coef(fit)
+h <- 1e-04
+score <- vapply(seq_along(par), function(i) {
+  step <- replace(0 * par, i, h)
+  (logl_cluster(par + step) - logl_cluster(par - step)) / (2 * h)
+}, numeric(90L))
+check(se_of(fit) / sqrt(diag(solve(crossprod(score)))), rep(1, length(par)),
+      1e-04)
+
+# the same results as for conditional.x = FALSE
+compare_robust <- function(model, ...) {
+  fits <- lapply(c(FALSE, TRUE), fit_2l, model = model,
+                 se = "robust.huber.white", ...)
+  par <- names(coef(fits[[1]]))
+  check(coef(fits[[2]])[par], coef(fits[[1]]), 1e-03)
+  check(se_of(fits[[2]])[par] / se_of(fits[[1]]), rep(1, length(par)), 1e-03)
+  fits
+}
+fits <- compare_robust(paste(model("z + x", "w + x"), "yb ~ fb + w"),
+                       test = "yuan.bentler.mplus")
+check(fitMeasures(fits[[2]], "chisq.scaling.factor"),
+      fitMeasures(fits[[1]], "chisq.scaling.factor"), 1e-03)
+fits <- compare_robust(paste("group: a \n", model("z + x", "x"),
+                             "group: b \n", model("x", "w + x")),
+                       group = "g", information = "expected",
+                       test = "yuan.bentler")
+check(fitMeasures(fits[[2]], "chisq.scaling.factor"),
+      fitMeasures(fits[[1]], "chisq.scaling.factor"), 1e-03)
+
+## 61. two levels, conditional.x = TRUE: endogenous at one level only ---------
+
+m <- model("x \n x ~ z", "w + x")
+stopifnot(grepl("exogenous at one level, but endogenous at another",
+                message_of(fit_2l(m, TRUE))))
+fits <- list(fit_2l(m, FALSE, fixed.x = FALSE, test = "none"),
+             fit_2l(paste(m, "x ~ w"), TRUE, test = "none"))
+par <- c("fw~x", "x~z", "fb~w.l2", "fb~x.l2")
+check(coef(fits[[2]])[par], coef(fits[[1]])[par], 1e-03)
+check(se_of(fits[[2]])[par], se_of(fits[[1]])[par], 1e-03)
+
+## 62. two levels, conditional.x = TRUE: the order of the covariates ----------
+
+fits <- lapply(list(c("x + z", "x + w"), c("z + x", "w + x")), function(x) {
+  fit_2l(model(x[1], x[2]), TRUE, se = "none")
+})
+test <- "browne.residual.nt.model"
+check(lavTest(fits[[2]], test = test)$stat,
+      lavTest(fits[[1]], test = test)$stat, 1e-04)
+# the sample statistics (of the fixed covariates of the between level), and the
+# residuals
+for (fit in fits) {
+  h1 <- lavInspect(fit, "sampstat")[[2]]
+  im <- fitted(fit)[[2]]
+  v <- c("w", "x")
+  check(h1$cov["w", "w"], mean((w - mean(w))^2), 1e-03)
+  check(h1$mean["w"], mean(w), 1e-03)
+  check(h1$cov[v, v], im$cov[v, v], 1e-04)
+  check(residuals(fit)[[2]]$cov[v, v], matrix(0, 2, 2), 1e-04)
+}
+check(fitMeasures(fits[[1]], "srmr"), fitMeasures(fits[[2]], "srmr"), 1e-05)
+
+## 63. mdist: the function for ordered data, if there are none ----------------
+
+models <- list(
+  "x5 ~ ageyr \n f =~ x1 + x2 + x3 \n f ~ x5",
+  "f1 =~ x1 + x2 + x3 \n f2 =~ x4 + x5 + x6 \n f2 ~ f1 \n x9 ~ f1",
+  "f1 =~ x1 + x2 + x3 \n f2 =~ x4 + x5 + x6 \n f3 =~ x7 + x8 + x9
+   g =~ f1 + f2 + f3 \n g ~ ageyr \n f1 ~ sex",
+  "f1 =~ x1 + x2 + x3 \n f2 =~ x4 + x5 + x6 \n f1 + f2 ~ ageyr + sex
+   x7 ~ f1 + sex"
+)
+for (m in models) {
+  fits <- lapply(c(FALSE, TRUE), function(cond_x) {
+    sem_fast(m, HS, meanstructure = TRUE, conditional.x = cond_x)
+  })
+  for (type in c("lv", "yhat", "resid")) {
+    for (method in c("EBM", "ML")) {
+      ref <- d2(fits[[1]], type = type, method = method)
+      # (the predicted values of the function always include the covariates)
+      for (fit in fits) {
+        check(mdist_cat(lavobject = fit, type = type, method = method)[[1]]$d2,
+              ref, 1e-02)
+      }
+    }
+  }
+}
+# residuals: the part of the data that does not depend on the latent variables
+fit <- sem_fast(models[[2]], HS, meanstructure = TRUE)
+est <- lavInspect(fit, "est")
+v <- c(paste0("x", 1:6), "x9")
+l <- rbind(unclass(est$lambda)[v[1:6], c("f1", "f2")],
+           c(est$beta["x9", "f1"], 0))
+ref <- ref_resid(as.matrix(HS[v]), fitted(fit)$mean[v], fitted(fit)$cov[v, v],
+                 l)
+for (method in c("EBM", "ML")) {
+  check(mdist_cat(lavobject = fit, type = "resid", method = method)[[1]]$d2,
+        ref, 1e-06)
+}
+# the expected residuals: numeric data, so these are the residuals
+for (m in models[c(1, 2, 4)]) {
+  fit <- sem_fast(m, HS, meanstructure = TRUE)
+  for (method in c("EBM", "ML")) {
+    out <- mdist_cat(lavobject = fit, type = "resid", method = method)[[1]]
+    check(out$resid, lavPredict(fit, type = "resid", method = method), 1e-10)
+  }
+}
+
+## 64. ML scores: missing covariates ------------------------------------------
+
+# the latent variables are constants; a missing covariate is random, with its
+# own distribution (given the other covariates): f ~ x4 is not used
+dat <- HS
+dat$x4[1:60] <- NA
+dat$x7[41:80] <- NA
+dat$x1[21:50] <- NA
+dat$x5[c(1:10, 90:99)] <- NA
+model <- "f =~ x1 + x2 + x3 \n f ~ x4 + x5 \n x7 ~ x4 + f \n x4 ~~ x5"
+items <- c("x1", "x2", "x3", "x7")
+x <- c("x4", "x5")
+for (m in list(model, sub("\n x4 ~~ x5", "", model))) {
+  fit <- sem_fast(m, dat, missing = "ml", fixed.x = FALSE)
+  est <- lavInspect(fit, "est")
+  im <- fitted(fit)
+  l <- c(est$lambda[items[1:3], "f"], est$beta["x7", "f"])
+  b <- rbind(matrix(0, 3, 2), c(est$beta["x7", "x4"], 0))
+  theta <- diag(c(diag(est$theta)[items[1:3]], est$psi["x7", "x7"]))
+  nu <- c(est$nu[items[1:3], 1], est$alpha["x7", 1])
+  ref <- t(apply(dat[c(items, x)], 1, function(d) {
+    y <- d[items]
+    e_x <- d[x]
+    v_x <- im$cov[x, x]
+    o <- which(!is.na(e_x))
+    e_x <- im$mean[x]
+    if (length(o) > 0) {
+      slopes <- v_x[, o] %*% solve(v_x[o, o])
+      e_x <- e_x + drop(slopes %*% (d[x] - im$mean[x])[o])
+      v_x <- v_x - slopes %*% v_x[o, ]
+    }
+    ok <- !is.na(y)
+    v_inv <- solve((theta + b %*% v_x %*% t(b))[ok, ok])
+    info <- sum(l[ok] * v_inv %*% l[ok])
+    c(sum(l[ok] * v_inv %*% (y - nu - b %*% e_x)[ok]) / info, sqrt(1 / info))
+  }))
+  s <- lavPredict(fit, method = "ML", se = "standard")
+  check(s, ref[, 1], 1e-08)
+  check(attr(s, "se")[[1]], ref[, 2], 1e-08)
+}
+
+## 65. conditional.x = TRUE: a predictor that is not a covariate --------------
+
+models <- c("f =~ x1 + x2 + x3 \n f ~ x4 + x5 \n x4 ~~ x4 \n x7 ~ x4 + f",
+            "f =~ x1 + x2 + x3 \n x7 ~ x3 + x5")
+for (m in models) {
+  fits <- lapply(c(FALSE, TRUE), function(cond_x) {
+    sem_fast(m, HS, meanstructure = TRUE, conditional.x = cond_x)
+  })
+  stopifnot(fits[[2]]@Model@conditional.x)
+  par <- names(coef(fits[[1]]))
+  check(coef(fits[[2]])[par], coef(fits[[1]]), 1e-04)
+  for (method in c("EBM", "ML")) {
+    for (type in c("lv", "yhat")) {
+      s <- lapply(fits, lavPredict, type = type, method = method)
+      check(s[[2]], s[[1]][, colnames(s[[2]])], 1e-04)
+    }
+  }
+}
+# x4 is independent of the covariate x5
+fit <- sem_fast(models[1], HS, meanstructure = TRUE, conditional.x = TRUE)
+check(coef(fit)["x4~~x4"], mean((HS$x4 - mean(HS$x4))^2), 1e-04)
+check(lavPredict(fit, type = "yhat")[, "x4"], HS$x4, 1e-08)

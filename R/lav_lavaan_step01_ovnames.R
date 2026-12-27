@@ -534,6 +534,32 @@ lav_step01_ovnames_namesl <- function(data = NULL,
   )
 }
 
+# conditional.x = TRUE: the variable names per level must be in the order of the
+# model-implied moments: first the variables that are not covariates, then the
+# covariates that are part of both levels (these are treated as dependent
+# variables), and then the other covariates; the covariates in the data have
+# the same order (the level-1 variables must have increasing positions, see
+# lav_mvnorm_cluster.R)
+lav_step01_ovnames_condx <- function(ov_names_l = list(),
+                                     ov_names_x = character(0L)) {
+  for (g in seq_along(ov_names_l)) {
+    x_names <- if (is.list(ov_names_x)) ov_names_x[[g]] else ov_names_x
+    level1 <- ov_names_l[[g]][[1L]]
+    split_x <- level1[level1 %in% x_names & level1 %in% ov_names_l[[g]][[2L]]]
+    x_names <- c(split_x, setdiff(x_names, split_x))
+    ov_names_l[[g]] <- lapply(ov_names_l[[g]], function(ov) {
+      ov[order((ov %in% x_names) + (ov %in% setdiff(x_names, split_x)))]
+    })
+    if (is.list(ov_names_x)) {
+      ov_names_x[[g]] <- x_names
+    } else {
+      ov_names_x <- x_names
+    }
+  }
+
+  list(ov_names_l = ov_names_l, ov_names_x = ov_names_x)
+}
+
 lav_step01_ovnames_ordered <- function(ordered    = NULL,
                                               flat_model = NULL,
                                               data       = NULL) {
