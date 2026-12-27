@@ -99,8 +99,9 @@ lav_predict_mdist_cat <- function(lavobject = NULL, # for convenience
     th_hat <- lavimplied$th
   }
 
-  mm_lambda <- lav_model_lambda(lavmodel = lavmodel,
-    remove_dummy_lv = FALSE, use_wmat = TRUE)
+  mm_lambda <- lapply(
+    lav_predict_ov_y(lavmodel = lavmodel, ml = bartlett), "[[", "lambda"
+  )
   if (cond_x) {
     # all moments are conditional on the exogenous covariates, so the
     # latent (co)variances must be too: V(eta|x), not V(eta)

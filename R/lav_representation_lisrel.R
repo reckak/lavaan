@@ -1420,8 +1420,8 @@ lav_lisrel_nu0 <- function(mlist = NULL, sample_mean = NULL,
     return(mlist$nu)
   }
 
-  # if nexo > 0, subtract lambda %*% EETA
-  if (length(ov_x_dummy_ov_idx) > 0L) {
+  # if there are dummies (their means are in ALPHA), subtract lambda %*% EETA
+  if (length(c(ov_y_dummy_ov_idx, ov_x_dummy_ov_idx)) > 0L) {
     eeta <- lav_lisrel_eeta(mlist,
       mean_x = NULL,
       sample_mean = sample_mean,
