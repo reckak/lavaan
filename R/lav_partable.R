@@ -452,19 +452,30 @@ lav_model_pt  <- function(
       # that 'split' exogenous covariates become 'y' variables
       if (conditional_x && block_lhs == "level") {
         if (ngroups == 1L) {
-          other_block_names <- lav_pt_vnames(flat, "ov",
-            block = seq_len(nblocks)[-block]
-          )
+          other_blocks <- seq_len(nblocks)[-block]
         } else {
           nlevels_pt <- nblocks %/% ngroups
           this_group <- ceiling(block / nlevels_pt)
           blocks_within_group <- (this_group - 1L) * nlevels_pt +
             seq_len(nlevels_pt)
-          other_block_names <- lav_pt_vnames(flat, "ov",
-            block = blocks_within_group[blocks_within_group != block]
-          )
+          other_blocks <- blocks_within_group[blocks_within_group != block]
         }
+        other_block_names <- lav_pt_vnames(flat, "ov", block = other_blocks)
         ov_names_x_block <- lav_pt_vnames(flat_block, "ov.x")
+        # a covariate here, but a dependent variable at another level: its
+        # moments cannot be fixed, and it cannot be part of the covariates
+        idx <- which(ov_names_x_block %in% other_block_names &
+          !ov_names_x_block %in%
+            lav_pt_vnames(flat, "ov.x", block = other_blocks))
+        if (length(idx) > 0L) {
+          lav_msg_stop(gettextf(
+            "Variable(s) that are exogenous at one level, but endogenous at
+            another level, are not supported when %1$s: %2$s. Please regress
+            them on (at least one of) the covariates at each level, or use
+            %3$s and %4$s.", "conditional_x = TRUE",
+            lav_msg_view(ov_names_x_block[idx], "none"),
+            "conditional_x = FALSE", "fixed_x = FALSE"))
+        }
         if (length(ov_names_x_block) > 0L) {
           idx <- which(ov_names_x_block %in% other_block_names)
           if (length(idx) > 0L) {

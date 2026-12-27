@@ -57,7 +57,11 @@ Model features:
       regression coefficient of the covariate refers to its underlying
       latent response variable. The combination \code{conditional_x =
       FALSE} and \code{fixed_x = TRUE} is not supported for an ordered
-      covariate.}
+      covariate. In a two-level model with \code{conditional_x = TRUE}, a
+      variable can not be an exogenous covariate at one level and a dependent
+      variable at the other level: either regress it on the covariates at both
+      levels, or use \code{conditional_x = FALSE} and
+      \code{fixed_x = FALSE}.}
     \item{\code{fixed_x}:}{If \code{TRUE}, the exogenous `x' covariates are 
       considered fixed variables and the means, variances and covariances of 
       these variables are fixed to their sample values. If \code{FALSE}, they 
