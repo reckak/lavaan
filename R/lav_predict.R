@@ -299,6 +299,9 @@ lav_predict_internal <- function(lavmodel = NULL,
     }
     exo <- lavdata@eXo
   } else {
+    if (NROW(newdata) == 0L) {
+      lav_msg_stop(gettext("newdata has no rows."))
+    }
     ov <- lavdata@ov
     # for multilevel models, the cluster variable must be present in
     # newdata, so that a fresh cluster structure (Lp) can be built

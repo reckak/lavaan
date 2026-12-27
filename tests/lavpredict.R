@@ -793,3 +793,21 @@ dat[6, 5:8] <- NA
 s <- lavPredict(fit4, newdata = dat[6:7, 1:8], method = "ML")
 stopifnot(identical(colnames(s)[is.na(s[1, ])], c("f3", "b", "f4")),
           !anyNA(s[2, ]))
+
+## 22. newdata without rows ---------------------------------------------------
+
+fit2 <- suppressWarnings(cfa(paste(within, "\n", between), Demo.twolevel,
+                             cluster = "cluster", do.fit = FALSE))
+dat2 <- HS
+dat2[paste0("x", 1:3)] <- lapply(HS[paste0("x", 1:3)], function(x) {
+  findInterval(x, quantile(x, c(0.3, 0.7))) + 1L
+})
+fit3 <- cfa("f =~ x1 + x2 + x3", dat2, ordered = TRUE)
+stopifnot(
+  grepl("newdata has no rows",
+        message_of(lavPredict(fit, newdata = dat[0, ]))),
+  grepl("newdata has no rows",
+        message_of(lavPredict(fit2, newdata = Demo.twolevel[0, ]))),
+  grepl("newdata has no rows",
+        message_of(lavPredict(fit3, newdata = dat2[0, ])))
+)
