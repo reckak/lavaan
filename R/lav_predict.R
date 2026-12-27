@@ -5004,14 +5004,19 @@ lav_predict_fy_internal <- function(x = NULL, yhat = NULL,
     # two cases: yhat.v is a scalar, or has length = nobs
     fy <- matrix(0, nrow = length(yhat_v), ncol = ncat)
 
+    # (the first and the last threshold are infinite, also if yhat is infinite)
+    z_value <- function(tau, yhat) {
+      if (is.infinite(tau)) tau else (tau - yhat) / theta_v
+    }
+
     # for each category
     for (k in seq_len(ncat)) {
       if (link == "probit") {
-        fy[, k] <- pnorm((th_y_1[k + 1] - yhat_v) / theta_v) -
-          pnorm((th_y_1[k] - yhat_v) / theta_v)
+        fy[, k] <- pnorm(z_value(th_y_1[k + 1], yhat_v)) -
+          pnorm(z_value(th_y_1[k], yhat_v))
       } else if (link == "logit") {
-        fy[, k] <- plogis((th_y_1[k + 1] - yhat_v) / theta_v) -
-          plogis((th_y_1[k] - yhat_v) / theta_v)
+        fy[, k] <- plogis(z_value(th_y_1[k + 1], yhat_v)) -
+          plogis(z_value(th_y_1[k], yhat_v))
       } else {
         lav_msg_stop(gettext("link must be probit or logit"))
       }

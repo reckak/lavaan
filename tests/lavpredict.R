@@ -1537,3 +1537,15 @@ for (type in c("yhat", "resid")) {
   check(d2(fit, type = type, method = "ML"),
         (dev %*% eig$vectors[, k])^2 %*% (1 / eig$values[k]), 1e-06)
 }
+
+## 37. type = "fy": infinite values for the latent variables -------------------
+
+items <- paste0("x", 1:3)
+dat <- HS[1:200, items]
+dat[] <- lapply(dat, function(x) findInterval(x, quantile(x, c(0.3, 0.7))) + 1L)
+fit <- cfa("f =~ x1 + x2 + x3", dat, ordered = items)
+new <- as.data.frame(matrix(1:3, 3, 3, dimnames = list(NULL, items)))
+for (value in c(-Inf, Inf)) {
+  fy <- lavPredict(fit, newdata = new, type = "fy", eta = value)
+  check(fy, matrix(as.numeric(1:3 == (if (value < 0) 1 else 3)), 3, 3), 1e-12)
+}
