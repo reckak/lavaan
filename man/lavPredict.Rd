@@ -103,7 +103,10 @@ the posterior distribution. For the \code{"ML"}
 (and \code{"Bartlett"}) scores, the latent variables are unknown constants: the
 effect of an observed dependent variable on a latent variable (for example
 \code{f ~ m}) only tells us how the latent variable is distributed, and is not
-used. For two-level models,
+used. For the same reason, if the value of a covariate is missing (single-level
+models with continuous data and \code{missing = "ml"}), its distribution given
+the other covariates of the case is used, but not its relation with the latent
+variables. For two-level models,
 the \code{"ML"} (Bartlett) scores are the generalized least squares estimates
 of the latent variables of a cluster (\code{level = 2}) or a case
 (\code{level = 1}), based on all the observed values of the cluster: these
