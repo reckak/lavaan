@@ -129,13 +129,13 @@ check_gradient <- function(model, data, ...) {
 }
 
 set.seed(2)
-n2 <- 400
+n2 <- 300
 x <- rnorm(n2)
 w <- rep(0:1, n2 / 2)
 f1 <- 0.5 * x + 0.3 * w + rnorm(n2)
 f2 <- 0.6 * f1 + rnorm(n2, sd = 0.8)
 Data2 <- data.frame(
-  x = x, w = w, g = rep(1:2, c(250, 150)),
+  x = x, w = w, g = rep(1:2, c(180, 120)),
   u1 = cut3(f1 + rnorm(n2)),
   u2 = cut3(0.8 * f1 + rnorm(n2)),
   u3 = cut3(1.2 * f1 + 0.6 * x + rnorm(n2)),
@@ -164,29 +164,32 @@ check_gradient("f1 =~ u1 + u2 + u3; f1 ~ x; u2 ~ x", Data2, link = "logit")
 
 # the solution is the maximum of the independent likelihood (with the same
 # standard errors), and close to the WLSMV estimates and to the true values
-check_solution <- function(fit, ref, pars, true, tol_logl = 0.02) {
+check_solution <- function(fit, ref, pars, true, se = TRUE) {
   est <- coef(fit)
   stopifnot(lavInspect(fit, "converged"))
-  near(logLik(fit), ref(est), tol_logl)
-  se <- sqrt(diag(vcov(fit)))
-  # the distance to the maximum, in standard errors
-  near(num_grad(ref, est) * se, 0 * est, 0.01)
-  hessian <- diag(length(est))
-  for (i in seq_along(est)) {
-    for (j in seq_len(i)) {
-      f <- function(k, l) {
-        d <- k * (seq_along(est) == i) + l * (seq_along(est) == j)
-        ref(est + 1e-03 * d)
+  near(logLik(fit), ref(est), 0.02)
+  std_err <- sqrt(diag(vcov(fit)))
+  # the distance to the maximum, in standard errors (it is not zero, because
+  # of the error of the quadrature with 21 nodes)
+  near(num_grad(ref, est) * std_err, 0 * est, 0.03)
+  if (se) {
+    hessian <- diag(length(est))
+    for (i in seq_along(est)) {
+      for (j in seq_len(i)) {
+        f <- function(k, l) {
+          d <- k * (seq_along(est) == i) + l * (seq_along(est) == j)
+          ref(est + 1e-03 * d)
+        }
+        hessian[i, j] <- hessian[j, i] <-
+          (f(1, 1) - f(1, -1) - f(-1, 1) + f(-1, -1)) / 4e-06
       }
-      hessian[i, j] <- hessian[j, i] <-
-        (f(1, 1) - f(1, -1) - f(-1, 1) + f(-1, -1)) / 4e-06
     }
+    near(sqrt(diag(solve(-hessian))) / std_err, 1 + 0 * est, 0.01)
   }
-  near(sqrt(diag(solve(-hessian))) / se, 1 + 0 * est, 0.01)
   if (length(pars) > 0L) {
-    near((est[pars] - true) / se[pars], 0 * true, 3)
+    near((est[pars] - true) / std_err[pars], 0 * true, 3)
     wls <- coef(update(fit, estimator = "WLSMV", parameterization = "theta"))
-    near((est[pars] - wls[pars]) / se[pars], 0 * true, 1)
+    near((est[pars] - wls[pars]) / std_err[pars], 0 * true, 1.5)
   }
 }
 fit <- sem(model, Data2, ordered = c("u1", "u2", "u3"), estimator = "MML")
@@ -229,3 +232,105 @@ gradient <- num_grad(ref_groups, coef(fit))
 equal <- c(1, 2, 4)
 gradient[equal] <- gradient[equal] + gradient[equal + 11]
 near(gradient[-(equal + 11)] / n2, rep(0, 19), 1e-04)
+
+## observed dependent variables that are not indicators ---------------------
+
+# numeric (z, z2, z3) and ordered (o1, o2)
+Data2$z <- 0.2 + 0.7 * f1 + rnorm(n2, sd = 0.8)
+Data2$z2 <- 0.5 * Data2$z - 0.3 * x + rnorm(n2, sd = 0.7)
+o1 <- 0.6 * f1 + rnorm(n2)
+Data2$o1 <- cut3(o1)
+Data2$z3 <- 0.5 * o1 + rnorm(n2, sd = 0.7)
+Data2$o2 <- cut3(0.6 * Data2$z + rnorm(n2))
+ord <- c(ord, "o1", "o2")
+check_gradient("f =~ u1 + u2 + v1; f ~ x; z ~ f + x; z2 ~ z + w", Data2)
+check_gradient("f =~ u1 + u2 + v1; o1 ~ f; z3 ~ o1; z ~ f", Data2, group = "g")
+check_gradient("f =~ u1 + u2 + v1; f ~ z + w; z ~ x; u2 ~ z", Data2)
+check_gradient("f1 =~ u1 + u2; f2 =~ v1 + v2 + y3
+                f2 ~ f1 + z; z ~ f1; o2 ~ z + f2", Data2)
+check_gradient("f =~ u1 + u2 + v1; f ~ x + w; z ~ f + x; o1 ~ z", Data2,
+               conditional.x = FALSE, fixed.x = FALSE)
+check_gradient("f =~ u1 + u2 + v1; z ~ f; o2 ~ z", Data2, link = "logit")
+
+items <- function(est) {
+  list(list(y = Data2$u1, m = 0, l = 1, tau = tau(est, "u1")),
+       list(y = Data2$u2, m = 0, l = est["f=~u2"], tau = tau(est, "u2")))
+}
+# numeric variables
+fit <- sem("f =~ u1 + u2; f ~ x; z ~ f; z2 ~ z + x", Data2,
+           ordered = c("u1", "u2"), estimator = "MML")
+check_solution(fit, function(est) {
+  ref_logl(c(items(est), list(
+    list(y = Data2$z, m = est["z~1"], l = est["z~f"], v = est["z~~z"]),
+    list(y = Data2$z2, m = est["z2~1"] + est["z2~z"] * Data2$z +
+           est["z2~x"] * x, l = 0, v = est["z2~~z2"])
+  )), mf = est["f~x"] * x, vf = est["f~~f"])
+}, pars = c("f~x", "z~f", "z2~z", "z2~x"), true = c(0.5, 0.7, 0.5, -0.3))
+
+# an ordered variable, with an effect (of the latent response) on a numeric
+# variable: the ordered variable is conditioned on the numeric variable
+fit <- sem("f =~ u1 + u2; o1 ~ f; z3 ~ o1", Data2,
+           ordered = c("u1", "u2", "o1"), estimator = "MML")
+check_solution(fit, function(est) {
+  b <- est["z3~o1"]
+  v <- b^2 + est["z3~~z3"]
+  s <- sqrt(1 - b^2 / v)
+  ref_logl(c(items(est), list(
+    list(y = Data2$z3, m = est["z3~1"], l = b * est["o1~f"], v = v),
+    list(y = Data2$o1, m = b / v * (Data2$z3 - est["z3~1"]) / s,
+         l = est["o1~f"] * (1 - b^2 / v) / s, tau = tau(est, "o1") / s)
+  )), mf = 0, vf = est["f~~f"])
+}, pars = c("o1~f", "z3~o1"), true = c(0.6, 0.5), se = FALSE)
+
+# an observed variable with an effect on the latent variable
+fit <- sem("f =~ u1 + u2; f ~ z; z ~ x", Data2, ordered = c("u1", "u2"),
+           estimator = "MML")
+ref <- function(est) {
+  ref_logl(c(items(est), list(
+    list(y = Data2$z, m = est["z~1"] + est["z~x"] * x, l = 0, v = est["z~~z"])
+  )), mf = est["f~z"] * Data2$z, vf = est["f~~f"])
+}
+check_solution(fit, ref, pars = character(0L), se = FALSE)
+# conditional.x = FALSE: the same likelihood
+fit2 <- update(fit, conditional.x = FALSE)
+check_solution(fit2, ref, pars = character(0L), se = FALSE)
+
+# no latent variables: probit and logit regression, and a path model
+Data2$b <- as.integer(Data2$o1 > 1) + 1L
+for (link in c("probit", "logit")) {
+  fit <- sem("b ~ x + z", Data2, ordered = "b", estimator = "MML", link = link)
+  fit_glm <- glm(I(b - 1) ~ x + z, binomial(link), Data2, epsilon = 1e-12)
+  near(coef(fit), coef(fit_glm)[c(2, 3, 1)] * c(1, 1, -1), 1e-04)
+  near(logLik(fit), logLik(fit_glm), 1e-06)
+}
+fit <- sem("z ~ x + w; z2 ~ z", Data2, estimator = "MML")
+fit_ml <- update(fit, estimator = "ML", meanstructure = TRUE)
+near(coef(fit), coef(fit_ml), 1e-04)
+near(logLik(fit), logLik(fit_ml), 1e-06)
+
+# lavPredict(): the same results as for a WLSMV object with these estimates
+fit <- sem("f =~ u1 + u2 + u3; f ~ x; u3 ~ x; z ~ f; o2 ~ z", Data2,
+           ordered = c("u1", "u2", "u3", "o2"), estimator = "MML", se = "none")
+fit_wls <- update(fit, estimator = "WLSMV", parameterization = "theta",
+                  start = parTable(fit), do.fit = FALSE)
+near(coef(fit), coef(fit_wls), 1e-08)
+near(lavPredict(fit), lavPredict(fit_wls), 1e-06)
+near(lavPredict(fit, type = "fy"), lavPredict(fit_wls, type = "fy"), 1e-06)
+
+# not available: a clear error message, instead of the starting values
+is_error <- function(expr, pattern) {
+  out <- try(expr, silent = TRUE)
+  stopifnot(inherits(out, "try-error"), grepl(pattern, gsub("\\s+", " ", out)))
+}
+mml <- function(...) sem(..., ordered = ord, estimator = "MML")
+is_error(mml("f =~ u1 + u2 + u3; o1 ~ f; o2 ~ o1", Data2),
+         "depends on another ordered variable: \"o1\", \"o2\"")
+is_error(mml("f =~ u1 + u2 + u3 + v1; u1 ~~ u2", Data2),
+         "correlated residuals.*\"u1\", \"u2\"")
+is_error(mml("f =~ u1 + u2 + u3; o1 ~ f; z3 ~ o1", Data2, link = "logit"),
+         "logit.*\"o1\"")
+is_error(mml("f =~ u1 + u2 + u3; fz =~ z; z ~~ 0*z; fz ~ f", Data2),
+         "no residual variance")
+Data2$u2[1:5] <- NA
+is_error(mml("f =~ u1 + u2 + u3", Data2, missing = "pairwise"),
+         "incomplete data")

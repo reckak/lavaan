@@ -674,6 +674,10 @@ lav_model_est <- function(lavmodel = NULL,
     if (estimator %in% c("PML", "MML")) {
       dx <- dx / lavsamplestats@ntotal
     }
+    # MML: not in the parameter space (where the objective function is constant)
+    if (estimator == "MML" && anyNA(dx)) {
+      dx[] <- 0
+    }
 
     if (debug) {
       cat("Gradient function (analytical, after eq.constraints.K) =\n")

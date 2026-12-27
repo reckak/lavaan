@@ -55,6 +55,7 @@ lav_step10_cache <- function(slot_cache = NULL,
   #   if lavdata$data.type is "full" and lavdata@Rp[[1L]] not NULL
   #     copy lavdata@Rp[[g]]$pat to lavcache[[g]]$pat for all groups g
   # if lavoptions$estimator is "MML"
+  #   stop if the marginal likelihood is not available (lav_mml_check)
   #   compute for all groups g lavcache[[g]]$GH via
   #     lav_integration_gauss_hermite
   #
@@ -366,9 +367,7 @@ lav_step10_cache <- function(slot_cache = NULL,
 
   # If estimator = MML, store Gauss-Hermite nodes/weights
   if (lavoptions$estimator == "MML") {
-    lav_mml_check(
-      lavmodel = lavmodel, lavpartable = lavpartable, lavdata = lavdata
-    )
+    lav_mml_check(lavmodel = lavmodel, lavdata = lavdata)
     for (g in 1:lavdata@ngroups) {
       # count only the ones with non-normal indicators
       # nfac <- lavpta$nfac.nonnormal[[g]]
@@ -380,6 +379,10 @@ lav_step10_cache <- function(slot_cache = NULL,
           mean = 0, sd = 1,
           ndim = nfac
         )
+      # no latent variables: nothing to integrate
+      if (nfac == 0L) {
+        lavcache[[g]]$GH <- list(x = matrix(0, 1L, 0L), w = 1)
+      }
     }
   }
 
