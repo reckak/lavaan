@@ -1116,3 +1116,35 @@ for (dat in list(one, few)) {
   }
   check(fitMeasures(fit, "logl"), logl(1:4) - logl(4), 1e-06)
 }
+
+## 26. mdist, type = "resid": missing values ----------------------------------
+
+# the distance is based on the observed variables only: the same as for the
+# model without the missing variables
+items <- paste0("y", 1:7)
+lambda <- c(0.8, 0.6, 0.9, 0.5, 0.7, 0.9, 0.8)
+model <- function(items) {
+  i <- match(items, paste0("y", 1:7))
+  paste(paste(c("f1", "f2")[1 + (i > 4)], "=~", lambda[i], "*", items,
+              collapse = "\n"), "\n f1 ~~ 1*f1 + 0.4*f2 \n f2 ~~ 1*f2 \n",
+        paste(items, "~~ 0.5*", items, "\n", items, "~ 1*1", collapse = "\n"))
+}
+set.seed(1)
+dat <- as.data.frame(matrix(rnorm(60 * 7, 1), 60))
+names(dat) <- items
+miss <- list("y1", c("y2", "y6"), c("y1", "y2", "y7"))
+for (i in 1:3) dat[i, miss[[i]]] <- NA
+dat[4, ] <- NA
+fit <- suppressWarnings(cfa(model(items), dat, missing = "ml", do.fit = FALSE))
+for (method in c("ML", "EBM")) {
+  d <- d2(fit, type = "resid", method = method)
+  stopifnot(identical(which(is.na(d)), 4L))
+  for (i in c(1:3, 5)) {
+    obs <- items[!is.na(dat[i, ])]
+    fit2 <- cfa(model(obs), dat[obs], do.fit = FALSE, meanstructure = TRUE)
+    check(d[i], d2(fit2, type = "resid", method = method,
+                   newdata = dat[i, obs]), 1e-06)
+  }
+}
+check(lavInspect(fit, "mdist2.resid"), d2(fit, type = "resid", method = "ML"),
+      1e-08)

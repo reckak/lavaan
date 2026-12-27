@@ -162,7 +162,9 @@ the casewise residuals (if \code{type = "resid"}) are returned as an
 attribute. For two-level models, only \code{type = "lv"} is supported.
 If the scores are linearly dependent (for example, if there are
 higher-order factors), the distances are computed in the space where they
-vary. If (some of) the data is ordered categorical, the distances
+vary. For continuous data with missing values, the distances of the residuals
+are based on the available residuals of each case, and \code{NA} if there are
+none. If (some of) the data is ordered categorical, the distances
 are generalized as in Mansolf and Reise (2017): the continuous distance is
 replaced by its expected value over the region of the (multivariate
 normally distributed) latent response vector that is consistent with the

@@ -827,6 +827,15 @@ lav_predict_internal <- function(lavmodel = NULL,
         ret <- df_squared # squared!
         ret
       })
+      if (type == "resid" && anyNA(unlist(data_obs))) {
+        mdist_1 <- lav_predict_mdist_resid_mi(
+          mdist = mdist_1, resid = out,
+          lavmodel = lavmodel, lavdata = lavdata,
+          lavsamplestats = lavsamplestats, lavimplied = lavimplied,
+          data_obs = data_obs, exo = exo, method = method,
+          sigma = implied_cov, slopes = mm_lambda
+        )
+      }
     }
 
 
@@ -5446,6 +5455,99 @@ lav_predict_mdist_d2 <- function(dev = NULL, sigma = NULL) {
   z <- (dev / rep(sd1, each = nrow(dev))) %*%
     eig$vectors[, keep, drop = FALSE]
   drop((z * z) %*% (1 / eig$values[keep]))
+}
+
+# continuous data: the (squared) residual-based distances of the cases with
+# missing values. The residuals of the observed variables are a linear function
+# of the (centered) observed values: r = A (y - E(y)). A depends on the
+# missing-data pattern, because the factor scores are based on the observed
+# values only. The distance is based on the covariance matrix A Sigma A' of the
+# available residuals, as for the complete cases. Its expected value is the
+# number of observed variables minus the number of latent variables they depend
+# on. NA if there are no residuals
+# mdist: a list with the distances of all the cases, only the values of the
+# cases with missing values are replaced
+lav_predict_mdist_resid_mi <- function(mdist = NULL, resid = NULL,
+                                       lavmodel = NULL, lavdata = NULL,
+                                       lavsamplestats = NULL,
+                                       lavimplied = NULL,
+                                       data_obs = NULL, exo = NULL,
+                                       method = "EBM",
+                                       sigma = NULL, slopes = NULL) {
+  groups <- seq_len(lavdata@ngroups)
+  # the missing-data patterns
+  mp <- lapply(groups, function(g) {
+    obs <- !is.na(unname(data_obs[[g]]))
+    idx <- which(rowSums(obs) < ncol(obs))
+    key <- apply(obs[idx, , drop = FALSE] + 0L, 1L, paste, collapse = "")
+    first <- idx[!duplicated(key)]
+    list(obs = obs[first, , drop = FALSE],
+         case_idx = lapply(unique(key), function(x) idx[key == x]))
+  })
+
+  # to find A: for every pattern, the residuals of a case with zero values, and
+  # of cases with a value of one standard deviation for one of the variables
+  y <- lapply(groups, function(g) {
+    nvar <- ncol(data_obs[[g]])
+    obs <- mp[[g]]$obs
+    if (nrow(obs) == 0L) {
+      return(matrix(0, 1L, nvar))
+    }
+    steps <- rbind(0, diag(sqrt(diag(sigma[[g]])), nrow = nvar))
+    out <- steps[rep(seq_len(nvar + 1L), times = nrow(obs)), , drop = FALSE]
+    out[!obs[rep(seq_len(nrow(obs)), each = nvar + 1L), ]] <- as.numeric(NA)
+    out
+  })
+  exo_1 <- lapply(groups, function(g) {
+    if (is.null(exo[[g]])) {
+      NULL
+    } else {
+      exo[[g]][rep(1L, nrow(y[[g]])), , drop = FALSE]
+    }
+  })
+  res <- lav_predict_yhat(
+    lavmodel = lavmodel, lavdata = lavdata, lavsamplestats = lavsamplestats,
+    lavimplied = lavimplied, data_obs = y, exo = exo_1, method = method,
+    resid_flag = TRUE
+  )
+
+  for (g in groups) {
+    nvar <- ncol(data_obs[[g]])
+    sd1 <- sqrt(diag(sigma[[g]]))
+    cor1 <- sigma[[g]] / tcrossprod(sd1)
+    not_x <- setdiff(seq_len(nvar), lavmodel@ov.x.dummy.ov.idx[[g]])
+    for (p in seq_len(nrow(mp[[g]]$obs))) {
+      case_idx <- mp[[g]]$case_idx[[p]]
+      res_p <- res[[g]][(p - 1L) * (nvar + 1L) + seq_len(nvar + 1L), ,
+                        drop = FALSE]
+      ok <- !is.na(res_p[1L, ])
+      if (!any(ok[not_x])) {
+        mdist[[g]][case_idx] <- as.numeric(NA)
+        next
+      }
+      obs <- which(mp[[g]]$obs[p, ])
+      ok <- which(ok)
+      a_sd <- t(res_p[1L + obs, ok, drop = FALSE]) - res_p[1L, ok]
+      omega <- a_sd %*% cor1[obs, obs, drop = FALSE] %*% t(a_sd)
+      # the rank of omega (at most), see also the complete-data case
+      ev <- eigen(omega / tcrossprod(sd1[ok]), symmetric = TRUE,
+                  only.values = TRUE)$values
+      nfac <- qr(slopes[[g]][obs, , drop = FALSE] / sd1[obs])$rank
+      rank <- min(sum(ev > 1e-10), length(obs) - nfac)
+      a <- eigen(omega, symmetric = TRUE)$vectors[, seq_len(rank),
+                                                  drop = FALSE]
+      if (rank == 0L) {
+        mdist[[g]][case_idx] <- 0
+        next
+      }
+      r_a <- unclass(resid[[g]])[case_idx, ok, drop = FALSE] %*% a
+      mdist[[g]][case_idx] <- rowSums(
+        (r_a %*% solve(t(a) %*% omega %*% a)) * r_a
+      )
+    }
+  }
+
+  mdist
 }
 
 # P(lower < z < upper), z ~ N(0, l_chol l_chol'), using the GHK simulator
