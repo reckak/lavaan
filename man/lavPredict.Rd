@@ -57,9 +57,12 @@ indicators that are connected by them are treated jointly: their
 contribution to the likelihood is a (bivariate or multivariate) normal
 probability, computed by a deterministic GHK simulator for blocks of three
 or more ordered indicators. For higher-order factors (which have no observed
-indicators of their own), the \code{"Bartlett"} scores are computed from the
-collapsed measurement model (regressing the observed indicators of the
-lower-order factors on the higher-order factors), as in \code{\link{sam}}.}
+indicators of their own), the \code{"Bartlett"} (and \code{"ML"}) scores are
+computed from the collapsed measurement model (regressing the observed
+indicators of the lower-order factors on the higher-order factors), as in
+\code{\link{sam}}; for categorical data, this requires numerical integration
+over the lower-order factors. If all the indicators of a latent variable are
+missing for a case, its \code{"ML"} score is \code{NA}.}
 \item{transform}{Logical. If \code{TRUE}, transform the factor scores (per
 group) so that their mean and variance-covariance matrix matches the
 model-implied mean and variance-covariance matrix. This may be useful if the
@@ -110,7 +113,13 @@ usual \eqn{(\Lambda' \Theta^{-1} \Lambda)^{-1}}; for transformed scores
 (\code{transform = TRUE}), \eqn{C} includes the transformation, and the
 standard errors are those of the transformed scores. These (naive) standard
 errors are the same for every observation with the same missing-data pattern
-(and so for every observation when the data are complete). For categorical
+(and so for every observation when the data are complete). For two-level
+models, the scores are based on the posterior means of the within (or between)
+components of the observed variables. The standard errors take the uncertainty
+about these components into account: they are different for clusters of
+different sizes (and for different missing-data patterns), and there is one row
+for every observation (\code{level = 1}) or cluster (\code{level = 2}).
+For categorical
 data, where the factor scores
 are obtained by numerical optimization (\code{method = "EBM"} or
 \code{method = "ML"}), the standard errors are based on the curvature of the
@@ -124,8 +133,13 @@ transformed scores is obtained by the delta method (the transformation is
 linear in the scores). The result is an (nobs x nfactor) matrix per group.}
 \item{acov}{Similar to the \code{"se"} argument, but optionally returns the full
 sampling covariance matrix of the factor scores as an attribute. For
-continuous data this is a single matrix per group; for categorical data it is
-a list with one (nfactor x nfactor) matrix per observation.}
+continuous data this is a single matrix per group (or one matrix per missing
+data pattern, if \code{missing = "ml"}); for categorical data it is
+a list with one (nfactor x nfactor) matrix per observation, and for two-level
+models a list with one matrix per observation (\code{level = 1}) or per
+cluster (\code{level = 2}). For categorical data and \code{method = "ML"},
+the covariances between a higher-order factor and its lower-order factors are
+\code{NA}.}
 \item{label}{Logical. If TRUE, the columns in the output are labeled.}
 \item{fsm}{Logical. If TRUE, return the factor score matrix (the coefficient
            matrix \eqn{C} that maps the centered indicators onto the factor
@@ -134,7 +148,9 @@ a list with one (nfactor x nfactor) matrix per observation.}
 \item{mdist}{Logical. If TRUE, the (squared)
 Mahalanobis distances of the factor scores (if \code{type = "lv"}) or
 the casewise residuals (if \code{type = "resid"}) are returned as an
-attribute. If (some of) the data is ordered categorical, the distances
+attribute. If the scores are linearly dependent (for example, if there are
+higher-order factors), the distances are computed in the space where they
+vary. If (some of) the data is ordered categorical, the distances
 are generalized as in Mansolf and Reise (2017): the continuous distance is
 replaced by its expected value over the region of the (multivariate
 normally distributed) latent response vector that is consistent with the
@@ -198,7 +214,8 @@ cases.}
   matrix must have a row for every case that is used in the analysis (so
   without the cases that were removed by listwise deletion), in the order
   of the rows of the data (or of \code{newdata}, if provided), with the
-  latent variables in the columns; in a multiple group analysis, the rows
+  latent variables in the columns (the same columns as in the output of
+  \code{lavPredict()}); in a multiple group analysis, the rows
   are assigned to the groups automatically. A list must contain a matrix
   per group; for \code{type = "ov"} and \code{"yhat"}, these matrices can
   have any number of rows (for example, a grid of latent variable values).}
