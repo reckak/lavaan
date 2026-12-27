@@ -1308,6 +1308,14 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
 
       ov_idx <- lp$ov.idx
 
+      # for the variables at both levels, the random effects are on the scale
+      # of the total means (within + between), but we need the between part
+      # only. The within means are not zero if there are within covariates
+      # with a non-zero mean
+      both_idx <- which(ov_idx[[1]] %in% ov_idx[[2]])
+      mb_j[, both_idx] <- mb_j[, both_idx, drop = FALSE] -
+        rep(implied_group$mean[[1]][both_idx], each = nrow(mb_j))
+
       if (level == 1L) {
         data_w <- data_obs[[g]][, ov_idx[[1]]]
         # with missing = "ml": use the (posterior-mean) completed data
@@ -2624,6 +2632,7 @@ lav_predict_batch_newton <- function(dat = NULL, start = NULL, acov = FALSE,
     tol <- min(tol, 1e-06)
   }
 
+  lv_scale <- if (is.null(dat$scale)) rep(1, d) else dat$scale
   eta <- start
   converged <- logical(ncase)
   active <- seq_len(ncase)
@@ -2645,8 +2654,13 @@ lav_predict_batch_newton <- function(dat = NULL, start = NULL, acov = FALSE,
     if (length(keep) == 0L) break
     active <- active[keep]
     x <- x[keep, , drop = FALSE]
-    size <- size[keep]
-    step <- step[keep, , drop = FALSE] * pmin(1, max_step / size)
+    step <- step[keep, , drop = FALSE]
+    # limit the size of the steps (relative to the scale of the latent
+    # variables); if there is no convergence after 20 iterations, the
+    # solution may be far away: allow larger and larger steps
+    limit <- max_step * 2^max(0, iter - 20)
+    size <- sqrt(rowSums((step / rep(lv_scale, each = nrow(step)))^2))
+    step <- step * pmin(1, limit / size)
     obj <- cur$obj[keep]
     if (length(keep) < nrow(dat_a$y)) {
       dat_a <- lav_predict_batch_subset(dat_a, keep)
@@ -2965,6 +2979,22 @@ lav_predict_batch_parallel <- function(dat = NULL, run_mode = "no",
   out
 }
 
+# a PSOCK cluster on the local machine. The nodes must use the same version of
+# lavaan: also if it was loaded from a library that is not on the default
+# library path (the lib.loc= argument of library()), where the nodes would find
+# another version of lavaan, or none at all
+lav_predict_make_cluster <- function(ncpus = 2L) {
+  cl <- parallel::makePSOCKcluster(rep("localhost", ncpus))
+  lib <- .libPaths()
+  pkg <- getNamespaceInfo("lavaan", "path")
+  if (file.exists(file.path(pkg, "Meta", "package.rds"))) { # installed
+    lib <- unique(c(dirname(pkg), lib))
+  }
+  # by name: a function from this namespace would load lavaan in the nodes
+  parallel::clusterCall(cl, ".libPaths", lib)
+  cl
+}
+
 lav_predict_parallel_mode <- function(parallel = "no", ncpus = NULL,
                                       n_tasks = 1L) {
   # number of unique optimisations above which "auto" switches on forking
@@ -3111,6 +3141,7 @@ lav_predict_eta_ebm_ml <- function(lavobject = NULL, # for convenience
       vetax_inv[[g]] <- solve(vetax[[g]])
     }
   }
+  vague_prior <- lapply(vetax, lav_predict_vague_prior)
   eetax <- lav_model_eetax(
     lavmodel = lavmodel, lavsamplestats = lavsamplestats,
     exo = exo, nobs = lapply(data_obs, NROW),
@@ -3140,8 +3171,7 @@ lav_predict_eta_ebm_ml <- function(lavobject = NULL, # for convenience
     }
     lav_predict_theta_blocks(
       theta = mm_theta[[gg]],
-      var_type = lavdata@ov$type[match(lavdata@ov.names[[gg]],
-                                       lavdata@ov$name)],
+      var_type = lav_predict_ov_type(lavdata, g = gg),
       exclude = lavmodel@ov.x.dummy.ov.idx[[gg]]
     )
   })
@@ -3219,10 +3249,11 @@ lav_predict_eta_ebm_ml <- function(lavobject = NULL, # for convenience
       #  - but there is no upper/lower bound for the extrema:
       #    a pattern of all (in)correct drives the 'theta' parameter
       #    towards +/- Inf
-      # - therefore, we add a vague prior, just to stabilize
+      # - therefore, we add a vague prior, just to stabilize; see
+      #   lav_predict_vague_prior()
       #
       diff <- t(x) - mu_i
-      v <- diag(length(x)) * 1e-05
+      v <- vague_prior[[g]]
       tmp <- as.numeric(0.5 * diff %*% v %*% t(diff))
       out <- 1 + tmp - sum(log_fy, na.rm = TRUE)
     } else {
@@ -3425,7 +3456,7 @@ lav_predict_eta_ebm_ml <- function(lavobject = NULL, # for convenience
           ov_x_dummy_ov_idx = lavmodel@ov.x.dummy.ov.idx[[g]],
           ov_y_dummy_lv_idx = lavmodel@ov.y.dummy.lv.idx[[g]],
           ov_x_dummy_lv_idx = lavmodel@ov.x.dummy.lv.idx[[g]],
-          delta = FALSE
+          delta = FALSE, direct_x = TRUE
         )
         unname(out)
       }
@@ -3434,7 +3465,7 @@ lav_predict_eta_ebm_ml <- function(lavobject = NULL, # for convenience
         (yhat_fun(as.numeric(seq_len(nfac) == j)) - offset)[1L, ]
       }, numeric(ncol(offset)))
       lambda_u <- matrix(lambda_u, ncol = nfac)
-      var_type <- lavdata@ov$type[seq_len(lavmodel@nvar[g])]
+      var_type <- lav_predict_ov_type(lavdata, g = g)[seq_len(ncol(y_u))]
       ord_idx <- which(var_type == "ordered")
       bounds <- lav_predict_batch_bounds(
         y = y_u, ord_idx = ord_idx, th = th, th_idx = th_idx
@@ -3445,7 +3476,8 @@ lav_predict_eta_ebm_ml <- function(lavobject = NULL, # for convenience
         lambda = lambda_u,
         lambda2 = lambda_u[, rep(seq_len(nfac), nfac), drop = FALSE] *
           lambda_u[, rep(seq_len(nfac), each = nfac), drop = FALSE],
-        v_inv = if (ml) diag(nfac) * 1e-05 else unname(vetax_inv[[g]]),
+        v_inv = if (ml) vague_prior[[g]] else unname(vetax_inv[[g]]),
+        scale = pmax(1, sqrt(diag(vetax[[g]]))),
         theta_sd = unname(theta_sd), ord_idx = ord_idx,
         num_idx = which(var_type == "numeric"), na_idx = which(is.na(y_u)),
         blocks = theta_blocks_g[[g]], cache = new.env(parent = emptyenv()),
@@ -3467,7 +3499,7 @@ lav_predict_eta_ebm_ml <- function(lavobject = NULL, # for convenience
       }
       if (batch_mode == "snow" && is.null(cl)) {
         # also used for the remaining cases, and for the other groups
-        cl <- parallel::makePSOCKcluster(rep("localhost", ncpus))
+        cl <- lav_predict_make_cluster(ncpus)
         on.exit(parallel::stopCluster(cl), add = TRUE)
       }
       nr <- lav_predict_batch_parallel(dat,
@@ -3520,9 +3552,7 @@ lav_predict_eta_ebm_ml <- function(lavobject = NULL, # for convenience
       )
     } else if (run_mode == "snow") {
       if (is.null(cl)) {
-        cl0 <- parallel::makePSOCKcluster(
-          rep("localhost", min(ncpus, length(todo_rep)))
-        )
+        cl0 <- lav_predict_make_cluster(min(ncpus, length(todo_rep)))
         on.exit(parallel::stopCluster(cl0), add = TRUE)
         res_list <- parallel::parLapply(cl0, todo_rep, solve_i)
       } else {
@@ -4019,7 +4049,7 @@ lav_predict_fy_eta_i <- function(lavmodel = NULL, lavdata = NULL,
       ov_x_dummy_ov_idx = lavmodel@ov.x.dummy.ov.idx[[g]],
       ov_y_dummy_lv_idx = lavmodel@ov.y.dummy.lv.idx[[g]],
       ov_x_dummy_lv_idx = lavmodel@ov.x.dummy.lv.idx[[g]],
-      delta = FALSE
+      delta = FALSE, direct_x = TRUE
     )
 
   # P(y_i | eta_i, x_i) for all items
@@ -4028,7 +4058,7 @@ lav_predict_fy_eta_i <- function(lavmodel = NULL, lavdata = NULL,
     fy <- dnorm(y_i, mean = yhat, sd = theta_sd, log = log)
   } else {
     nvar_g <- lavmodel@nvar[g]
-    var_type <- lavdata@ov$type[seq_len(nvar_g)]
+    var_type <- lav_predict_ov_type(lavdata, g = g)[seq_len(nvar_g)]
     fy <- numeric(nvar_g)
 
     # numeric variables: vectorised normal density
@@ -4090,7 +4120,7 @@ lav_predict_fy_eta_i <- function(lavmodel = NULL, lavdata = NULL,
     if (length(bad_idx) > 0L) {
       v <- bad_idx[1L]
       lav_msg_stop(gettextf("unknown type: `%1$s' for variable: %2$s",
-        lavdata@ov$type[v], lavdata@ov$name[v])
+        var_type[v], lavdata@ov.names[[g]][v])
       )
     }
   }
@@ -4125,6 +4155,25 @@ lav_predict_fy_eta_i <- function(lavmodel = NULL, lavdata = NULL,
   }
 
   fy
+}
+
+# the precision matrix of the vague prior that is added to the likelihood, to
+# stabilize the ML scores: 1e-05 for a latent variable with a variance of (at
+# most) 1. For larger variances, the precision is relative to the variance:
+# otherwise, the 'vague' prior is informative (its standard deviation is 316),
+# and the ML scores are shrunken towards the mean
+lav_predict_vague_prior <- function(vetax = NULL) {
+  var_lv <- unname(diag(as.matrix(vetax)))
+  var_lv[!is.finite(var_lv)] <- 1
+  diag(1e-05 / pmax(1, var_lv), nrow = length(var_lv))
+}
+
+# the type ("numeric" or "ordered") of the observed variables of group 'g', in
+# the order of the columns of the data of this group. The rows of lavdata@ov
+# are in the order of the first group, and contain the variables of all the
+# groups: always match by name, never by position
+lav_predict_ov_type <- function(lavdata = NULL, g = 1L) {
+  lavdata@ov$type[match(lavdata@ov.names[[g]], lavdata@ov$name)]
 }
 
 # the blocks of indicators that are connected by residual covariances (the
