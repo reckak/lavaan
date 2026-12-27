@@ -2657,6 +2657,14 @@ for (method in c("EBM", "ML")) {
   check(mdist_cat(lavobject = fit, type = "resid", method = method)[[1]]$d2,
         ref, 1e-06)
 }
+# the expected residuals: numeric data, so these are the residuals
+for (m in models[c(1, 2, 4)]) {
+  fit <- sem_fast(m, HS, meanstructure = TRUE)
+  for (method in c("EBM", "ML")) {
+    out <- mdist_cat(lavobject = fit, type = "resid", method = method)[[1]]
+    check(out$resid, lavPredict(fit, type = "resid", method = method), 1e-10)
+  }
+}
 
 ## 64. ML scores: missing covariates ------------------------------------------
 
