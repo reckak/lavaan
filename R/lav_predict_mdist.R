@@ -47,7 +47,7 @@
 lav_predict_mdist_cat <- function(lavobject = NULL, # for convenience
                                   # sub objects
                                   lavmodel = NULL, lavdata = NULL,
-                                  lavimplied = NULL,
+                                  lavimplied = NULL, lavpta = NULL,
                                   # optional new data
                                   data_obs = NULL, exo = NULL,
                                   # options
@@ -58,6 +58,7 @@ lav_predict_mdist_cat <- function(lavobject = NULL, # for convenience
     lavmodel <- lav_model_delta_absorb(lavobject@Model)
     lavdata <- lavobject@Data
     lavimplied <- lavobject@implied
+    lavpta <- lavobject@pta
   } else {
     stopifnot(!is.null(lavmodel), !is.null(lavdata))
   }
@@ -70,6 +71,11 @@ lav_predict_mdist_cat <- function(lavobject = NULL, # for convenience
 
   type <- lav_keyword_canonical(type)
   stopifnot(type %in% c("lv", "resid", "yhat"))
+
+  # the covariates have no residuals
+  if (type != "lv") {
+    lavmodel <- lav_predict_exo_dummies(lavmodel = lavmodel, lavpta = lavpta)
+  }
 
   # Bartlett (ML) or regression (EB/EBM) factor-score mapping?
   bartlett <- tolower(method) %in% c("ml", "bartlett", "bartlet")

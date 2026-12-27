@@ -447,7 +447,7 @@ lav_predict_internal <- function(lavmodel = NULL,
     }
     mdist_cat <- lav_predict_mdist_cat(
       lavmodel = lavmodel, lavdata = lavdata, lavimplied = lavimplied,
-      data_obs = data_obs, exo = exo,
+      lavpta = lavpta, data_obs = data_obs, exo = exo,
       type = type, method = method, ndraws = mdist_draws
     )
     # (squared metric, as in the continuous case)
@@ -799,7 +799,7 @@ lav_predict_internal <- function(lavmodel = NULL,
       out <- lav_predict_yhat(
         lavobject = NULL, lavmodel = lavmodel,
         lavdata = lavdata, lavsamplestats = lavsamplestats,
-        lavimplied = lavimplied,
+        lavimplied = lavimplied, lavpta = lavpta,
         data_obs = data_obs, exo = exo,
         eta = eta, method = method, optim_method = optim_method,
         fsm = fsm, level = level,
@@ -820,6 +820,7 @@ lav_predict_internal <- function(lavmodel = NULL,
 
     # mdist
     if (mdist && !mdist_cat_flag) {
+      lavmodel <- lav_predict_exo_dummies(lavmodel = lavmodel, lavpta = lavpta)
       mm_lambda <- lav_predict_yhat_slopes(
         lavmodel = lavmodel, lavsamplestats = lavsamplestats, exo = exo
       )
@@ -865,7 +866,14 @@ lav_predict_internal <- function(lavmodel = NULL,
             x_idx = lavmodel@ov.x.dummy.ov.idx[[g]]
           ))
         }
-        laa <- la %*% fsm_1[[g]]
+        # (the dummies have their observed values)
+        fsm_g <- fsm_1[[g]]
+        lv_idx <- c(lavmodel@ov.y.dummy.lv.idx[[g]],
+                    lavmodel@ov.x.dummy.lv.idx[[g]])
+        fsm_g[lv_idx, ] <- 0
+        fsm_g[cbind(lv_idx, c(lavmodel@ov.y.dummy.ov.idx[[g]],
+                              lavmodel@ov.x.dummy.ov.idx[[g]]))] <- 1
+        laa <- la %*% fsm_g
         omega_e <- laa %*% sigma %*% t(laa)
         if (lavmodel@conditional.x) {
           # add the variance of the conditional means E(Y|x)
@@ -880,7 +888,7 @@ lav_predict_internal <- function(lavmodel = NULL,
           mdist = mdist_1, type = type, pred = out,
           lavmodel = lavmodel, lavdata = lavdata,
           lavsamplestats = lavsamplestats, lavimplied = lavimplied,
-          data_obs = data_obs, exo = exo, method = method,
+          lavpta = lavpta, data_obs = data_obs, exo = exo, method = method,
           sigma = implied_cov, mean_1 = ey,
           var_x = if (lavmodel@conditional.x) {
             Map(function(s, v) s %*% v %*% t(s), lavimplied$res.slopes,
@@ -896,7 +904,7 @@ lav_predict_internal <- function(lavmodel = NULL,
     out <- lav_predict_fy(
       lavobject = NULL, lavmodel = lavmodel,
       lavdata = lavdata, lavsamplestats = lavsamplestats,
-      lavimplied = lavimplied,
+      lavimplied = lavimplied, lavpta = lavpta,
       data_obs = data_obs, exo = exo,
       eta = eta, method = method, optim_method = optim_method,
       local_independence = local_independence
@@ -5164,7 +5172,7 @@ lav_predict_yhat <- function(lavobject = NULL, # for convience
                              # sub objects
                              lavmodel = NULL, lavdata = NULL,
                              lavsamplestats = NULL,
-                             lavimplied = NULL,
+                             lavimplied = NULL, lavpta = NULL,
                              # new data
                              data_obs = NULL, exo = NULL,
                              # eta values
@@ -5187,6 +5195,7 @@ lav_predict_yhat <- function(lavobject = NULL, # for convience
     lavdata <- tmp$lavdata
     lavsamplestats <- lavobject@SampleStats
     lavimplied <- tmp$lavimplied
+    lavpta <- lavobject@pta
   } else {
     stopifnot(
       !is.null(lavmodel), !is.null(lavdata),
@@ -5207,7 +5216,7 @@ lav_predict_yhat <- function(lavobject = NULL, # for convience
     return(lav_predict_yhat_2l(
       lavmodel = lavmodel, lavdata = lavdata,
       lavsamplestats = lavsamplestats, lavimplied = lavimplied,
-      data_obs = data_obs, exo = exo, method = method,
+      lavpta = lavpta, data_obs = data_obs, exo = exo, method = method,
       level = level, resid_flag = resid_flag
     ))
   }
@@ -5232,6 +5241,20 @@ lav_predict_yhat <- function(lavobject = NULL, # for convience
     # (one matrix per group); lav_predict_internal() has already done this
     # (using the case indices of newdata, if needed)
     eta <- lav_predict_eta_user(eta = eta, case_idx = lavdata@case.idx)
+  }
+
+  # exogenous dummies: use their observed values (also if the values of eta are
+  # specified by the user)
+  y_lv_idx <- lavmodel@ov.y.dummy.lv.idx
+  lavmodel <- lav_predict_exo_dummies(lavmodel = lavmodel, lavpta = lavpta)
+  for (g in seq_len(lavdata@ngroups)) {
+    idx <- which(lavmodel@ov.x.dummy.lv.idx[[g]] %in% y_lv_idx[[g]])
+    if (length(idx) == 0L || !is.matrix(eta[[g]])) next
+    if (nrow(eta[[g]]) == 1L) {
+      eta[[g]] <- eta[[g]][rep(1L, nrow(data_obs[[g]])), , drop = FALSE]
+    }
+    eta[[g]][, lavmodel@ov.x.dummy.lv.idx[[g]][idx]] <-
+      data_obs[[g]][, lavmodel@ov.x.dummy.ov.idx[[g]][idx], drop = FALSE]
   }
 
   # ov.x dummies (conditional.x = FALSE): the factor scores do not contain
@@ -5288,6 +5311,42 @@ lav_predict_yhat <- function(lavobject = NULL, # for convience
   res
 }
 
+# the predicted values of the observed variables (and the residuals) are their
+# expected values, given the latent variables and the exogenous covariates. But
+# an exogenous covariate is an ordinary variable (a dummy ov.y) if its variance
+# or its mean is part of the model syntax. This function changes the model: all
+# the (numeric) exogenous variables in the regressions are covariates (dummy
+# ov.x's). 'Exogenous' is defined by the model syntax: a variable with a
+# regression coefficient that is fixed to zero is a dependent variable
+lav_predict_exo_dummies <- function(lavmodel = NULL, lavpta = NULL) {
+  if (is.null(lavpta)) {
+    return(lavmodel)
+  }
+  lambda_idx <- which(names(lavmodel@GLIST) == "lambda")
+  for (b in seq_len(lavmodel@nblocks)) {
+    y_lv_idx <- lavmodel@ov.y.dummy.lv.idx[[b]]
+    y_ov_idx <- lavmodel@ov.y.dummy.ov.idx[[b]]
+    if (length(y_lv_idx) == 0L) next
+    y_names <- lavmodel@dimNames[[lambda_idx[b]]][[2L]][y_lv_idx]
+    vnames <- lapply(lavpta$vnames[c("eqs.y", "eqs.x", "ov.ind", "ov.cind")],
+                     "[[", b)
+    exo <- y_names %in% vnames$eqs.x &
+      !y_names %in% c(vnames$eqs.y, vnames$ov.ind, vnames$ov.cind)
+    if (lavmodel@categorical) {
+      exo <- exo & y_ov_idx %in% lavmodel@num.idx[[b]]
+    }
+    if (!any(exo)) next
+    lavmodel@ov.x.dummy.lv.idx[[b]] <- c(y_lv_idx[exo],
+                                         lavmodel@ov.x.dummy.lv.idx[[b]])
+    lavmodel@ov.x.dummy.ov.idx[[b]] <- c(y_ov_idx[exo],
+                                         lavmodel@ov.x.dummy.ov.idx[[b]])
+    lavmodel@ov.y.dummy.lv.idx[[b]] <- y_lv_idx[!exo]
+    lavmodel@ov.y.dummy.ov.idx[[b]] <- y_ov_idx[!exo]
+  }
+
+  lavmodel
+}
+
 # two-level models: the predicted values (or the residuals) of the observed
 # variables, on the scale of the data. A block (a level of a group) only
 # contains the variables of that level:
@@ -5301,7 +5360,7 @@ lav_predict_yhat <- function(lavobject = NULL, # for convience
 # columns of the data
 lav_predict_yhat_2l <- function(lavmodel = NULL, lavdata = NULL,
                                 lavsamplestats = NULL, lavimplied = NULL,
-                                data_obs = NULL, exo = NULL,
+                                lavpta = NULL, data_obs = NULL, exo = NULL,
                                 method = "EBM", level = 1L,
                                 resid_flag = FALSE) {
   if (!level %in% 1:2) {
@@ -5323,6 +5382,8 @@ lav_predict_yhat_2l <- function(lavmodel = NULL, lavdata = NULL,
       data_obs = data_obs, exo = exo, method = method, level = l
     )
   }
+  # (the scores contain the values of the dummies)
+  lavmodel <- lav_predict_exo_dummies(lavmodel = lavmodel, lavpta = lavpta)
 
   lapply(seq_len(lavdata@ngroups), function(g) {
     lp <- lavdata@Lp[[g]]
@@ -5493,7 +5554,7 @@ lav_predict_fy <- function(lavobject = NULL, # for convience
                            # sub objects
                            lavmodel = NULL, lavdata = NULL,
                            lavsamplestats = NULL,
-                           lavimplied = NULL,
+                           lavimplied = NULL, lavpta = NULL,
                            # new data
                            data_obs = NULL, exo = NULL,
                            # eta values
@@ -5509,6 +5570,7 @@ lav_predict_fy <- function(lavobject = NULL, # for convience
     lavdata <- lavobject@Data
     lavsamplestats <- lavobject@SampleStats
     lavimplied <- lavobject@implied
+    lavpta <- lavobject@pta
   } else {
     stopifnot(
       !is.null(lavmodel), !is.null(lavdata),
@@ -5528,12 +5590,15 @@ lav_predict_fy <- function(lavobject = NULL, # for convience
   yhat <- lav_predict_yhat(
     lavobject = NULL, lavmodel = lavmodel,
     lavdata = lavdata, lavsamplestats = lavsamplestats,
-    lavimplied = lavimplied,
+    lavimplied = lavimplied, lavpta = lavpta,
     data_obs = data_obs, exo = exo, eta = eta, method = method,
     duplicate = FALSE, optim_method = optim_method,
     local_independence = local_independence,
     delta = FALSE # raw scale, matching the raw thresholds and THETA
   )
+
+  # (the covariates are not dependent variables)
+  lavmodel <- lav_predict_exo_dummies(lavmodel = lavmodel, lavpta = lavpta)
 
   # (the indicators of a composite: their variances given the composite)
   mm_theta <- lav_model_theta(lavmodel = lavmodel, use_wmat = TRUE)
@@ -6329,7 +6394,8 @@ lav_predict_mdist_mi <- function(mdist = NULL, type = "lv", pred = NULL,
   } else {
     res <- lav_predict_yhat(
       lavmodel = lavmodel, lavdata = lavdata, lavsamplestats = lavsamplestats,
-      lavimplied = lavimplied, data_obs = y, exo = exo_1, method = method
+      lavimplied = lavimplied, lavpta = lavpta, data_obs = y, exo = exo_1,
+      method = method
     )
   }
 

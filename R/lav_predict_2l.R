@@ -97,12 +97,9 @@ lav_predict_2l_group <- function(lavmodel = NULL, lavdata = NULL,
     )
   }
 
-  # the dummy latent variables are observed variables (for level = 2 and EBM,
-  # they already have these values)
-  if (bartlett || level == 1L) {
-    out$fs[, y_lv_idx] <- comp$y[, y_ov_idx, drop = FALSE]
-    out$fs[, x_lv_idx] <- comp$y[, x_ov_idx, drop = FALSE]
-  }
+  # the dummy latent variables are observed variables
+  out$fs[, y_lv_idx] <- comp$y[, y_ov_idx, drop = FALSE]
+  out$fs[, x_lv_idx] <- comp$y[, x_ov_idx, drop = FALSE]
 
   out
 }
