@@ -258,13 +258,12 @@ lav_predict_mdist_cat_group <- function(x = NULL, sigma = NULL, mu = NULL,
     qmat <- t(fsc_r) %*% solve(fs_cov) %*% fsc_r
   } else if (type == "resid") {
     proj <- diag(p) - lambda %*% fsc
-    omega_e <- proj %*% sigma %*% t(proj)
-    # omega_e is rank-deficient (rank p - nfac); project on the range space
-    # (Yuan & Zhong, 2008)
-    eig <- eigen(omega_e, symmetric = TRUE)
-    a <- eig$vectors[, seq_len(p - nfac), drop = FALSE]
-    qmat <- t(proj) %*% a %*% solve(t(a) %*% omega_e %*% a) %*%
-      t(a) %*% proj
+    # the residuals are rank-deficient (rank p - nfac; Yuan & Zhong, 2008): use
+    # the directions that do not depend on the latent variables, see
+    # lav_predict_mdist_resid()
+    a <- lav_predict_mdist_null(lambda = lambda, sd1 = sqrt(diag(sigma)))
+    root <- a %*% lav_predict_mdist_root(t(a) %*% sigma %*% a)
+    qmat <- tcrossprod(root)
   } else { # yhat
     pmat <- lambda %*% fsc
     omega_h <- pmat %*% sigma %*% t(pmat)
