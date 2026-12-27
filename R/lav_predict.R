@@ -215,6 +215,14 @@ lav_predict_internal <- function(lavmodel = NULL,
   # otherwise)
   lavmodel <- lav_model_delta_absorb(lavmodel)
 
+  # two-level models: always use the conditional.x = FALSE representation
+  tmp <- lav_predict_2l_uncond(
+    lavmodel = lavmodel, lavdata = lavdata, lavimplied = lavimplied
+  )
+  lavmodel <- tmp$lavmodel
+  lavdata <- tmp$lavdata
+  lavimplied <- tmp$lavimplied
+
   # type (case-insensitive; dots and underscores are interchangeable)
   type <- lav_keyword_canonical(type)
   lavpta <- lav_pt_attributes(lavpartable)
@@ -273,8 +281,21 @@ lav_predict_internal <- function(lavmodel = NULL,
   # distances are computed by Monte Carlo integration, and no factor score
   # matrix is involved)
   mdist_cat_flag <- mdist && lavmodel@categorical
+  fsm_user <- fsm
   if (mdist && !mdist_cat_flag) {
     fsm <- TRUE
+  }
+  # two-level models: the coefficients of the ML or the transformed scores are
+  # not the same for all the clusters
+  if (fsm && lavdata@nlevels > 1L &&
+      (transform || tolower(method) %in% c("ml", "bartlett", "bartlet"))) {
+    if (fsm_user) {
+      lav_msg_warn(gettextf(
+        "for two-level models, there is no single factor score matrix if %1$s
+        or %2$s; the %3$s argument is ignored.",
+        "method = \"ML\"", "transform = TRUE", "fsm="))
+    }
+    fsm <- FALSE
   }
 
   # se?
@@ -439,8 +460,10 @@ lav_predict_internal <- function(lavmodel = NULL,
       fsm = fsm, rel = rel, transform = transform, optim_method = optim_method,
       parallel = parallel, ncpus = ncpus, cl = cl,
       local_independence = local_independence,
-      eap_args = eap_args, ml_inf = TRUE
+      eap_args = eap_args, ml_inf = TRUE,
+      fs_cov = mdist && lavdata@nlevels > 1L
     )
+    fs_cov <- attr(out, "fs_cov") # two-level models
 
     # extract fsm here
     if (fsm) {
@@ -563,7 +586,12 @@ lav_predict_internal <- function(lavmodel = NULL,
 #     }
 
     # new in 0.6-17
-    if (mdist && !mdist_cat_flag) {
+    if (mdist && lavdata@nlevels > 1L) {
+      mdist_1 <- lav_predict_mdist_2l(
+        fs = out, fs_cov = fs_cov, lavmodel = lavmodel, lavdata = lavdata,
+        lavsamplestats = lavsamplestats, level = level
+      )
+    } else if (mdist && !mdist_cat_flag) {
       veta <- lav_model_veta(lavmodel = lavmodel, remove_dummy_lv = TRUE)
       eeta <- lav_model_eeta(
         lavmodel = lavmodel,
@@ -597,6 +625,23 @@ lav_predict_internal <- function(lavmodel = NULL,
         }
         # (squared) Mahalanobis distance
         lav_predict_mdist_d2(t(t(out[[g]]) - drop(eeta[[b]])), fs_cov)
+      })
+      if (anyNA(unlist(data_obs))) {
+        mdist_1 <- lav_predict_mdist_mi(
+          mdist = mdist_1, type = "lv", pred = out,
+          lavmodel = lavmodel, lavdata = lavdata,
+          lavsamplestats = lavsamplestats, lavimplied = lavimplied,
+          lavpta = lavpta, data_obs = data_obs, exo = exo, method = method,
+          transform = transform, sigma = implied_cov, mean_1 = eeta,
+          var_x = if (lavmodel@conditional.x) Map(`-`, veta, vetax)
+        )
+      }
+    }
+
+    # (two-level models: a matrix; the dummies are the last columns)
+    if (rel && lavdata@nlevels > 1L) {
+      rel_1 <- lapply(seq_len(lavdata@ngroups), function(g) {
+        rel_1[[g]][, seq_len(ncol(out[[g]])), drop = FALSE]
       })
     }
 
@@ -693,7 +738,9 @@ lav_predict_internal <- function(lavmodel = NULL,
         }
 
         if (rel) {
-          if (!is.null(rel_1[[g]])) {
+          if (is.matrix(rel_1[[g]])) {
+            colnames(rel_1[[g]]) <- lavpta$vnames$lv[[gg]]
+          } else if (!is.null(rel_1[[g]])) {
             names(rel_1[[g]]) <- lavpta$vnames$lv[[gg]]
           }
         }
@@ -723,6 +770,9 @@ lav_predict_internal <- function(lavmodel = NULL,
         names(out) <- lavdata@group.label
         if (se != "none") {
           names(se_1) <- lavdata@group.label
+        }
+        if (rel && lavdata@nlevels > 1L) {
+          names(rel_1) <- lavdata@group.label
         }
         if (acov != "none") {
           names(acov_1) <- lavdata@group.label
@@ -827,13 +877,17 @@ lav_predict_internal <- function(lavmodel = NULL,
         ret <- df_squared # squared!
         ret
       })
-      if (type == "resid" && anyNA(unlist(data_obs))) {
-        mdist_1 <- lav_predict_mdist_resid_mi(
-          mdist = mdist_1, resid = out,
+      if (anyNA(unlist(data_obs))) {
+        mdist_1 <- lav_predict_mdist_mi(
+          mdist = mdist_1, type = type, pred = out,
           lavmodel = lavmodel, lavdata = lavdata,
           lavsamplestats = lavsamplestats, lavimplied = lavimplied,
           data_obs = data_obs, exo = exo, method = method,
-          sigma = implied_cov, slopes = mm_lambda
+          sigma = implied_cov, slopes = mm_lambda, mean_1 = ey,
+          var_x = if (lavmodel@conditional.x) {
+            Map(function(s, v) s %*% v %*% t(s), lavimplied$res.slopes,
+                lavimplied$cov.x)
+          }
         )
       }
     }
@@ -955,7 +1009,8 @@ lav_predict_eta <- function(lavobject = NULL, # for convenience
                             optim_method = "newton",
                             parallel = "no", ncpus = NULL, cl = NULL,
                             local_independence = FALSE,
-                            eap_args = list(), ml_inf = FALSE) {
+                            eap_args = list(), ml_inf = FALSE,
+                            fs_cov = FALSE) {
   # full object?
   if (inherits(lavobject, "lavaan")) {
     lavdata <- lavobject@Data
@@ -992,7 +1047,7 @@ lav_predict_eta <- function(lavobject = NULL, # for convenience
       lavimplied = lavimplied, lavpta = lavpta, se = se, acov = acov,
       level = level, lavsamplestats = lavsamplestats,
       data_obs = data_obs, exo = exo, fsm = fsm, rel = rel,
-      transform = transform, method = method
+      transform = transform, method = method, fs_cov = fs_cov
     )
   } else {
     # non-normal case: numerical optimisation of the latent scores
@@ -1067,7 +1122,9 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
                                    se = "none", acov = "none", level = 1L,
                                    fsm = FALSE, rel = FALSE,
                                    transform = FALSE,
-                                   method = "regression") {
+                                   method = "regression",
+                                   # two-level models only
+                                   fs_cov = FALSE) {
   # full object?
   if (inherits(lavobject, "lavaan")) {
     lavmodel <- lav_model_delta_absorb(lavobject@Model)
@@ -1219,7 +1276,11 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
   if (rel) {
     rel_1 <- vector("list", length = lavdata@ngroups)
   }
-  if (transform) {
+  if (fs_cov) {
+    fs_cov_1 <- vector("list", length = lavdata@ngroups)
+  }
+  partial_n <- 0L # transform + two-level models
+  if (transform && lavdata@nlevels == 1L) {
     # correlation-preserving transformation: Green (regression) or
     # Krijnen/McDonald (Bartlett) determinacy matrix
     if (bartlett) {
@@ -1266,110 +1327,55 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
     }
 
     if (lavdata@nlevels > 1L) {
-      lp <- lavdata@Lp[[g]]
-
-      # cluster means (Y2); recompute from data_obs (rather than the
-      # sample statistics) so that the same code path handles newdata,
-      # where the cluster structure comes from lavdata (= the newdata
-      # object; see lav_predict_internal)
-      if (!is.null(lp$unit_weights) &&
-          length(lp$unit_weights) == nrow(data_obs[[g]])) {
-        # level-1 sampling weights: weighted cluster means
-        y2_g <- rowsum.default(data_obs[[g]] * lp$unit_weights,
-          group = lp$cluster.idx[[2]], reorder = FALSE, na.rm = FALSE
-        ) / lp$cluster_size_eff
-      } else {
-      y2_g <- rowsum.default(data_obs[[g]],
-        group = lp$cluster.idx[[2]], reorder = FALSE, na.rm = FALSE
-      ) / lp$cluster.size[[2]]
+      out <- lav_predict_2l_group(
+        lavmodel = lavmodel, lavdata = lavdata, lavimplied = lavimplied,
+        y = data_obs[[g]], g = g, level = level,
+        m = list(
+          sigma = sigma_hat[[b]], sigma_inv = sigma_inv_g, veta = veta_g,
+          eeta = drop(eeta_g), ey = drop(ey_g), lambda = lambda_g,
+          lambda_cov = lambda_cov_g, lambda_star = lambda_star_g,
+          fixes = ho_fixes_g
+        ),
+        bartlett = bartlett, transform = transform,
+        moments = se != "none" || rel || fs_cov
+      )
+      fs[[g]] <- out$fs
+      if (transform) {
+        empty_names <- union(empty_names, lv_names_g[out$empty_lv])
+        partial_n <- partial_n + out$partial
       }
-
-      # implied for this group
-      group_idx <- (g - 1) * lavdata@nlevels + seq_len(lavdata@nlevels)
-      implied_group <- lapply(lavimplied, function(x) x[group_idx])
-
-      # random effects (=random intercepts or cluster means)
-      if (lavdata@missing %in% c("ml", "ml.x")) {
-        # missing data: use the posterior means from the E-step,
-        # conditioning on ALL the observed data (new in 0.7-1); the
-        # missing values are replaced by their posterior means, so
-        # that the (linear) factor score computation below yields the
-        # exact posterior means E(eta | all observed data)
-        mb_j <- lav_mvn_cl_mi_estep_ranef(
-          y1 = data_obs[[g]], y2 = y2_g,
-          lp = lp, mp = lavdata@Mp[[g]],
-          mu_w = implied_group$mean[[1]],
-          sigma_w = implied_group$cov[[1]],
-          mu_b = implied_group$mean[[2]],
-          sigma_b = implied_group$cov[[2]],
-          se = FALSE, impute = TRUE
-        )
-      } else {
-        out <- lav_mvn_cl_implied22l(
-          lp = lp,
-          implied = implied_group
-        )
-        mb_j <- lav_mvn_cl_em_estep_ranef(
-          ylp = list(list(), list(Y2 = y2_g)), lp = lp,
-          sigma_w = out$sigma_w, sigma_b = out$sigma_b,
-          sigma_zz = out$sigma_zz, sigma_yz = out$sigma_yz,
-          mu_z = out$mu_z, mu_w = out$mu_w, mu_b = out$mu_b,
-          se = FALSE
-        )
+      if (fsm && !is.null(out$fsm)) {
+        fsm_1[[g]] <- out$fsm
       }
-      if (se != "none") {
-        post_cov <- lav_predict_2l_post_cov(
-          lp = lp, implied = implied_group, level = level,
-          missing_flag = lavdata@missing %in% c("ml", "ml.x"),
-          y1 = data_obs[[g]], y2 = y2_g, mp = lavdata@Mp[[g]]
-        )
+      if (fs_cov) {
+        fs_cov_1[[g]] <- out[c("var", "idx")]
       }
-
-      ov_idx <- lp$ov.idx
-
-      # for the variables at both levels, the random effects are on the scale
-      # of the total means (within + between), but we need the between part
-      # only. The within means are not zero if there are within covariates
-      # with a non-zero mean
-      both_idx <- which(ov_idx[[1]] %in% ov_idx[[2]])
-      mb_j[, both_idx] <- mb_j[, both_idx, drop = FALSE] -
-        rep(implied_group$mean[[1]][both_idx], each = nrow(mb_j))
-
-      if (level == 1L) {
-        data_w <- data_obs[[g]][, ov_idx[[1]]]
-        # with missing = "ml": use the (posterior-mean) completed data
-        if (!is.null(attr(mb_j, "y1w.imputed"))) {
-          data_w <- attr(mb_j, "y1w.imputed")
+      # these depend on the size of the cluster and on the missing values: one
+      # row for every case (level = 1) or cluster (level = 2)
+      if (rel) {
+        var_eta <- diag(veta_g)
+        rel_g <- do.call(rbind, lapply(seq_along(out$var), function(i) {
+          var_f <- diag(out$var[[i]])
+          tmp <- diag(out$cov[[i]])^2 / (var_f * var_eta)
+          tmp[which(var_f <= 1e-12 * var_eta)] <- 0 # no information
+          tmp
+        }))
+        rel_1[[g]] <- rel_g[out$idx, , drop = FALSE]
+      }
+      if (se == "standard") {
+        cov_list <- lapply(seq_along(out$var), function(i) {
+          out$var[[i]] - t(out$cov[[i]]) - out$cov[[i]] + veta_g
+        })
+        tmp_d <- do.call(rbind, lapply(cov_list, diag))
+        tmp_d[tmp_d < 1e-05] <- as.numeric(NA)
+        se_1[[g]] <- sqrt(tmp_d)[out$idx, , drop = FALSE]
+        if (acov == "standard") {
+          acov_1[[g]] <- cov_list[out$idx]
         }
-        data_b <- mb_j[lp$cluster.idx[[2]], , drop = FALSE]
-
-        # center
-        data_obs_g <- data_w - data_b
-      } else if (level == 2L) {
-        data_b_1 <- matrix(0,
-          nrow = nrow(mb_j),
-          ncol = ncol(data_obs[[g]])
-        )
-        data_b_1[, ov_idx[[1]]] <- mb_j
-        between_idx <- lp$between.idx[[2]]
-        if (length(between_idx) > 0L) {
-          data_b_1[, between_idx] <- data_obs[[g]][
-            !duplicated(lp$cluster.idx[[2]]),
-            between_idx
-          ]
-          # with missing = "ml": use the (posterior-mean) completed
-          # between-only variables
-          if (!is.null(attr(mb_j, "z.imputed"))) {
-            data_b_1[, between_idx] <- attr(mb_j, "z.imputed")
-          }
-        }
-        data_obs_g <- data_b_1[, ov_idx[[2]]]
-      } else {
-        lav_msg_stop(gettext("only 2 levels are supported"))
       }
-    } else {
-      data_obs_g <- data_obs[[b]]
+      next
     }
+    data_obs_g <- data_obs[[b]]
 
     nfac <- ncol(veta_g)
     if (nfac == 0L) {
@@ -1441,10 +1447,7 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
     }
 
     # compute factor scores
-    # (for two-level models with missing = "ml", the data have been
-    # completed by their posterior means above, so the complete-data
-    # expressions apply)
-    if (lavdata@missing %in% c("ml", "ml.x") && lavdata@nlevels == 1L) {
+    if (lavdata@missing %in% c("ml", "ml.x")) {
       # missing patterns for this group
       mp <- mp_1[[g]]
 
@@ -1651,11 +1654,11 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
     }
 
     # replace values in dummy lv's by their observed counterpart
-    if (length(lavmodel@ov.y.dummy.lv.idx[[b]]) > 0L && level == 1L) {
+    if (length(lavmodel@ov.y.dummy.lv.idx[[b]]) > 0L) {
       fs_g[, lavmodel@ov.y.dummy.lv.idx[[b]]] <-
         data_obs_g[, lavmodel@ov.y.dummy.ov.idx[[b]], drop = FALSE]
     }
-    if (length(lavmodel@ov.x.dummy.lv.idx[[b]]) > 0L && level == 1L) {
+    if (length(lavmodel@ov.x.dummy.lv.idx[[b]]) > 0L) {
       fs_g[, lavmodel@ov.x.dummy.lv.idx[[b]]] <-
         data_obs_g[, lavmodel@ov.x.dummy.ov.idx[[b]], drop = FALSE]
     }
@@ -1674,28 +1677,10 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
 
     # standard error
     if (se == "standard") {
-      if (lavdata@missing %in% c("ml", "ml.x") && lavdata@nlevels == 1L) {
+      if (lavdata@missing %in% c("ml", "ml.x")) {
         se_1[[g]] <- se_g
         if (acov == "standard") {
           acov_1[[g]] <- acov_g
-        }
-      } else if (lavdata@nlevels > 1L) {
-        # the scores are based on the posterior means of the within (or
-        # between) components of the observed variables, given all the data:
-        # if V is their posterior covariance matrix, the variance of these
-        # posterior means is Sigma - V. This matrix depends on the size of
-        # the cluster (and on the missing data)
-        fsc_reg <- veta_g %*% t(lambda_cov_g) %*% sigma_inv_g
-        cov_list <- lapply(post_cov$cov, function(v) {
-          s_fsc <- (sigma_hat[[b]] - v) %*% t(fsc)
-          tmp <- fsc_reg %*% s_fsc
-          fsc %*% s_fsc - tmp - t(tmp) + veta_g
-        })
-        tmp_d <- do.call(rbind, lapply(cov_list, diag))
-        tmp_d[tmp_d < 1e-05] <- as.numeric(NA)
-        se_1[[g]] <- sqrt(tmp_d)[post_cov$idx, , drop = FALSE]
-        if (acov == "standard") {
-          acov_1[[g]] <- cov_list[post_cov$idx]
         }
       } else { # complete data
         # fsc is the coefficient matrix of the returned scores (transformed
@@ -1726,11 +1711,24 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
       lav_msg_view(empty_names, "none"), lav_msg_view(empty_names, "none")))
   }
 
+  if (partial_n > 0L) {
+    lav_msg_warn(gettextf(
+      "transform = TRUE: for %1$s %2$s, the scores of the latent variables are
+      linearly dependent (for example, because all the indicators of a latent
+      variable are missing). The transformation is based on a pseudo-inverse,
+      and the model-implied (co)variances are only partially restored.",
+      partial_n, if (level == 1L) gettext("case(s)") else gettext("cluster(s)")
+    ))
+  }
+
   if (fsm) {
     attr(fs, "fsm") <- fsm_1
   }
   if (rel) {
     attr(fs, "rel") <- rel_1
+  }
+  if (fs_cov) {
+    attr(fs, "fs_cov") <- fs_cov_1
   }
   if (se != "none") {
     attr(fs, "se") <- se_1
@@ -3304,11 +3302,7 @@ lav_predict_ov_y <- function(lavmodel = NULL, ml = FALSE) {
     if (ml && !is.null(mlist$beta)) {
       # the observed dependent variables with a (direct or indirect) effect on
       # a latent variable
-      path <- mlist$beta != 0
-      path[is.na(path)] <- FALSE
-      for (k in seq_len(nlv)) {
-        path <- path | outer(path[, k], path[k, ])
-      }
+      path <- lav_predict_lv_paths(mlist$beta)
       y_idx <- y_lv_idx[colSums(path[reg_idx, y_lv_idx, drop = FALSE]) > 0]
       mlist$beta[reg_idx, y_idx] <- 0
       mlist$psi[reg_idx, y_idx] <- 0
@@ -4504,10 +4498,14 @@ lav_predict_yhat <- function(lavobject = NULL, # for convience
                              delta = TRUE) {
   # full object?
   if (inherits(lavobject, "lavaan")) {
-    lavmodel <- lav_model_delta_absorb(lavobject@Model)
-    lavdata <- lavobject@Data
+    tmp <- lav_predict_2l_uncond(
+      lavmodel = lav_model_delta_absorb(lavobject@Model),
+      lavdata = lavobject@Data, lavimplied = lavobject@implied
+    )
+    lavmodel <- tmp$lavmodel
+    lavdata <- tmp$lavdata
     lavsamplestats <- lavobject@SampleStats
-    lavimplied <- lavobject@implied
+    lavimplied <- tmp$lavimplied
   } else {
     stopifnot(
       !is.null(lavmodel), !is.null(lavdata),
@@ -5470,23 +5468,30 @@ lav_predict_mdist_d2 <- function(dev = NULL, sigma = NULL) {
   drop((z * z) %*% (1 / eig$values[keep]))
 }
 
-# continuous data: the (squared) residual-based distances of the cases with
-# missing values. The residuals of the observed variables are a linear function
-# of the (centered) observed values: r = A (y - E(y)). A depends on the
-# missing-data pattern, because the factor scores are based on the observed
-# values only. The distance is based on the covariance matrix A Sigma A' of the
-# available residuals, as for the complete cases. Its expected value is the
-# number of observed variables minus the number of latent variables they depend
-# on. NA if there are no residuals
+# continuous data: the (squared) distances of the cases with missing values.
+# The factor scores, the predicted values, and the residuals of the observed
+# variables are a linear function of the (centered) observed values:
+# r = A (y - E(y)). A depends on the missing-data pattern, because the factor
+# scores are based on the observed values only. The distance is based on the
+# covariance matrix A Sigma A' of the available values, as for the complete
+# cases.
+# - type = "lv": NA if the score of a latent variable is missing
+# - type = "resid": the expected value of the distance is the number of observed
+#   variables minus the number of latent variables they depend on. NA if there
+#   are no residuals
 # mdist: a list with the distances of all the cases, only the values of the
 # cases with missing values are replaced
-lav_predict_mdist_resid_mi <- function(mdist = NULL, resid = NULL,
-                                       lavmodel = NULL, lavdata = NULL,
-                                       lavsamplestats = NULL,
-                                       lavimplied = NULL,
-                                       data_obs = NULL, exo = NULL,
-                                       method = "EBM",
-                                       sigma = NULL, slopes = NULL) {
+# pred: the scores, the predicted values or the residuals; mean_1: their means
+# (not for type = "resid"); var_x: the variance of their conditional means
+# given the covariates (conditional.x = TRUE only)
+lav_predict_mdist_mi <- function(mdist = NULL, type = "resid", pred = NULL,
+                                 lavmodel = NULL, lavdata = NULL,
+                                 lavsamplestats = NULL,
+                                 lavimplied = NULL, lavpta = NULL,
+                                 data_obs = NULL, exo = NULL,
+                                 method = "EBM", transform = FALSE,
+                                 sigma = NULL, slopes = NULL,
+                                 mean_1 = NULL, var_x = NULL) {
   groups <- seq_len(lavdata@ngroups)
   # the missing-data patterns
   mp <- lapply(groups, function(g) {
@@ -5498,7 +5503,7 @@ lav_predict_mdist_resid_mi <- function(mdist = NULL, resid = NULL,
          case_idx = lapply(unique(key), function(x) idx[key == x]))
   })
 
-  # to find A: for every pattern, the residuals of a case with zero values, and
+  # to find A: for every pattern, the values of a case with zero values, and
   # of cases with a value of one standard deviation for one of the variables
   y <- lapply(groups, function(g) {
     nvar <- ncol(data_obs[[g]])
@@ -5518,11 +5523,23 @@ lav_predict_mdist_resid_mi <- function(mdist = NULL, resid = NULL,
       exo[[g]][rep(1L, nrow(y[[g]])), , drop = FALSE]
     }
   })
-  res <- lav_predict_yhat(
-    lavmodel = lavmodel, lavdata = lavdata, lavsamplestats = lavsamplestats,
-    lavimplied = lavimplied, data_obs = y, exo = exo_1, method = method,
-    resid_flag = TRUE
-  )
+  if (type == "lv") {
+    # (the warnings were already given for the real data)
+    res <- suppressWarnings(lav_predict_eta(
+      lavmodel = lavmodel, lavdata = lavdata, lavsamplestats = lavsamplestats,
+      lavimplied = lavimplied, lavpta = lavpta, data_obs = y, exo = exo_1,
+      method = method, transform = transform
+    ))
+    res <- lapply(groups, function(g) {
+      res[[g]][, seq_len(ncol(pred[[g]])), drop = FALSE] # no dummies
+    })
+  } else {
+    res <- lav_predict_yhat(
+      lavmodel = lavmodel, lavdata = lavdata, lavsamplestats = lavsamplestats,
+      lavimplied = lavimplied, data_obs = y, exo = exo_1, method = method,
+      resid_flag = type == "resid"
+    )
+  }
 
   for (g in groups) {
     nvar <- ncol(data_obs[[g]])
@@ -5534,7 +5551,7 @@ lav_predict_mdist_resid_mi <- function(mdist = NULL, resid = NULL,
       res_p <- res[[g]][(p - 1L) * (nvar + 1L) + seq_len(nvar + 1L), ,
                         drop = FALSE]
       ok <- !is.na(res_p[1L, ])
-      if (!any(ok[not_x])) {
+      if ((type == "lv" && !all(ok)) || (type != "lv" && !any(ok[not_x]))) {
         mdist[[g]][case_idx] <- as.numeric(NA)
         next
       }
@@ -5542,6 +5559,16 @@ lav_predict_mdist_resid_mi <- function(mdist = NULL, resid = NULL,
       ok <- which(ok)
       a_sd <- t(res_p[1L + obs, ok, drop = FALSE]) - res_p[1L, ok]
       omega <- a_sd %*% cor1[obs, obs, drop = FALSE] %*% t(a_sd)
+      pred_p <- unclass(pred[[g]])[case_idx, ok, drop = FALSE]
+      if (type != "resid") {
+        if (!is.null(var_x)) {
+          omega <- omega + var_x[[g]][ok, ok, drop = FALSE]
+        }
+        mdist[[g]][case_idx] <- lav_predict_mdist_d2(
+          t(t(pred_p) - mean_1[[g]][ok]), omega
+        )
+        next
+      }
       # the rank of omega (at most), see also the complete-data case
       ev <- eigen(omega / tcrossprod(sd1[ok]), symmetric = TRUE,
                   only.values = TRUE)$values
@@ -5553,7 +5580,7 @@ lav_predict_mdist_resid_mi <- function(mdist = NULL, resid = NULL,
         mdist[[g]][case_idx] <- 0
         next
       }
-      r_a <- unclass(resid[[g]])[case_idx, ok, drop = FALSE] %*% a
+      r_a <- pred_p %*% a
       mdist[[g]][case_idx] <- rowSums(
         (r_a %*% solve(t(a) %*% omega %*% a)) * r_a
       )

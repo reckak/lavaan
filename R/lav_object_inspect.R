@@ -2228,6 +2228,21 @@ lav_inspect_fs_determinacy <- function(object,
     return_value <- lapply(return_value, sqrt)
   }
 
+  # two-level models: a matrix per group (level 1), with one row per case
+  if (object@Data@nlevels > 1L) {
+    if (!add_labels) {
+      return_value <- lapply(return_value, unname)
+    }
+    if (add_class) {
+      return_value <- lapply(return_value, `class<-`,
+                             c("lavaan.matrix", "matrix"))
+    }
+    if (length(return_value) == 1L && drop_list_single_group) {
+      return_value <- return_value[[1]]
+    }
+    return(return_value)
+  }
+
   # nblocks
   nblocks <- length(return_value)
 
@@ -3877,7 +3892,7 @@ lav_inspect_mdist2 <- function(object, type = "resid", squared = TRUE,
   } else {
     # lavPredict()
     out <- lavPredict(object, type = type, method = "ML", # = Bartlett
-      label = FALSE, fsm = TRUE, mdist = TRUE,
+      label = FALSE, mdist = TRUE,
       se = "none", acov = "none")
     return_value <- attr(out, "mdist")
 

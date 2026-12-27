@@ -398,7 +398,9 @@ Model-implied sample statistics:
         Aliases: \code{"r-square"}, \code{"r2"}.}
 	\item{\code{"fs_determinacy"}:}{The factor determinacies (based on
 	   regression factor scores). They represent the (estimated) correlation
-       between the factor scores and the latent variable scores.}
+       between the factor scores and the latent variable scores. For two-level
+       models, these (and the reliabilities below) are the values for the
+       level-1 factor scores: a matrix, with one row for every observation.}
 	\item{\code{"fs_reliability"}:}{The factor reliabilities (based on
        regression factor scores). They are the square of the factor
        determinacies.}
