@@ -1096,13 +1096,39 @@ lav_predict_eta <- function(lavobject = NULL, # for convenience
 # back to the Moore-Penrose pseudo-inverse for the genuinely singular cases that
 # originally motivated MASS::ginv(). This keeps the common path exact and avoids
 # relying on ginv() for composites.
+# If solve() fails because the variables have very different scales, and not
+# because the matrix is singular, use the standardized matrix (without the rows
+# and columns that only contain zeroes: these are zero in the pseudo-inverse).
 lav_predict_solve <- function(x) {
   out <- try(solve(x), silent = TRUE)
   if (inherits(out, "try-error")) {
+    out <- lav_predict_solve_scaled(x)
+  }
+  if (is.null(out)) {
     out <- MASS::ginv(x)
   }
   # drop dimnames so the result behaves exactly like MASS::ginv() downstream
   dimnames(out) <- NULL
+  out
+}
+
+# the inverse of a covariance (or information) matrix, see lav_predict_solve();
+# NULL if the standardized matrix is singular as well
+lav_predict_solve_scaled <- function(x) {
+  zero <- rowSums(x != 0) == 0 & colSums(x != 0) == 0
+  if (anyNA(zero) || all(zero) || any(diag(x)[!zero] <= 0)) {
+    return(NULL)
+  }
+  sd1 <- sqrt(diag(x)[!zero])
+  tmp <- try(
+    solve(x[!zero, !zero, drop = FALSE] / tcrossprod(sd1), tol = 1e-12),
+    silent = TRUE
+  )
+  if (inherits(tmp, "try-error")) {
+    return(NULL)
+  }
+  out <- matrix(0, nrow(x), ncol(x))
+  out[!zero, !zero] <- tmp / tcrossprod(sd1)
   out
 }
 

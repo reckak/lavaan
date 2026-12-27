@@ -1097,7 +1097,8 @@ lav_lisrel_sigma <- function(mlist = NULL, delta = TRUE) {
     tmat[cov_idx, cov_idx] <- mm_theta[cov_idx, cov_idx]
     wtw <- t(lw[, clv_idx, drop = FALSE]) %*% tmat %*%
                                lw[, clv_idx, drop = FALSE]
-    wtw_inv <- solve(wtw)
+    # (no tolerance: the scales of the composites may be very different)
+    wtw_inv <- solve(wtw, tol = 0)
     wtw_inv_1 <- diag(ncol(mm_lambda))
     wtw_inv_1[clv_idx, clv_idx] <- wtw_inv
 
@@ -1259,6 +1260,26 @@ lav_lisrel_pi <- function(mlist = NULL, delta = TRUE) {
   pi0
 }
 
+# the implied loadings of the indicators of the composites (the slopes of their
+# regressions on the composites): T W (W'TW)^{-1}, where T are the (co)variances
+# of the indicators; the columns of the other latent variables are zero. The
+# weights are scaled first: the variances of the composites may be very different
+lav_lisrel_comp_lambda <- function(mm_wmat = NULL, mm_theta = NULL) {
+  out <- 0 * mm_wmat
+  clv_idx <- which(colSums(mm_wmat != 0) > 0L)
+  if (length(clv_idx) == 0L) {
+    return(out)
+  }
+  tw <- mm_theta %*% mm_wmat[, clv_idx, drop = FALSE]
+  wtw <- crossprod(mm_wmat[, clv_idx, drop = FALSE], tw)
+  sd1 <- sqrt(pmax(diag(wtw), 0))
+  sd1[sd1 == 0] <- 1
+  out[, clv_idx] <- tw %*% (
+    MASS::ginv(wtw / tcrossprod(sd1)) / tcrossprod(sd1)
+  )
+  out
+}
+
 lav_lisrel_lambda <- function(mlist = NULL,
                               ov_y_dummy_ov_idx = NULL,
                               ov_x_dummy_ov_idx = NULL,
@@ -1276,9 +1297,8 @@ lav_lisrel_lambda <- function(mlist = NULL,
     mm_wmat <- mlist$wmat
     mm_theta <- mlist$theta
 
-    mm_lambda <- (
-      mm_lambda + mm_theta %*% mm_wmat %*%
-      MASS::ginv(t(mm_wmat) %*% mm_theta %*% mm_wmat)
+    mm_lambda <- mm_lambda + lav_lisrel_comp_lambda(
+      mm_wmat = mm_wmat, mm_theta = mm_theta
     )
   }
 
@@ -1312,9 +1332,8 @@ lav_lisrel_theta <- function(mlist = NULL,
     mm_wmat <- mlist$wmat
     mm_lambda <- mlist$lambda
 
-    mm_lambda <- (
-      mm_lambda + mm_theta %*% mm_wmat %*%
-      MASS::ginv(t(mm_wmat) %*% mm_theta %*% mm_wmat)
+    mm_lambda <- mm_lambda + lav_lisrel_comp_lambda(
+      mm_wmat = mm_wmat, mm_theta = mm_theta
     )
 
     mm_theta <- (
@@ -3602,7 +3621,7 @@ lav_lisrel_dimplied_dx <- function(mlist           = NULL,
     tmat[cov_idx, cov_idx] <- mlist$theta[cov_idx, cov_idx]
     wtw <- t(lw[, clv_idx, drop = FALSE]) %*% tmat %*%
              lw[, clv_idx, drop = FALSE]
-    wtw_inv <- solve(wtw)
+    wtw_inv <- solve(wtw, tol = 0)
     wtw_inv_1 <- diag(nfac)
     wtw_inv_1[clv_idx, clv_idx] <- wtw_inv
 
