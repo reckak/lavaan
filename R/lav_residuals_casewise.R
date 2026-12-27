@@ -18,32 +18,21 @@ lav_residuals_casewise <- function(object, labels = labels) {
 
   g_1 <- object@Data@ngroups
 
-  x_1 <- object@Data@X
-  if (object@Model@categorical) {
-    # add 'eXo' columns to X
-    x_1 <- lapply(seq_len(object@Data@ngroups), function(g) {
-      ret <- cbind(x_1[[g]], object@Data@eXo[[g]])
-      ret
-    })
+  # the same values as lavPredict(object, type = "resid"): if
+  # conditional.x = TRUE, without the covariates (not for two-level models)
+  out_1 <- lav_predict_yhat(object, resid_flag = TRUE)
+  if (labels) {
+    lavdata <- lav_predict_2l_uncond(
+      lavmodel = object@Model, lavdata = object@Data,
+      lavimplied = object@implied
+    )$lavdata
+    out_1 <- unname(lav_predict_yhat_label(
+      out = out_1, lavdata = lavdata, lavpta = object@pta
+    ))
   }
-  m <- lav_predict_yhat(object)
   # Note: if M has already class lavaan.matrix, print goes crazy
   # with Error: C stack usage is too close to the limit
-  out_1 <- lapply(seq_len(g_1), function(x) {
-    out <- x_1[[x]] - m[[x]]
-    class(out) <- c("lavaan.matrix", "matrix")
-    out
-  })
-
-  if (labels) {
-    for (g in 1:g_1) {
-      if (object@Data@nlevels > 1L) {
-        colnames(out_1[[g]]) <- object@Data@Lp[[g]]$ov.names
-      } else {
-        colnames(out_1[[g]]) <- object@pta$vnames$ov[[g]]
-      }
-    }
-  }
+  out_1 <- lapply(out_1, "class<-", c("lavaan.matrix", "matrix"))
 
   if (g_1 == 1) {
     out_1 <- out_1[[1]]
