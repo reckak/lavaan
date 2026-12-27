@@ -342,6 +342,25 @@ lav_rescale_pt <- function(lavpartable = NULL, mono = NULL) {
   pt
 }
 
+# replace the fixed parameter values that are not in the model syntax (they are
+# sample statistics) by the values in 'est' (one value for every row of
+# lavpartable); returns NULL if this is not possible
+lav_rescale_fixed <- function(lavmodel = NULL, lavpartable = NULL,
+                              est = NULL) {
+  if (length(est) != length(lavpartable$lhs)) {
+    return(NULL)
+  }
+  fixed_id <- lavpartable$id[lavpartable$free == 0L &
+    is.na(lavpartable$ustart) & lavpartable$op %in% c("~~", "~1") &
+    is.finite(est)]
+  for (mm in seq_along(lavmodel@GLIST)) {
+    idx <- which(lavmodel@x.user.idx[[mm]] %in% fixed_id)
+    lavmodel@GLIST[[mm]][lavmodel@m.user.idx[[mm]][idx]] <-
+      est[match(lavmodel@x.user.idx[[mm]][idx], lavpartable$id)]
+  }
+  lavmodel
+}
+
 # run the rescaled inner fit; returns the back-transformed 'x' vector
 # (with the attributes lav_model_est() would set), or NULL on failure
 lav_rescale_estimate <- function(lavdata = NULL, lavmodel = NULL,
@@ -409,6 +428,19 @@ lav_rescale_estimate <- function(lavdata = NULL, lavmodel = NULL,
   }
   x <- as.numeric(x_in) * mono[free_rows]
 
+  # missing data: the fixed (co)variances and means of the covariates and of
+  # the indicators of the composites are h1 estimates; the outer (raw-metric)
+  # saturated EM is unreliable, so use those of the inner fit
+  if (lavoptions$missing != "listwise") {
+    lavmodel <- lav_rescale_fixed(
+      lavmodel = lavmodel, lavpartable = lavpartable,
+      est = fit_in@ParTable$est * mono
+    )
+    if (is.null(lavmodel)) {
+      return(NULL)
+    }
+  }
+
   # the objective value in the ORIGINAL metric (for ML this equals the
   # scaled value exactly; for the *LS family the weight matrices differ
   # by the corresponding congruence, so the value is also invariant)
@@ -433,6 +465,9 @@ lav_rescale_estimate <- function(lavdata = NULL, lavmodel = NULL,
   attr(x, "dx") <- numeric(0L)
   attr(x, "fx") <- fx
   attr(x, "rescale_cj") <- cj
+  if (lavoptions$missing != "listwise") {
+    attr(x, "rescale_glist") <- lavmodel@GLIST
+  }
 
   # non-plain-ML: hand the (exactly back-transformed) vcov and the
   # (invariant) test statistics of the inner fit to the outer pipeline

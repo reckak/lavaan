@@ -232,6 +232,10 @@ lav_step11_estoptim <- function(lavdata = NULL,
       if (!is.null(x)) {
         lavoptions$.rescale.cj <- attr(x, "rescale_cj")
         attr(x, "rescale_cj") <- NULL
+        if (!is.null(attr(x, "rescale_glist"))) {
+          lavmodel@GLIST <- attr(x, "rescale_glist")
+          attr(x, "rescale_glist") <- NULL
+        }
         if (!is.null(attr(x, "rescale_vcov"))) {
           lavoptions$.rescale.vcov <- attr(x, "rescale_vcov")
           attr(x, "rescale_vcov") <- NULL
