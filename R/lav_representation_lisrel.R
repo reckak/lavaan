@@ -786,8 +786,8 @@ lav_lisrel_eyetax <- function(mlist = NULL,
                               delta = TRUE,
                               direct_x = FALSE) {
   # direct_x: add the direct effects of the eXo on the dummy ov.y (GAMMA,
-  # conditional.x = TRUE only)? Not (yet) for estimator = "MML": the
-  # gradient ignores them
+  # conditional.x = TRUE only), and the effects of the dummy ov.y on each
+  # other? Not (yet) for estimator = "MML": the gradient ignores them
   mm_lambda <- mlist$lambda
   mm_beta <- mlist$beta
   if (!is.null(exo)) {
@@ -841,6 +841,16 @@ lav_lisrel_eyetax <- function(mlist = NULL,
     if (direct_x && !is.null(mlist$gamma) && !is.null(exo)) {
       eta2 <- eta2 + tcrossprod(exo, mlist$gamma)
     }
+    # effects among the dummy ov.y: use their expected values
+    if (direct_x && !is.null(mm_beta)) {
+      beta_y <- mm_beta[ov_y_dummy_lv_idx, ov_y_dummy_lv_idx, drop = FALSE]
+      if (any(beta_y != 0)) {
+        eta2[, ov_y_dummy_lv_idx] <- tcrossprod(
+          eta2[, ov_y_dummy_lv_idx, drop = FALSE],
+          solve(diag(nrow(beta_y)) - beta_y)
+        )
+      }
+    }
 
     # put back eXo values
     if (length(ov_x_dummy_lv_idx) > 0L) {
@@ -886,11 +896,16 @@ lav_lisrel_eyetax3 <- function(mlist = NULL,
                                ov_x_dummy_ov_idx = NULL,
                                ov_y_dummy_lv_idx = NULL,
                                ov_x_dummy_lv_idx = NULL,
-                               delta = TRUE) {
+                               delta = TRUE,
+                               direct_x = FALSE) {
+  # direct_x: the expected values of the dummy ov.y, given the regular latent
+  # variables AND the dummy ov.x (and also if there are no regular latent
+  # variables)? If FALSE, their regressions on the dummy ov.x and on each other
+  # are ignored. Not (yet) for estimator = "MML": the gradient ignores them
   mm_lambda <- mlist$lambda
 
   # special case: empty lambda
-  if (ncol(mm_lambda) == 0L) {
+  if (ncol(mm_lambda) == 0L && !direct_x) {
     return(matrix(sample_mean,
       nrow(eta), length(sample_mean),
       byrow = TRUE
@@ -907,17 +922,19 @@ lav_lisrel_eyetax3 <- function(mlist = NULL,
 
   # beta?
   if (is.null(mlist$beta) || length(ov_y_dummy_lv_idx) == 0L ||
-    length(nondummy_idx) == 0L) {
+    (length(nondummy_idx) == 0L && !direct_x)) {
     lambda__ib_inv <- mm_lambda
   } else {
     # only keep those columns of BETA that correspond to the
-    # the `regular' latent variables
+    # the `regular' latent variables (unless direct_x = TRUE)
     # (ie. ignore the structural part altogether)
     # and only the rows of the dummy ov.y's: the values of the `regular'
     # latent variables are given, so the regressions among them should not
     # be used (again)
     mlist2 <- mlist
-    mlist2$beta[, dummy_idx] <- 0
+    if (!direct_x) {
+      mlist2$beta[, dummy_idx] <- 0
+    }
     mlist2$beta[nondummy_idx, ] <- 0
     ib_inv <- lav_lisrel_ibinv(mlist = mlist2)
     lambda__ib_inv <- mm_lambda %*% ib_inv
@@ -950,7 +967,7 @@ lav_lisrel_eyetax3 <- function(mlist = NULL,
   )
 
   # project from lv to ov, if we have any lv
-  if (length(nondummy_idx) > 0) {
+  if (length(nondummy_idx) > 0 || direct_x) {
     eyetax <- sweep(
       tcrossprod(
         eta[, nondummy_idx, drop = FALSE],
@@ -961,6 +978,16 @@ lav_lisrel_eyetax3 <- function(mlist = NULL,
     )
   } else {
     eyetax <- eta
+  }
+
+  # add the effects of the eXo variables (one by one: if a value is missing,
+  # only the variables that depend on it are affected)
+  if (direct_x) {
+    for (j in ov_x_dummy_lv_idx) {
+      y_idx <- which(lambda__ib_inv[, j] != 0)
+      eyetax[, y_idx] <- eyetax[, y_idx, drop = FALSE] +
+        outer(eta[, j] - eeta[j], lambda__ib_inv[y_idx, j])
+    }
   }
 
   # put back eXo variables

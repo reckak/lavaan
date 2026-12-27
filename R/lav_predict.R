@@ -234,6 +234,26 @@ lav_predict_internal <- function(lavmodel = NULL,
       (categorical) variables."))
   }
 
+  # two-level models: the predicted values are based on the scores of both
+  # levels, see lav_predict_yhat_2l()
+  if (lavdata@nlevels > 1L && type %in% c("yhat", "resid", "fy")) {
+    if (mdist) {
+      lav_msg_stop(gettextf(
+        "for two-level models, %1$s is only available if %2$s.",
+        "mdist = TRUE", "type = \"lv\""))
+    }
+    if (!is.null(eta)) {
+      lav_msg_stop(gettextf(
+        "the %s argument is not available (yet) for two-level models.",
+        "eta="))
+    }
+    if (type == "fy" && level > 1L) {
+      lav_msg_stop(gettextf(
+        "for two-level models, %1$s is only available if %2$s.",
+        "type = \"fy\"", "level = 1"))
+    }
+  }
+
   # if resid, not for categorical, unless mdist = TRUE: in that case the
   # expected residuals of the latent responses are computed by Monte Carlo
   # integration (Mansolf & Reise, 2017; see lav_predict_mdist_cat)
@@ -369,11 +389,9 @@ lav_predict_internal <- function(lavmodel = NULL,
       eta_case_idx <- new_data@case.idx
     }
     eta <- lav_predict_eta_user(eta = eta, case_idx = eta_case_idx)
-    if (lavdata@nlevels == 1L) {
-      eta <- lav_predict_eta_check(
-        eta = eta, lavmodel = lavmodel, lv_names = lavpta$vnames$lv
-      )
-    }
+    eta <- lav_predict_eta_check(
+      eta = eta, lavmodel = lavmodel, lv_names = lavpta$vnames$lv
+    )
   }
 
   # categorical data + mdist: expected (squared) M-distances of the latent
@@ -725,7 +743,7 @@ lav_predict_internal <- function(lavmodel = NULL,
         lavimplied = lavimplied,
         data_obs = data_obs, exo = exo,
         eta = eta, method = method, optim_method = optim_method,
-        fsm = fsm,
+        fsm = fsm, level = level,
         resid_flag = resid_flag,
         local_independence = local_independence
       )
@@ -736,14 +754,9 @@ lav_predict_internal <- function(lavmodel = NULL,
 
     # label?
     if (label) {
-      for (g in seq_len(lavdata@ngroups)) {
-        if (ncol(out[[g]]) == length(lavpta$vnames$ov[[g]])) {
-          colnames(out[[g]]) <- lavpta$vnames$ov[[g]]
-        } else {
-          # conditional.x: the columns only cover the non-exogenous ov's
-          colnames(out[[g]]) <- lavpta$vnames$ov.nox[[g]]
-        }
-      }
+      out <- lav_predict_yhat_label(
+        out = out, lavdata = lavdata, lavpta = lavpta, level = level
+      )
     }
 
     # mdist
@@ -827,14 +840,9 @@ lav_predict_internal <- function(lavmodel = NULL,
 
     # label?
     if (label) {
-      for (g in seq_len(lavdata@ngroups)) {
-        if (ncol(out[[g]]) == length(lavpta$vnames$ov[[g]])) {
-          colnames(out[[g]]) <- lavpta$vnames$ov[[g]]
-        } else {
-          # conditional.x: the columns only cover the non-exogenous ov's
-          colnames(out[[g]]) <- lavpta$vnames$ov.nox[[g]]
-        }
-      }
+      out <- lav_predict_yhat_label(
+        out = out, lavdata = lavdata, lavpta = lavpta
+      )
     }
   } else {
     lav_msg_stop(gettext("type must be one of: lv yhat fy"))
@@ -4454,6 +4462,8 @@ lav_predict_ml_transform <- function(eta = NULL, mu = NULL, veta = NULL,
 #            2) nrow(eta) = 1L (given values)
 #
 # in both cases, we return [nobs x nvar] matrix per group
+#
+# (level: two-level models only)
 lav_predict_yhat <- function(lavobject = NULL, # for convience
                              # sub objects
                              lavmodel = NULL, lavdata = NULL,
@@ -4467,7 +4477,7 @@ lav_predict_yhat <- function(lavobject = NULL, # for convience
                              method = "EBM",
                              duplicate = FALSE,
                              optim_method = "newton",
-                             fsm = FALSE,
+                             fsm = FALSE, level = 1L,
                              resid_flag = FALSE,
                              local_independence = FALSE,
                              delta = TRUE) {
@@ -4490,6 +4500,16 @@ lav_predict_yhat <- function(lavobject = NULL, # for convience
   }
   if (is.null(exo)) {
     exo <- lavdata@eXo
+  }
+
+  # two-level models (no user-specified values for eta)
+  if (lavdata@nlevels > 1L) {
+    return(lav_predict_yhat_2l(
+      lavmodel = lavmodel, lavdata = lavdata,
+      lavsamplestats = lavsamplestats, lavimplied = lavimplied,
+      data_obs = data_obs, exo = exo, method = method,
+      level = level, resid_flag = resid_flag
+    ))
   }
 
   # do we get values for eta? If not, use `predict' to get plausible values
@@ -4534,7 +4554,7 @@ lav_predict_yhat <- function(lavobject = NULL, # for convience
   )
 
   # if conditional.x, paste exo
-  if (lavmodel@categorical && !is.null(exo)) {
+  if (lavmodel@categorical && lavmodel@conditional.x && !is.null(exo)) {
     yhat <- lapply(seq_len(lavdata@ngroups), function(g) {
       ret <- cbind(yhat[[g]], exo[[g]])
       ret
@@ -4557,6 +4577,122 @@ lav_predict_yhat <- function(lavobject = NULL, # for convience
   }
 
   res
+}
+
+# two-level models: the predicted values (or the residuals) of the observed
+# variables, on the scale of the data. A block (a level of a group) only
+# contains the variables of that level:
+# - level = 1: a row per case. The sum of the predicted values of both levels
+#   (the between part: given the level-2 scores of the cluster of the case)
+# - level = 2: a row per cluster, for the variables of the between level. The
+#   model-implied means of the within part are added: they are not zero if there
+#   are within covariates with a non-zero mean. The residuals are the (observed)
+#   cluster means minus these values
+# returns a list with a matrix per group; the columns are in the order of the
+# columns of the data
+lav_predict_yhat_2l <- function(lavmodel = NULL, lavdata = NULL,
+                                lavsamplestats = NULL, lavimplied = NULL,
+                                data_obs = NULL, exo = NULL,
+                                method = "EBM", level = 1L,
+                                resid_flag = FALSE) {
+  if (!level %in% 1:2) {
+    lav_msg_stop(gettext("only 2 levels are supported"))
+  }
+  if (lav_model_rs_flag(lavmodel)) {
+    lav_msg_stop(gettext(
+      "the predicted values of the observed variables are not available (yet)
+      for models with random slopes."))
+  }
+
+  mm_idx <- lav_model_group_mm_indices(lavmodel@nmat)
+  ey <- lav_model_ey(lavmodel = lavmodel, lavsamplestats = lavsamplestats)
+  eta <- vector("list", length = 2L)
+  for (l in level:2) {
+    eta[[l]] <- lav_predict_eta(
+      lavmodel = lavmodel, lavdata = lavdata, lavsamplestats = lavsamplestats,
+      lavimplied = lavimplied,
+      data_obs = data_obs, exo = exo, method = method, level = l
+    )
+  }
+
+  lapply(seq_len(lavdata@ngroups), function(g) {
+    lp <- lavdata@Lp[[g]]
+    cluster_idx <- lp$cluster.idx[[2]]
+    y <- data_obs[[g]]
+    if (level == 1L) {
+      rows <- cluster_idx
+    } else {
+      rows <- seq_along(lp$cluster.size[[2]])
+    }
+
+    yhat <- matrix(0, length(rows), ncol(y))
+    for (l in 1:2) {
+      b <- lav_predict_block_idx(lavdata, g, l)
+      if (l < level) {
+        yhat_l <- matrix(ey[[b]], length(rows), length(ey[[b]]), byrow = TRUE)
+      } else {
+        yhat_l <- lav_lisrel_eyetax3(
+          mlist = lavmodel@GLIST[mm_idx[[b]]], eta = eta[[l]][[g]],
+          ov_y_dummy_ov_idx = lavmodel@ov.y.dummy.ov.idx[[b]],
+          ov_x_dummy_ov_idx = lavmodel@ov.x.dummy.ov.idx[[b]],
+          ov_y_dummy_lv_idx = lavmodel@ov.y.dummy.lv.idx[[b]],
+          ov_x_dummy_lv_idx = lavmodel@ov.x.dummy.lv.idx[[b]],
+          direct_x = TRUE
+        )
+        if (l == 2L) {
+          yhat_l <- yhat_l[rows, , drop = FALSE]
+        }
+      }
+      ov_idx <- lp$ov.idx[[l]]
+      yhat[, ov_idx] <- yhat[, ov_idx, drop = FALSE] + yhat_l
+    }
+
+    if (level == 2L) {
+      if (resid_flag) {
+        # the means of the available values, see also lav_predict_eta_normal()
+        wt <- lp$unit_weights
+        if (is.null(wt) || length(wt) != nrow(y)) {
+          wt <- rep(1, nrow(y))
+        }
+        sum_wt <- rowsum.default(wt * !is.na(y), group = cluster_idx,
+                                 reorder = FALSE)
+        y <- rowsum.default(wt * y, group = cluster_idx, reorder = FALSE,
+                            na.rm = TRUE) / sum_wt
+        y[sum_wt == 0] <- as.numeric(NA)
+      }
+      ov_idx <- sort(lp$ov.idx[[2]])
+      y <- y[, ov_idx, drop = FALSE]
+      yhat <- yhat[, ov_idx, drop = FALSE]
+    }
+
+    if (resid_flag) unname(y - yhat) else yhat
+  })
+}
+
+# label the columns of the predicted values (or residuals, or densities) of the
+# observed variables
+lav_predict_yhat_label <- function(out = NULL, lavdata = NULL, lavpta = NULL,
+                                   level = 1L) {
+  for (g in seq_len(lavdata@ngroups)) {
+    if (lavdata@nlevels > 1L) {
+      ov_idx <- seq_along(lavdata@ov.names[[g]])
+      if (level == 2L) {
+        ov_idx <- sort(lavdata@Lp[[g]]$ov.idx[[2]])
+      }
+      colnames(out[[g]]) <- lavdata@ov.names[[g]][ov_idx]
+    } else if (ncol(out[[g]]) == length(lavpta$vnames$ov[[g]])) {
+      colnames(out[[g]]) <- lavpta$vnames$ov[[g]]
+    } else {
+      # conditional.x: the columns only cover the non-exogenous ov's
+      colnames(out[[g]]) <- lavpta$vnames$ov.nox[[g]]
+    }
+  }
+  # (as for type = "lv")
+  if (lavdata@nlevels > 1L && lavdata@ngroups > 1L) {
+    names(out) <- lavdata@group.label
+  }
+
+  out
 }
 
 # user-specified values for the latent variables (the eta= argument):
@@ -4643,6 +4779,7 @@ lav_predict_eta_check <- function(eta = NULL, lavmodel = NULL,
 # conditional density y -- assuming independence!!
 # f(y_i | eta_i, x_i) for EACH item
 #
+# (two-level models: level = 1 only)
 lav_predict_fy <- function(lavobject = NULL, # for convience
                            # sub objects
                            lavmodel = NULL, lavdata = NULL,
@@ -4690,6 +4827,40 @@ lav_predict_fy <- function(lavobject = NULL, # for convience
   )
 
   mm_theta <- lav_model_theta(lavmodel = lavmodel)
+
+  # observed dependent variables that depend on each other (y1 ~ f; y2 ~ y1):
+  # yhat contains their expected values given the latent variables and the
+  # covariates only, so the variances must include the residuals of the other
+  # observed dependent variables
+  mm_idx <- lav_model_group_mm_indices(lavmodel@nmat)
+  for (b in seq_along(mm_theta)) {
+    mlist <- lavmodel@GLIST[mm_idx[[b]]]
+    y_lv_idx <- lavmodel@ov.y.dummy.lv.idx[[b]]
+    y_ov_idx <- lavmodel@ov.y.dummy.ov.idx[[b]]
+    if (is.null(mlist$beta) || all(mlist$beta[y_lv_idx, y_lv_idx] == 0)) next
+    ib_inv <- solve(
+      diag(length(y_lv_idx)) - mlist$beta[y_lv_idx, y_lv_idx, drop = FALSE]
+    )
+    psi_y <- mlist$psi[y_lv_idx, y_lv_idx, drop = FALSE]
+    diag(mm_theta[[b]])[y_ov_idx] <- diag(ib_inv %*% psi_y %*% t(ib_inv))
+  }
+
+  # two-level models: the residuals of both levels are not conditioned on
+  if (lavdata@nlevels > 1L) {
+    return(lapply(seq_len(lavdata@ngroups), function(g) {
+      theta_var <- numeric(ncol(data_obs[[g]]))
+      for (l in 1:2) {
+        ov_idx <- lavdata@Lp[[g]]$ov.idx[[l]]
+        theta_var[ov_idx] <- theta_var[ov_idx] +
+          diag(mm_theta[[lav_predict_block_idx(lavdata, g, l)]])
+      }
+      lav_predict_fy_internal(
+        x = data_obs[[g]], yhat = yhat[[g]],
+        mm_theta = diag(theta_var, nrow = length(theta_var)),
+        num_idx = seq_along(theta_var), log_1 = log_1
+      )
+    }))
+  }
 
   # RAW thresholds per group (interleaved with zeros for the numeric
   # variables): yhat is the full linear predictor NU + LAMBDA eta_i, so the

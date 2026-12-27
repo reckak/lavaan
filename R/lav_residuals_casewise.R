@@ -37,7 +37,11 @@ lav_residuals_casewise <- function(object, labels = labels) {
 
   if (labels) {
     for (g in 1:g_1) {
-      colnames(out_1[[g]]) <- object@pta$vnames$ov[[g]]
+      if (object@Data@nlevels > 1L) {
+        colnames(out_1[[g]]) <- object@Data@ov.names[[g]]
+      } else {
+        colnames(out_1[[g]]) <- object@pta$vnames$ov[[g]]
+      }
     }
   }
 

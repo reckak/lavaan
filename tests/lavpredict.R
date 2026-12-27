@@ -733,3 +733,215 @@ for (ordered in c(FALSE, TRUE)) {
     }
   }
 }
+
+## 19. type = "yhat", "resid" and "fy": two levels -----------------------------
+
+# z: at both levels, v and w: between only, x: within only
+size <- rep(c(2, 5, 8), 20)
+cl <- sample(rep(seq_along(size), size))
+n <- length(cl)
+x <- rnorm(n, 2)
+w <- rnorm(60, 1)[cl]
+fw <- 0.5 * x + rnorm(n)
+fb <- 0.5 * w + rnorm(60)[cl]
+y <- outer(fw + fb, c(1, 0.8, 0.7)) + matrix(rnorm(180, 5, 0.5), 60)[cl, ] +
+  matrix(rnorm(3 * n), n)
+dat <- data.frame(y, z = 3 + fw + 0.4 * x + 0.5 * fb + rnorm(n) +
+                    rnorm(60)[cl],
+                  x, v = fb + 0.4 * w + rnorm(60)[cl], w, cl)
+names(dat)[1:3] <- paste0("y", 1:3)
+level1 <- paste(within, "\n fw ~ x \n z ~ fw + x")
+level2 <- paste(between, "\n fb ~ w \n v ~ fb + w \n z ~ fb + v")
+# the reference, for the parameters of the two levels ('est') and the scores
+ref_2l <- function(est, s, dat) {
+  a <- lapply(est, function(e) e$alpha[, 1])
+  b <- lapply(est, "[[", "beta")
+  rows <- match(dat$cl, unique(dat$cl))
+  w <- dat$w[!duplicated(dat$cl)]
+  y <- paste0("y", 1:3)
+  between <- cbind(
+    t(est[[2]]$nu[y, 1] + outer(est[[2]]$lambda[y, "fb"], s[[2]][, 1])),
+    z = 0, v = a[[2]]["v"] + b[[2]]["v", "fb"] * s[[2]][, 1] +
+      b[[2]]["v", "w"] * w, w = w
+  )
+  between[, "z"] <- a[[2]]["z"] + b[[2]]["z", "fb"] * s[[2]][, 1] +
+    b[[2]]["z", "v"] * between[, "v"]
+  yhat <- cbind(outer(s[[1]][, 1], est[[1]]$lambda[y, "fw"]),
+                z = b[[1]]["z", "fw"] * s[[1]][, 1] +
+                  b[[1]]["z", "x"] * dat$x,
+                v = 0, w = 0) + between[rows, ]
+  # the means of the within part
+  m_x <- a[[1]]["x"]
+  m_f <- b[[1]]["fw", "x"] * m_x
+  m <- c(est[[1]]$lambda[y, "fw"] * m_f,
+         b[[1]]["z", "fw"] * m_f + b[[1]]["z", "x"] * m_x, 0, 0)
+  var_e <- c(diag(est[[1]]$theta)[y] + diag(est[[2]]$theta)[y],
+             est[[1]]$psi["z", "z"] + est[[2]]$psi["z", "z"],
+             diag(est[[2]]$psi)[c("v", "w")])
+  # z ~ v at level 2: including the residual of v
+  slope <- b[[2]]["z", "v"]
+  var_e[4] <- var_e[4] + slope^2 * est[[2]]$psi["v", "v"] +
+    2 * slope * est[[2]]$psi["v", "z"]
+  list(yhat = yhat, yhat2 = t(t(between) + m), sd = sqrt(var_e))
+}
+sem_fast <- function(...) {
+  suppressWarnings(sem(..., se = "none", test = "none", baseline = FALSE,
+                       h1 = FALSE))
+}
+check_2l <- function(fit, dat, est = lavInspect(fit, "est"), group = NULL,
+                     ...) {
+  pred <- function(...) {
+    out <- lavPredict(fit, ...)
+    if (is.null(group)) out else out[[group]]
+  }
+  y <- as.matrix(dat[c("y1", "y2", "y3", "z", "v", "w")])
+  means <- apply(y, 2, function(x) {
+    tapply(x, factor(dat$cl, unique(dat$cl)), mean, na.rm = TRUE)
+  })
+  means[is.nan(means)] <- NA
+  for (method in c("EBM", "ML")) {
+    s <- lapply(1:2, function(level) pred(level = level, method = method, ...))
+    ref <- ref_2l(est, s, dat)
+    v <- colnames(y)
+    yhat <- pred(type = "yhat", method = method, ...)
+    resid <- pred(type = "resid", method = method, ...)
+    stopifnot(ncol(yhat) == 7L)
+    check(yhat[, v], ref$yhat, 1e-08)
+    check(yhat[, "x"], dat$x, 1e-08)
+    check(resid[, v], y - ref$yhat, 1e-08)
+    check(pred(type = "fy", method = method, ...)[, v],
+          dnorm(y, ref$yhat, rep(ref$sd, each = nrow(y))), 1e-08)
+    yhat <- pred(type = "yhat", level = 2, method = method, ...)
+    stopifnot(ncol(yhat) == 6L)
+    check(yhat[, v], ref$yhat2, 1e-08)
+    check(pred(type = "resid", level = 2, method = method, ...)[, v],
+          means - ref$yhat2, 1e-08)
+  }
+}
+model <- paste(level1, "\n", level2)
+fit <- sem_fast(model, dat, cluster = "cl")
+check_2l(fit, dat)
+# (not exactly zero: the clusters have different sizes)
+stopifnot(abs(colMeans(lavPredict(fit, type = "resid"))) < 0.3)
+check_2l(fit, dat[1:100, ], newdata = dat[1:100, ])
+for (type in c("yhat", "resid", "fy")) {
+  stopifnot(
+    grepl("mdist", message_of(lavPredict(fit, type = type, mdist = TRUE))),
+    grepl("eta=", message_of(lavPredict(fit, type = type, eta = 0)))
+  )
+}
+stopifnot(grepl("fy", message_of(lavPredict(fit, type = "fy", level = 2))))
+check(residuals(fit, type = "casewise"), lavPredict(fit, type = "resid"),
+      1e-08)
+# missing values: also a variable without any value in a cluster
+dat2 <- dat
+dat2[cbind(1:40 * 7, 1:40 %% 4 + 1)] <- NA
+dat2$y1[dat2$cl == 1] <- NA
+dat2$v[dat2$cl %in% 2:3] <- NA
+check_2l(sem_fast(model, dat2, cluster = "cl", missing = "ml"), dat2)
+# two groups (four blocks)
+dat$g <- 1 + (dat$cl > 30)
+fit <- sem_fast(paste("group: 1 \n", model, "\n group: 2 \n", model),
+                dat, group = "g", cluster = "cl")
+est <- lavInspect(fit, "est")
+for (g in 1:2) {
+  check_2l(fit, dat[dat$g == g, ], group = as.character(g),
+           est = est[startsWith(names(est), paste0(g, "."))])
+}
+# latent variables at one level only
+fit <- sem_fast(paste(within, "\n level: 2 \n y1 ~~ y2 + y3 \n y2 ~~ y3"),
+                dat, cluster = "cl")
+est <- lavInspect(fit, "est")
+nu <- est[[2]]$nu[, 1]
+check(lavPredict(fit, type = "yhat"),
+      t(outer(est[[1]]$lambda[, 1], lavPredict(fit)[, 1]) + nu), 1e-08)
+check(lavPredict(fit, type = "yhat", level = 2),
+      matrix(nu, 60, 3, byrow = TRUE), 1e-08)
+
+## 20. type = "yhat" and "fy": direct effects of covariates -------------------
+
+# the predicted value of an observed dependent variable is its expected value,
+# given the latent variables and the covariates: if it depends on another
+# observed dependent variable (x5), the predicted value of the latter is used,
+# and the variance includes the residual variance of the latter
+dat <- HS
+items <- paste0("x", 1:5)
+dat[items] <- lapply(HS[items], function(x) {
+  findInterval(x, quantile(x, c(0.3, 0.7))) + 1L
+})
+HS$sex <- dat$sex <- HS$sex - 1
+model <- "f =~ x1 + x2 + x3 \n f ~ ageyr \n x3 ~ sex
+          x4 ~ f + ageyr \n x5 ~ x4 + sex"
+covariates <- c("ageyr", "sex")
+density <- function(y, mean, sd, tau) { # tau: NULL if numeric
+  if (is.null(tau)) return(dnorm(y, mean, sd))
+  tau <- c(-Inf, tau, Inf)
+  pnorm((tau[y + 1] - mean) / sd) - pnorm((tau[y] - mean) / sd)
+}
+for (ordered in c(FALSE, TRUE)) {
+  for (group in list(NULL, "school")) {
+    fits <- lapply(c(FALSE, TRUE), function(conditional_x) {
+      args <- list(model, data = if (ordered) dat else HS, group = group,
+                   conditional.x = conditional_x, fixed.x = TRUE,
+                   meanstructure = TRUE)
+      if (ordered) args <- c(args, list(ordered = items, estimator = "ULS"))
+      do.call(sem_fast, args)
+    })
+    yhat <- lapply(fits, function(fit) {
+      yhat <- lavPredict(fit, type = "yhat", drop_list_single_group = FALSE)
+      fy <- lavPredict(fit, type = "fy", drop_list_single_group = FALSE)
+      s <- lavPredict(fit, drop_list_single_group = FALSE)
+      est <- lavInspect(fit, "est", drop.list.single.group = FALSE)
+      for (g in seq_along(est)) {
+        e <- est[[g]]
+        idx <- fit@Data@case.idx[[g]]
+        x <- as.matrix(HS[idx, covariates])
+        slopes <- if (is.null(e$gamma)) e$beta else e$gamma
+        ref <- t(outer(e$lambda[items[1:2], "f"], s[[g]][, 1]) +
+                   e$nu[items[1:2], 1])
+        direct <- x %*% t(slopes[items[3:5], covariates]) +
+          outer(s[[g]][, 1], e$beta[items[3:5], "f"])
+        direct <- t(t(direct) + e$alpha[items[3:5], 1])
+        direct[, "x5"] <- direct[, "x5"] + e$beta["x5", "x4"] * direct[, "x4"]
+        ref <- cbind(ref, direct)
+        slope <- e$beta["x5", "x4"]
+        psi <- e$psi[items[3:5], items[3:5]]
+        var_e <- c(diag(e$theta)[1:2], diag(psi))
+        var_e[5] <- var_e[5] + slope^2 * psi["x4", "x4"] +
+          2 * slope * psi["x4", "x5"]
+        y <- (if (ordered) dat else HS)[idx, items]
+        tau <- if (ordered) matrix(e$tau[, 1], 2)
+        ref_fy <- vapply(1:5, function(j) {
+          density(y[[j]], ref[, j], sqrt(var_e[j]), tau[, j])
+        }, numeric(nrow(y)))
+        check(fy[[g]][, items], ref_fy, 1e-08)
+        # x5: integrate over the residual of x4
+        for (i in 1:2) {
+          p <- integrate(function(u) {
+            density(y$x5[i], ref[i, "x5"] + slope * u, sqrt(psi["x5", "x5"]),
+                    tau[, 5]) * dnorm(u, 0, sqrt(psi["x4", "x4"]))
+          }, -Inf, Inf, rel.tol = 1e-10)$value
+          check(fy[[g]][i, "x5"], p, 1e-08)
+        }
+        if (ordered) ref <- t(t(ref) * e$delta[items, 1])
+        check(yhat[[g]][, items], ref, 1e-08)
+      }
+      do.call(rbind, lapply(yhat, function(x) x[, items]))
+    })
+    if (!ordered) {
+      check(yhat[[1]], yhat[[2]], 1e-03)
+      check(d2(fits[[1]], type = "resid"), d2(fits[[2]], type = "resid"),
+            1e-02)
+    }
+  }
+}
+# mdist: yhat is a linear function of the data
+fit <- sem(model, HS, meanstructure = TRUE)
+yhat <- lavPredict(fit, type = "yhat")
+sigma <- unclass(fitted(fit)$cov)
+y <- as.matrix(HS[rownames(sigma)])
+slopes <- coef(lm(unclass(yhat) ~ y))
+eig <- eigen(t(slopes[-1, ]) %*% sigma %*% slopes[-1, ], symmetric = TRUE)
+dev <- t(t(yhat) - drop(fitted(fit)$mean %*% slopes[-1, ]) - slopes[1, ])
+check(d2(fit, type = "yhat"),
+      (dev %*% eig$vectors[, 1:3])^2 %*% (1 / eig$values[1:3]), 1e-06)

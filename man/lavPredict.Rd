@@ -37,7 +37,13 @@ given the user-specified values for the latent variables provided by the
 values minus the predicted values of the indicators) are computed. If
 \code{"fy"}, densities (or probabilities) are computed for each observed
 indicator, given the user-specified values for the latent variables provided
-by the \code{eta} argument.}
+by the \code{eta} argument. The predicted value of an observed dependent
+variable (for example \code{y} in \code{y ~ f + x}) is its expected value
+given the latent variables and the exogenous covariates; if it depends on
+another observed dependent variable, the predicted value of the latter is used
+(and for \code{type = "fy"}, the variance includes its residual variance).
+If the value of a covariate is missing, the predicted values that depend on it
+are \code{NA}. For two-level models, see the \code{level} argument.}
 \item{method}{A character string. In the linear case (when the indicators are
 continuous), the possible options are \code{"regression"} or \code{"Bartlett"}.
 In the categorical case, the options are \code{"EBM"} for
@@ -151,7 +157,8 @@ the covariances between a higher-order factor and its lower-order factors are
 \item{mdist}{Logical. If TRUE, the (squared)
 Mahalanobis distances of the factor scores (if \code{type = "lv"}) or
 the casewise residuals (if \code{type = "resid"}) are returned as an
-attribute. If the scores are linearly dependent (for example, if there are
+attribute. For two-level models, only \code{type = "lv"} is supported.
+If the scores are linearly dependent (for example, if there are
 higher-order factors), the distances are computed in the space where they
 vary. If (some of) the data is ordered categorical, the distances
 are generalized as in Mansolf and Reise (2017): the continuous distance is
@@ -183,7 +190,24 @@ are computed. For two-level models with \code{missing = "ml"}, the
 posterior means of the cluster-level components and of the missing
 values (given all the observed data; computed as in the E-step of the
 EM algorithm) are used, so that the factor scores are the exact
-posterior means given all the observed data (new in 0.7-1).}
+posterior means given all the observed data (new in 0.7-1).
+The predicted values (\code{type = "ov"} or \code{"yhat"}) are on the scale of
+the observed data. If \code{level = 1}, there is one row for every observation:
+the predicted value is the mean of the variable, plus the effects of the
+level-1 latent variables (and covariates) of the observation, plus the effects
+of the level-2 latent variables (and covariates) of its cluster. If
+\code{level = 2}, there is one row for every cluster, for the variables of the
+second level only: the predicted value is the mean of the variable, plus the
+effects of the level-2 latent variables (and covariates). For
+\code{type = "resid"}, these values are subtracted from the observed values
+(\code{level = 1}) or from the observed cluster means (\code{level = 2}; the
+means of the available values if there are missing values). For
+\code{type = "fy"} (\code{level = 1} only), the variance of the normal density
+is the sum of the residual variances of the variable at both levels. A
+covariate that is part of both levels is split in a within and a between
+component, as for the factor scores, and missing values of the covariates are
+replaced by their posterior means. If an observed value is missing, its
+residual and its density are \code{NA}.}
 \item{optim_method}{Character string. Only used in the categorical case.
 If \code{"newton"} (the default in this fork), a Newton-Raphson algorithm with
 analytic derivatives is used for all the (unique) response patterns at once;
@@ -212,7 +236,8 @@ cases.}
   values. Used for computations when \code{type = "ov"},
   \code{"yhat"}, \code{"resid"} or \code{"fy"}; if not provided, the factor
   scores are computed first. Ignored (with a warning) if
-  \code{type = "lv"}. A vector (or a matrix with a single row) contains
+  \code{type = "lv"}, and not available for two-level models.
+  A vector (or a matrix with a single row) contains
   a single set of values, which is used for all the cases. Otherwise, a
   matrix must have a row for every case that is used in the analysis (so
   without the cases that were removed by listwise deletion), in the order
@@ -276,11 +301,12 @@ cases.}
 The \code{predict()} function calls the \code{lavPredict()} function
 with its default options.
 
-If there are no latent variables in the model, \code{type = "ov"} will
-simply return the values of the observed variables. Note that this function
+If there are no latent variables in a single-level model, \code{type = "ov"}
+will simply return the values of the observed variables (unless
+\code{conditional_x = TRUE}). Note that this function
 can not be used to `predict' values of dependent variables, given the
 values of independent variables (in the regression sense). In other words,
-the structural component is completely ignored (for now).
+the regressions of the latent variables are completely ignored (for now).
 }
 \references{
 For an overview (and evaluation) of the various factor score methods, see:
