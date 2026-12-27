@@ -271,6 +271,20 @@ lav_predict_internal <- function(lavmodel = NULL,
       (unless mdist = TRUE)"))
   }
 
+  if (mdist && !type %in% c("lv", "yhat", "resid")) {
+    lav_msg_stop(gettextf(
+      "%1$s is only available if type is one of: %2$s.",
+      "mdist = TRUE", "lv resid yhat"))
+  }
+  # (if there are only covariances, there are no dummies either)
+  if (mdist && type != "resid" && lavdata@nlevels == 1L &&
+      any(vapply(lavmodel@GLIST[names(lavmodel@GLIST) == "lambda"], ncol,
+                 integer(1L)) == 0L)) {
+    lav_msg_stop(gettextf(
+      "if there are no latent variables in the model, %1$s is only available
+      if %2$s.", "mdist = TRUE", "type = \"resid\""))
+  }
+
   # append_data? check level
   if (append_data && level > 1L) {
     lav_msg_warn(gettext("append_data not available if level > 1L"))
@@ -512,6 +526,11 @@ lav_predict_internal <- function(lavmodel = NULL,
         # ov.idx <- lavmodel@ov.x.dummy.ov.idx[[b]]
         # or should we use pta$vidx$ov.ind?
         ov_ind <- lavpta$vidx$ov.ind[[b]]
+        if (lavmodel@composites) {
+          # 'ov.ind' does not contain the indicators of the composites: keep
+          # all the observed variables
+          ov_ind <- lavpta$vidx$ov[[b]]
+        }
         ret <- fsm_1[[g]]
         if (length(lv_idx) > 0L) {
           if (is.matrix(fsm_1[[g]])) {
@@ -639,9 +658,13 @@ lav_predict_internal <- function(lavmodel = NULL,
     }
 
     # (two-level models: a matrix; the dummies are the last columns)
-    if (rel && lavdata@nlevels > 1L) {
+    if (rel) {
       rel_1 <- lapply(seq_len(lavdata@ngroups), function(g) {
-        rel_1[[g]][, seq_len(ncol(out[[g]])), drop = FALSE]
+        if (lavdata@nlevels > 1L) {
+          rel_1[[g]][, seq_len(ncol(out[[g]])), drop = FALSE]
+        } else if (!is.null(rel_1[[g]])) {
+          rel_1[[g]][seq_len(ncol(out[[g]]))]
+        }
       })
     }
 
@@ -1096,13 +1119,39 @@ lav_predict_eta <- function(lavobject = NULL, # for convenience
 # back to the Moore-Penrose pseudo-inverse for the genuinely singular cases that
 # originally motivated MASS::ginv(). This keeps the common path exact and avoids
 # relying on ginv() for composites.
+# If solve() fails because the variables have very different scales, and not
+# because the matrix is singular, use the standardized matrix (without the rows
+# and columns that only contain zeroes: these are zero in the pseudo-inverse).
 lav_predict_solve <- function(x) {
   out <- try(solve(x), silent = TRUE)
   if (inherits(out, "try-error")) {
+    out <- lav_predict_solve_scaled(x)
+  }
+  if (is.null(out)) {
     out <- MASS::ginv(x)
   }
   # drop dimnames so the result behaves exactly like MASS::ginv() downstream
   dimnames(out) <- NULL
+  out
+}
+
+# the inverse of a covariance (or information) matrix, see lav_predict_solve();
+# NULL if the standardized matrix is singular as well
+lav_predict_solve_scaled <- function(x) {
+  zero <- rowSums(x != 0) == 0 & colSums(x != 0) == 0
+  if (anyNA(zero) || all(zero) || any(diag(x)[!zero] <= 0)) {
+    return(NULL)
+  }
+  sd1 <- sqrt(diag(x)[!zero])
+  tmp <- try(
+    solve(x[!zero, !zero, drop = FALSE] / tcrossprod(sd1), tol = 1e-12),
+    silent = TRUE
+  )
+  if (inherits(tmp, "try-error")) {
+    return(NULL)
+  }
+  out <- matrix(0, nrow(x), ncol(x))
+  out[!zero, !zero] <- tmp / tcrossprod(sd1)
   out
 }
 
@@ -1269,6 +1318,9 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
     }
     sigma_hat <- lavimplied$res.cov
     veta <- lav_model_vetax(lavmodel = lavmodel, remove_dummy_lv = FALSE)
+    if (rel) {
+      veta_all <- lav_model_veta(lavmodel = lavmodel)
+    }
     eetax <- lav_model_eetax(
       lavmodel = lavmodel, lavsamplestats = lavsamplestats,
       exo = exo, nobs = lapply(data_obs, NROW)
@@ -1502,6 +1554,12 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
       var_f <- fsc %*% sigma_hat[[b]] %*% t(fsc)  # or S?
       cov_f_eta <- fsc %*% lambda_cov_g %*% veta_g
       var_eta <- veta_g
+      if (cond_x) {
+        # add the variance of the conditional means E(ETA|x)
+        var_eta <- veta_all[[b]]
+        var_f <- var_f + var_eta - veta_g
+        cov_f_eta <- cov_f_eta + var_eta - veta_g
+      }
       # FS.determinacy <- diag( diag(1/sqrt(diag(Var.f))) %*%
       #                         Cov.f.eta %*%
       #                         diag(1/sqrt(diag(Var.eta)))
@@ -3568,6 +3626,11 @@ lav_predict_batch_eap_cheb <- function(dat = NULL, items = NULL, mode = NULL,
 # eap = TRUE; 'done' flags the cases for which the scores were found
 lav_predict_batch_scores <- function(dat = NULL, acov = FALSE, eap = FALSE,
                                      eap_args = list()) {
+  if (length(dat$comp) > 0L) {
+    return(lav_predict_comp_scores(dat,
+      acov = acov, eap = eap, eap_args = eap_args
+    ))
+  }
   acov <- acov || eap
   out <- lav_predict_batch_newton(dat,
     start = matrix(0, nrow(dat$y), ncol(dat$lambda)), acov = acov
@@ -3618,6 +3681,7 @@ lav_predict_batch_parallel <- function(dat = NULL, run_mode = "no",
     eta = do.call(rbind, lapply(res, "[[", "eta"))[row_idx, , drop = FALSE],
     done = unlist(lapply(res, "[[", "done"))[row_idx]
   )
+  out$no_curvature <- unlist(lapply(res, "[[", "no_curvature"))[row_idx]
   if (acov || eap) {
     out$acov <- do.call(rbind, lapply(res, "[[", "acov"))[row_idx, ,
       drop = FALSE]
@@ -4205,6 +4269,20 @@ lav_predict_eta_ebm_ml <- function(lavobject = NULL, # for convenience
     }
   }
 
+  # composites: the indicators are not independent given the composite, see
+  # lav_predict_comp_scores(). For these models, only the default optimization
+  # method is available
+  comp_g <- lapply(lav_model_group_mm_indices(lavmodel@nmat), function(idx) {
+    lav_predict_comp_setup(lavmodel@GLIST[idx])
+  })
+  comp_idx_g <- lapply(comp_g, function(x) unlist(lapply(x, "[[", "idx")))
+  if (length(unlist(comp_g)) > 0L && optim_method != "newton") {
+    lav_msg_warn(gettextf(
+      "for models with composites, only %s is available.",
+      "optim_method = \"newton\""))
+    optim_method <- "newton"
+  }
+
   # check for zero entries in THETA (new in 0.6-4)
   for (g in seq_len(lavdata@ngroups)) {
     if (any(diag(mm_theta[[g]]) == 0)) {
@@ -4228,7 +4306,7 @@ lav_predict_eta_ebm_ml <- function(lavobject = NULL, # for convenience
     lav_predict_theta_blocks(
       theta = mm_theta[[gg]],
       var_type = lav_predict_ov_type(lavdata, g = gg),
-      exclude = lavmodel@ov.x.dummy.ov.idx[[gg]]
+      exclude = c(lavmodel@ov.x.dummy.ov.idx[[gg]], comp_idx_g[[gg]])
     )
   })
 
@@ -4329,7 +4407,7 @@ lav_predict_eta_ebm_ml <- function(lavobject = NULL, # for convenience
 
   # ML: factors without observed indicators
   if (ml && ml_inf) {
-    mm_lambda <- lapply(ov_y, "[[", "lambda")
+    mm_lambda <- lapply(ov_y, "[[", "lambda") # (including the composites)
     collapsed <- vector("list", length = lavdata@ngroups)
     if (!is.null(lavpta) && !is.null(lavpta$vnames$lv.ind)) {
       collapsed <- lav_predict_collapse(
@@ -4425,7 +4503,7 @@ lav_predict_eta_ebm_ml <- function(lavobject = NULL, # for convenience
       se_i <- rep(as.numeric(NA), nfac)
       acov_i <- matrix(as.numeric(NA), nfac, nfac)
 
-      if (!all(is.na(y_i))) {
+      if (!all(is.na(y_i)) && length(comp_g[[g]]) == 0L) {
         # find best values for eta.i
         if (optim_method == "nlminb") {
           out <- nlminb(
@@ -4569,10 +4647,13 @@ lav_predict_eta_ebm_ml <- function(lavobject = NULL, # for convenience
           lambda_u[, rep(seq_len(nfac), each = nfac), drop = FALSE],
         v_inv = if (ml) vague_prior[[g]] else unname(vetax_inv[[g]]),
         scale = pmax(1, sqrt(diag(vetax[[g]]))),
-        theta_sd = unname(theta_sd), ord_idx = ord_idx,
-        num_idx = which(var_type == "numeric"), na_idx = which(is.na(y_u)),
+        theta_sd = unname(theta_sd),
+        ord_idx = setdiff(ord_idx, comp_idx_g[[g]]),
+        num_idx = setdiff(which(var_type == "numeric"), comp_idx_g[[g]]),
+        na_idx = which(is.na(y_u)),
         blocks = theta_blocks_g[[g]], cache = new.env(parent = emptyenv()),
-        observed = matrix(rowSums(!is.na(y_u)) > 0L)
+        observed = matrix(rowSums(!is.na(y_u)) > 0L),
+        comp = comp_g[[g]], ord_idx_comp = intersect(ord_idx, comp_idx_g[[g]])
       )
     }
     # EAP for a single (representative) case, where the nodes depend on the
@@ -4596,7 +4677,7 @@ lav_predict_eta_ebm_ml <- function(lavobject = NULL, # for convenience
       # ML: scores that are -Inf or +Inf (otherwise, the size of these scores
       # only depends on the vague prior; see f_eta_i() above)
       if (ml && ml_inf) {
-        dat <- lav_predict_batch_extreme(dat)
+        dat <- lav_predict_comp_extreme(dat)
       }
       if (is.null(parts)) {
         # "auto": only if the computations are expensive (EAP scores, or
@@ -4623,6 +4704,7 @@ lav_predict_eta_ebm_ml <- function(lavobject = NULL, # for convenience
         nlv <- ncol(nr$eta)
         pos <- matrix(seq_len(nlv * nlv), nlv, nlv)
         special <- dat$infinite != 0 | dat$undetermined
+        nr$no_curvature[rowSums(special) > 0] <- FALSE
         nr$eta[dat$undetermined] <- as.numeric(NA)
         inf_idx <- which(dat$infinite != 0)
         nr$eta[inf_idx] <- dat$infinite[inf_idx] * Inf
@@ -4642,6 +4724,24 @@ lav_predict_eta_ebm_ml <- function(lavobject = NULL, # for convenience
     if (optim_method == "newton") {
       nr <- batch_run(batch_dat())
       ok <- which(nr$done)
+      if (length(comp_g[[g]]) > 0L) {
+        nbad <- sum(rowSums(!is.na(data_obs[[g]])) > 0L & !nr$done[
+          match(case_key, case_key[rep_idx])
+        ])
+        if (nbad > 0L) {
+          lav_msg_warn(gettextf(
+            "the factor scores of %s case(s) could not be computed: no
+            convergence.", nbad))
+        }
+        if (se_flag && any(nr$no_curvature)) {
+          lav_msg_warn(gettextf(
+            "no standard errors for %1$s case(s) (NA): the likelihood is not a
+            smooth function at the score of a composite with one or two ordered
+            indicators. Use %2$s for the posterior standard deviations.",
+            sum(nr$no_curvature[match(case_key, case_key[rep_idx])]),
+            "method = \"EAP\""))
+        }
+      }
       if (length(ok) > 0L) {
         eta_ok <- nr$eta[ok, , drop = FALSE]
         acov_ok <- NULL
@@ -4662,6 +4762,9 @@ lav_predict_eta_ebm_ml <- function(lavobject = NULL, # for convenience
           }
           tmp_d <- diag(acov_u)
           tmp_d[tmp_d < 0] <- as.numeric(NA)
+          if (length(comp_g[[g]]) > 0L) {
+            tmp_d[tmp_d == 0] <- as.numeric(NA) # known, as for numeric data
+          }
           list(eta = eta_ok[u, ], se = sqrt(tmp_d), acov = acov_u)
         })
         todo_idx <- todo_idx[-ok]
@@ -4862,6 +4965,11 @@ lav_predict_ml_empty <- function(res_list = NULL, dat = NULL,
                                  batch_run = NULL) {
   nfac <- ncol(dat$lambda)
   observed <- !is.na(dat$y)
+  comp_flag <- length(dat$comp) > 0L
+  if (comp_flag) {
+    dat <- lav_predict_comp_items(dat)
+    theta <- dat$theta
+  }
   lambda_star <- dat$lambda
   if (!is.null(collapsed)) {
     ib_inv <- collapsed$ib_inv[seq_len(nfac), seq_len(nfac), drop = FALSE]
@@ -4908,9 +5016,21 @@ lav_predict_ml_empty <- function(res_list = NULL, dat = NULL,
     dat1$scale <- dat$scale[tcols]
     dat1$theta_sd <- sd1
     dat1$blocks <- NULL
-    nr <- batch_run(dat1, parts = lav_predict_layer_parts(
-      extra = extra, theta_sd = dat$theta_sd, blocks = dat$blocks
-    ))
+    if (comp_flag) {
+      # the residual covariance matrix of the indicators of a composite is only
+      # singular given the composite itself: use blocks, without integration
+      type <- rep("numeric", nrow(extra))
+      type[dat$ord_idx] <- "ordered"
+      dat1$blocks <- lav_predict_theta_blocks(
+        theta = theta + extra, var_type = type
+      )
+      dat1$cache <- new.env(parent = emptyenv())
+      nr <- batch_run(dat1)
+    } else {
+      nr <- batch_run(dat1, parts = lav_predict_layer_parts(
+        extra = extra, theta_sd = dat$theta_sd, blocks = dat$blocks
+      ))
+    }
     nr$eta[!nr$done, ] <- as.numeric(NA)
 
     pos <- match(cols, tcols)
@@ -5508,6 +5628,17 @@ lav_predict_fy <- function(lavobject = NULL, # for convience
       th_idx = lavmodel@th.idx[[g]],
       link = link, log_1 = log_1
     )
+    # an ordered variable without residual variance (a composite with a single
+    # indicator): zero or one. The score can be equal to a threshold
+    for (v in setdiff(zero_idx[[g]], comp_idx)) {
+      bounds <- lav_predict_batch_bounds(
+        y = data_obs[[g]], ord_idx = v, th = th[[g]],
+        th_idx = lavmodel@th.idx[[g]]
+      )
+      inside <- yhat[[g]][, v] >= bounds$lower[, v] - 1e-08 &
+        yhat[[g]][, v] <= bounds$upper[, v] + 1e-08
+      fy[[g]][, v] <- if (log_1) log(inside) else as.numeric(inside)
+    }
   }
 
   fy

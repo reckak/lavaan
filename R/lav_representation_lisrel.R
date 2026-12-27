@@ -1004,7 +1004,10 @@ lav_lisrel_eyetax3 <- function(mlist = NULL,
       STATS = ey, FUN = "+"
     )
   } else {
-    eyetax <- eta
+    # no regular latent variables: the values of the dummies. The variables
+    # that are only part of a covariance are not dummies: use their means
+    eyetax <- matrix(ey, nrow(eta), length(ey), byrow = TRUE)
+    eyetax[, ov_y_dummy_ov_idx] <- eta[, ov_y_dummy_lv_idx]
   }
 
   # add the effects of the eXo variables (one by one: if a value is missing,
@@ -1097,7 +1100,8 @@ lav_lisrel_sigma <- function(mlist = NULL, delta = TRUE) {
     tmat[cov_idx, cov_idx] <- mm_theta[cov_idx, cov_idx]
     wtw <- t(lw[, clv_idx, drop = FALSE]) %*% tmat %*%
                                lw[, clv_idx, drop = FALSE]
-    wtw_inv <- solve(wtw)
+    # (no tolerance: the scales of the composites may be very different)
+    wtw_inv <- solve(wtw, tol = 0)
     wtw_inv_1 <- diag(ncol(mm_lambda))
     wtw_inv_1[clv_idx, clv_idx] <- wtw_inv
 
@@ -1259,6 +1263,26 @@ lav_lisrel_pi <- function(mlist = NULL, delta = TRUE) {
   pi0
 }
 
+# the implied loadings of the indicators of the composites (the slopes of their
+# regressions on the composites): T W (W'TW)^{-1}, where T are the (co)variances
+# of the indicators; the columns of the other latent variables are zero. The
+# weights are scaled first: the variances of the composites may be very different
+lav_lisrel_comp_lambda <- function(mm_wmat = NULL, mm_theta = NULL) {
+  out <- 0 * mm_wmat
+  clv_idx <- which(colSums(mm_wmat != 0) > 0L)
+  if (length(clv_idx) == 0L) {
+    return(out)
+  }
+  tw <- mm_theta %*% mm_wmat[, clv_idx, drop = FALSE]
+  wtw <- crossprod(mm_wmat[, clv_idx, drop = FALSE], tw)
+  sd1 <- sqrt(pmax(diag(wtw), 0))
+  sd1[sd1 == 0] <- 1
+  out[, clv_idx] <- tw %*% (
+    MASS::ginv(wtw / tcrossprod(sd1)) / tcrossprod(sd1)
+  )
+  out
+}
+
 lav_lisrel_lambda <- function(mlist = NULL,
                               ov_y_dummy_ov_idx = NULL,
                               ov_x_dummy_ov_idx = NULL,
@@ -1276,9 +1300,8 @@ lav_lisrel_lambda <- function(mlist = NULL,
     mm_wmat <- mlist$wmat
     mm_theta <- mlist$theta
 
-    mm_lambda <- (
-      mm_lambda + mm_theta %*% mm_wmat %*%
-      MASS::ginv(t(mm_wmat) %*% mm_theta %*% mm_wmat)
+    mm_lambda <- mm_lambda + lav_lisrel_comp_lambda(
+      mm_wmat = mm_wmat, mm_theta = mm_theta
     )
   }
 
@@ -1312,9 +1335,8 @@ lav_lisrel_theta <- function(mlist = NULL,
     mm_wmat <- mlist$wmat
     mm_lambda <- mlist$lambda
 
-    mm_lambda <- (
-      mm_lambda + mm_theta %*% mm_wmat %*%
-      MASS::ginv(t(mm_wmat) %*% mm_theta %*% mm_wmat)
+    mm_lambda <- mm_lambda + lav_lisrel_comp_lambda(
+      mm_wmat = mm_wmat, mm_theta = mm_theta
     )
 
     mm_theta <- (
@@ -1589,6 +1611,8 @@ lav_lisrel_comp_set_intresvar <- function(mlist = NULL,
 
     # for each y variable, compute IB.inv %*% psi %*% t(IB.inv), without y
     ny <- length(y_idx)
+    # (the variances may be very small or very large)
+    size <- abs(target_psi[y_idx])
     max_rep <- ny * 4
     for (rep in seq_len(max_rep)) {
       if (debug) {
@@ -1600,7 +1624,8 @@ lav_lisrel_comp_set_intresvar <- function(mlist = NULL,
         cat("target.psi   = ", target_psi[y_idx], "\n")
         cat("current.diag = ", current_diag[y_idx], "\n")
       }
-      if (all(abs(current_diag[y_idx] - target_psi[y_idx]) < tol)) {
+      if (all(abs(current_diag[y_idx] - target_psi[y_idx]) <
+                tol * pmin(1, size))) {
         # we are done, bail out
         break
       }
@@ -1620,7 +1645,8 @@ lav_lisrel_comp_set_intresvar <- function(mlist = NULL,
       cat("final current.diag = ", current_diag[y_idx], "\n")
     }
     # don't be too strict here
-    if (any(abs(current_diag[y_idx] - target_psi[y_idx]) > sqrt(tol))) {
+    if (any(abs(current_diag[y_idx] - target_psi[y_idx]) >
+              sqrt(tol) * size)) {
       # as a last resort, use optimization
       mm_psi <- lav_mlist_target_psi(
         ib_inv = ib_inv, mm_psi = mm_psi,
@@ -1634,15 +1660,21 @@ lav_lisrel_comp_set_intresvar <- function(mlist = NULL,
 
   # fix composite mean (if needed)
   if (!is.null(mlist$alpha)) {
-    tmp <- t(mm_wmat) %*% mlist$nu # total means
-    # step 1: set exogenous alpha values
+    # step 1: the total means (= the intercepts of the exogenous composites)
+    tmp <- t(mm_wmat) %*% mlist$nu
     mlist$alpha[lvc_idx, 1L] <- tmp[lvc_idx, 1L]
-    # step 2: set endogenous alpha values
-    exo_only <- mlist$alpha
-    exo_only[y_idx] <- 0
-    # compensate alpha so that total mean stays the same
-    tmp2 <- ib_inv %*% exo_only
-    mlist$alpha[y_idx, 1L] <- mlist$alpha[y_idx, 1L] - tmp2[y_idx, 1L]
+    # step 2: the intercepts of the endogenous composites. The means of the
+    # other latent variables may depend on the means of the composites (and
+    # the other way around): get all the means first
+    if (length(y_idx) > 0L) {
+      diag(mm_beta) <- 0 # as in lav_lisrel_ibinv()
+      mlist0 <- mlist
+      mlist0$beta <- mm_beta
+      mlist0$beta[y_idx, ] <- 0
+      eeta <- lav_lisrel_ibinv(mlist0) %*% mlist$alpha
+      mlist$alpha[y_idx, 1L] <- mlist$alpha[y_idx, 1L] -
+        (mm_beta[y_idx, , drop = FALSE] %*% eeta)[, 1L]
+    }
   }
 
   mlist
@@ -1818,11 +1850,21 @@ lav_lisrel_residual_variances <- function(mlist = NULL,
   } else {
     diag(mlist$theta) <- 0.0
   }
+  # the (ordered) indicators of the composites: the variances in theta are the
+  # total variances, and they are needed for the variances of the composites
+  # (these are zero if there is only a single indicator)
+  if (!is.null(mlist$wmat)) {
+    comp_idx <- setdiff(which(rowSums(mlist$wmat != 0) > 0L), num_idx)
+    diag(mlist$theta)[comp_idx] <- target_all[comp_idx]
+  }
 
   sigma_hat <- lav_lisrel_sigma(mlist = mlist, delta = FALSE)
   diag_sigma <- diag(sigma_hat)
   # theta = DELTA^(-2) - diag( LAMBDA (I-B)^-1 PSI (I-B)^-T t(LAMBDA) )
   theta_diag <- target_all - diag_sigma
+  if (!is.null(mlist$wmat)) {
+    theta_diag[comp_idx] <- target_all[comp_idx]
+  }
   not_idx <- unique(c(num_idx, ov_y_dummy_ov_idx))
   if (length(not_idx) > 0L) {
     diag(mlist$theta)[-not_idx] <- theta_diag[-not_idx]
@@ -3021,11 +3063,19 @@ lav_mlist_target_psi <- function(mm_beta = NULL, ib_inv = NULL, mm_psi = NULL,
   amat <- (ib_inv[y_idx, y_idx, drop = FALSE])^2
   bvec <- target_psi[y_idx] - known
   psi_yy <- tryCatch(solve(amat, bvec), error = function(e) {
-    # singular system (e.g. an under-identified cyclic model): fall back to a
-    # least-squares solution via the normal equations (real-valued only).
-    drop(solve(crossprod(amat) +
-               diag(sqrt(.Machine$double.eps), length(bvec)),
-               crossprod(amat, bvec)))
+    # the scales of the variables may be very different: use standardized
+    # variances
+    size <- abs(target_psi[y_idx])
+    tryCatch(
+      size * solve(amat * outer(1 / size, size), bvec / size),
+      error = function(e) {
+        # singular system (e.g. an under-identified cyclic model): fall back to
+        # a least-squares solution via the normal equations (real-valued only).
+        drop(solve(crossprod(amat) +
+                     diag(sqrt(.Machine$double.eps), length(bvec)),
+                   crossprod(amat, bvec)))
+      }
+    )
   })
 
   # return updated PSI matrix
@@ -3140,9 +3190,10 @@ lav_lisrel_d2sigma_beta_psi <- function(mlist = NULL,
 #   d F_k / d wmat_ik   = -2 [T w_k]_i
 #   d F_k / d theta_ab  = -w_ka w_kb   (a, b: indicators of composites)
 #
-# the intercepts: alpha*_k = [W' nu]_k for an exogenous composite, and
-# alpha*_y = [W' nu]_y - [A e]_y for an endogenous composite, where e is
-# alpha with the elements of the endogenous composites set to zero
+# the intercepts: alpha*_k = [W' nu]_k - [B m]_k, where m = M e are the means of
+# the latent variables: e contains W' nu for the composites, and alpha for the
+# other latent variables, and M = (I - B0)^{-1}, where B0 is B without the rows
+# of the composites
 #
 # returns NULL if the analytic version is not available: BETA is not
 # acyclic, or the equations do not hold at the current values (the caller
@@ -3175,21 +3226,11 @@ lav_lisrel_comp_dintresvar_dx <- function(mlist = NULL,
 
   if (is.null(mm_beta)) {
     a_1 <- diag(nfac)
-    y_idx <- integer(0L)
   } else {
     if (!lav_graph_is_acyclic(mm_beta)) {
       return(NULL)
     }
     a_1 <- lav_lisrel_ibinv(mlist)
-    # the endogenous composites: also if the regression coefficients
-    # are (still) zero, but free
-    y_flag <- rowSums(abs(mm_beta)) != 0
-    beta_free <- m_free_idx[[which(mnames == "beta")]]
-    if (length(beta_free) > 0L) {
-      y_flag[(beta_free - 1L) %% nfac + 1L] <- TRUE
-    }
-    y_idx <- which(y_flag)
-    y_idx <- y_idx[y_idx %in% clv_idx]
   }
   g_1 <- a_1 %*% mm_psi %*% t(a_1)
 
@@ -3228,22 +3269,19 @@ lav_lisrel_comp_dintresvar_dx <- function(mlist = NULL,
   d_alpha <- NULL
   if (alpha_flag) {
     d_alpha <- matrix(0, n_lvc, nx_free)
-    a1_all <- drop(t(mm_wmat) %*% mlist$nu)
-    exo_only <- mlist$alpha[, 1L]
-    exo_only[clv_idx] <- a1_all[clv_idx]
-    exo_only[y_idx] <- 0
-    a_exo <- drop(a_1 %*% exo_only)
-    # the composites that are not endogenous (as columns of A)
-    cx_flag <- !(clv_idx %in% y_idx)
-    cy_flag <- !cx_flag
-    # d alpha* = (I - A_x) d a1  (rows: composites, columns: composites),
-    # where A_x has the rows of the endogenous composites, and the columns
-    # of the exogenous composites
-    a1_map <- diag(n_lvc)
-    if (any(cy_flag)) {
-      a1_map[cy_flag, cx_flag] <-
-        -1 * a_c[cy_flag, clv_idx[cx_flag], drop = FALSE]
+    e_1 <- mlist$alpha[, 1L]
+    e_1[clv_idx] <- drop(t(mm_wmat) %*% mlist$nu)[clv_idx]
+    # d alpha* / d e = I - B M (the rows of the composites)
+    e_map <- diag(nfac)[clv_idx, , drop = FALSE]
+    eeta <- e_1
+    if (!is.null(mm_beta)) {
+      mlist0 <- mlist
+      mlist0$beta[clv_idx, ] <- 0
+      m_1 <- lav_lisrel_ibinv(mlist0)
+      eeta <- drop(m_1 %*% e_1)
+      e_map <- e_map - mm_beta[clv_idx, , drop = FALSE] %*% m_1
     }
+    a1_map <- e_map[, clv_idx, drop = FALSE]
   }
 
   for (mm in seq_along(mlist)) {
@@ -3258,10 +3296,12 @@ lav_lisrel_comp_dintresvar_dx <- function(mlist = NULL,
       part <- 2 * a_c[, rc[, 1L], drop = FALSE] *
         g_1[clv_idx, rc[, 2L], drop = FALSE]
       d_f <- add_cols(d_f, part, x_idx)
-      if (alpha_flag && any(cy_flag)) {
-        part <- -1 * a_c[, rc[, 1L], drop = FALSE] *
-          rep(a_exo[rc[, 2L]], each = n_lvc)
-        part[cx_flag, ] <- 0
+      if (alpha_flag) {
+        # (the row of a composite: its own intercept only)
+        part <- e_map[, rc[, 1L], drop = FALSE]
+        comp <- rc[, 1L] %in% clv_idx
+        part[, comp] <- -1 * outer(clv_idx, rc[comp, 1L], `==`)
+        part <- part * rep(eeta[rc[, 2L]], each = n_lvc)
         d_alpha <- add_cols(d_alpha, part, x_idx)
       }
     } else if (mname == "psi") {
@@ -3302,9 +3342,8 @@ lav_lisrel_comp_dintresvar_dx <- function(mlist = NULL,
         d_alpha <- add_cols(d_alpha, a1_map %*% d_a1, x_idx)
       }
     } else if (mname == "alpha") {
-      if (alpha_flag && any(cy_flag)) {
-        part <- -1 * a_c[, el_idx, drop = FALSE]
-        part[cx_flag, ] <- 0
+      if (alpha_flag) {
+        part <- e_map[, el_idx, drop = FALSE]
         # the elements of the composites are overwritten
         part[, el_idx %in% clv_idx] <- 0
         d_alpha <- add_cols(d_alpha, part, x_idx)
@@ -3602,7 +3641,7 @@ lav_lisrel_dimplied_dx <- function(mlist           = NULL,
     tmat[cov_idx, cov_idx] <- mlist$theta[cov_idx, cov_idx]
     wtw <- t(lw[, clv_idx, drop = FALSE]) %*% tmat %*%
              lw[, clv_idx, drop = FALSE]
-    wtw_inv <- solve(wtw)
+    wtw_inv <- solve(wtw, tol = 0)
     wtw_inv_1 <- diag(nfac)
     wtw_inv_1[clv_idx, clv_idx] <- wtw_inv
 

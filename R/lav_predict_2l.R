@@ -493,7 +493,7 @@ lav_predict_2l_solve <- function(x = NULL) {
 lav_predict_2l_solve_info <- function(x = NULL) {
   sd1 <- sqrt(pmax(diag(x), 0))
   if (all(sd1 > 0) && rcond(x / tcrossprod(sd1)) > 1e-10) {
-    solve(x)
+    solve(x, tol = 0) # (the scales may be very different)
   } else {
     MASS::ginv(x)
   }
