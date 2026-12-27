@@ -550,8 +550,9 @@ lav_model_est <- function(lavmodel = NULL,
       lavcache = lavcache
     )
 
-    # only for PML: divide by N (to speed up convergence)
-    if (estimator == "PML") {
+    # only for PML and MML (the total loglikelihood): divide by N (to speed up
+    # convergence, and for the check of the gradient)
+    if (estimator %in% c("PML", "MML")) {
       fx <- fx / lavsamplestats@ntotal
     }
 
@@ -668,9 +669,14 @@ lav_model_est <- function(lavmodel = NULL,
     #        ( 2 * x.var.sign * dx[lavmodel@x.free.var.idx] * x.sd )
     # }
 
-    # only for PML: divide by N (to speed up convergence)
-    if (estimator == "PML") {
+    # only for PML and MML (the total loglikelihood): divide by N (to speed up
+    # convergence, and for the check of the gradient)
+    if (estimator %in% c("PML", "MML")) {
       dx <- dx / lavsamplestats@ntotal
+    }
+    # MML: not in the parameter space (where the objective function is constant)
+    if (estimator == "MML" && anyNA(dx)) {
+      dx[] <- 0
     }
 
     if (debug) {
@@ -770,6 +776,9 @@ lav_model_est <- function(lavmodel = NULL,
         group_weight = group_weight,
         ceq_simple = lavmodel@ceq.simple.only
       )
+      if (estimator == "MML") {
+        dx <- dx / lavsamplestats@ntotal # the scale of fn()
+      }
       if (pen_flag) {
         dx <- dx + lav_penalty_gradient(lavpenalty, x = x)
       }

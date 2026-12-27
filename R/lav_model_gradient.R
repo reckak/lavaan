@@ -206,10 +206,6 @@ lav_model_grad <- function(lavmodel = NULL,
       extra = FALSE
     )
     mu_hat <- lav_model_mu(lavmodel = lavmodel, glist = glist)
-  } else if (estimator == "MML") {
-    th <- lav_model_th(lavmodel = lavmodel, glist = glist)
-    mm_theta <- lav_model_theta(lavmodel = lavmodel, glist = glist)
-    # gw <- lav_model_gw(lavmodel = lavmodel, glist = glist)
   }
 
   # four approaches (FIXME!!!! merge this!)
@@ -873,15 +869,8 @@ lav_model_grad <- function(lavmodel = NULL,
       } else if (estimator == "MML") {
         group_dx <-
           lav_model_grad_mml(
-            lavmodel = lavmodel,
-            glist = glist,
-            mm_theta = mm_theta[[g]],
-            th = th[[g]],
-            group = g,
-            lavdata = lavdata,
-            sample_mean = lavsamplestats@mean[[g]],
-            sample_mean_x = lavsamplestats@mean.x[[g]],
-            lavcache = lavcache
+            lavmodel = lavmodel, glist = glist, group = g,
+            lavdata = lavdata, lavcache = lavcache, ceq_simple = ceq_simple
           )
       }
 
@@ -895,7 +884,8 @@ lav_model_grad <- function(lavmodel = NULL,
       # hessian-based information -- inflated all multigroup PML standard
       # errors by a factor sqrt(N/n_g). Single-group fits are unaffected
       # (group_w = 1).
-      if (estimator != "PML") {
+      # The same holds for the marginal loglikelihood (MML).
+      if (!estimator %in% c("PML", "MML")) {
         group_dx <- group_w[g] * group_dx
       }
       if (g == 1) {
@@ -922,8 +912,10 @@ lav_model_grad <- function(lavmodel = NULL,
     est_freq <- exp(unlist(lav_model_gw(lavmodel = lavmodel, glist = glist)))
     obs_freq <- unlist(lavsamplestats@group.w) * lavsamplestats@ntotal
     dx_gw <- -(obs_freq - est_freq)
-    # divide by N (to be consistent with the rest of lavaan)
-    dx_gw <- dx_gw / lavsamplestats@ntotal
+    # divide by N (to be consistent with the rest of lavaan); not for MML
+    if (estimator != "MML") {
+      dx_gw <- dx_gw / lavsamplestats@ntotal
+    }
 
     # remove last element (fixed LAST group to zero)
     # dx.GW <- dx.GW[-length(dx.GW)]
@@ -1519,130 +1511,4 @@ lav_model_omega <- function(sigma_hat = NULL, mu_hat = NULL,
   if (meanstructure) attr(omega, "mu") <- omega_mu
 
   omega
-}
-
-lav_model_grad_dd <- function(lavmodel, g_list = NULL, group = 1L) {
-  if (is.null(g_list)) g_list <- lavmodel@GLIST
-
-  #### FIX th + mu!!!!!
-  delta_lambda <-
-    lav_model_ddelta_dx(lavmodel, glist = g_list, target = "lambda")[[group]]
-  delta_tau <-
-    lav_model_ddelta_dx(lavmodel, glist = g_list, target = "tau")[[group]]
-  delta_nu <-
-    lav_model_ddelta_dx(lavmodel, glist = g_list, target = "nu")[[group]]
-  delta_theta <-
-    lav_model_ddelta_dx(lavmodel, glist = g_list, target = "theta")[[group]]
-  delta_beta <-
-    lav_model_ddelta_dx(lavmodel, glist = g_list, target = "beta")[[group]]
-  delta_psi <-
-    lav_model_ddelta_dx(lavmodel, glist = g_list, target = "psi")[[group]]
-  delta_alpha <-
-    lav_model_ddelta_dx(lavmodel, glist = g_list, target = "alpha")[[group]]
-  delta_gamma <-
-    lav_model_ddelta_dx(lavmodel, glist = g_list, target = "gamma")[[group]]
-
-  ov_y_dummy_ov_idx <- lavmodel@ov.y.dummy.ov.idx[[group]]
-  ov_x_dummy_ov_idx <- lavmodel@ov.x.dummy.ov.idx[[group]]
-  ov_y_dummy_lv_idx <- lavmodel@ov.y.dummy.lv.idx[[group]]
-  ov_x_dummy_lv_idx <- lavmodel@ov.x.dummy.lv.idx[[group]]
-  ov_dummy_idx <- c(ov_y_dummy_ov_idx, ov_x_dummy_ov_idx)
-  lv_dummy_idx <- c(ov_y_dummy_lv_idx, ov_x_dummy_lv_idx)
-  num_idx <- lavmodel@num.idx[[group]]
-
-  # fix Delta's...
-  mm_in_group <- 1:lavmodel@nmat[group] + cumsum(c(0, lavmodel@nmat))[group]
-  m_list <- g_list[mm_in_group]
-
-  dd <- list()
-  nvar <- lavmodel@nvar
-  nfac <- ncol(m_list$lambda) - length(lv_dummy_idx)
-
-  # dd$theta
-  theta_idx <- lav_mat_diagh_idx(nvar)
-  dd$theta <- delta_theta[theta_idx, , drop = FALSE]
-  if (length(ov_dummy_idx) > 0L) {
-    psi_idx <- lav_mat_diagh_idx(ncol(m_list$psi))[lv_dummy_idx]
-    dd$theta[ov_dummy_idx, ] <- delta_psi[psi_idx, , drop = FALSE]
-  }
-  # num only? FIXME or just all of them?
-  dd$theta <- dd$theta[num_idx, , drop = FALSE]
-
-  # dd$nu
-  dd$nu <- delta_nu
-  if (length(ov_dummy_idx) > 0L) {
-    dd$nu[ov_dummy_idx, ] <- delta_alpha[lv_dummy_idx, ]
-  }
-  dd$nu <- dd$nu[num_idx, , drop = FALSE] # needed?
-
-  # dd$lambda
-  nr <- nvar
-  nc <- nfac
-  lambda_idx <- nr * ((1:nc) - 1L) + rep(1:nvar, each = nc)
-  dd$lambda <- delta_lambda[lambda_idx, , drop = FALSE]
-  if (length(ov_dummy_idx) > 0L) {
-    nr <- nrow(m_list$beta)
-    nc <- nfac # only the first 1:nfac columns
-    # beta_idx <- rep(nr*((1:nc) - 1L), each=length(lv_dummy_idx)) +
-    #                                 rep(lv_dummy_idx, times=nc) ## FIXME
-    beta_idx <- rep(nr * ((1:nc) - 1L),
-           times = length(lv_dummy_idx)) + rep(lv_dummy_idx, each = nc)
-
-    # l_idx <- inr*((1:nc) - 1L) + rep(ov_dummy_idx, each=nc) ## FIXME
-    # l_idx <- rep(nr*((1:nc) - 1L), each=length(ov_dummy_idx)) +
-    #                                rep(ov_dummy_idx, times=nc)
-    l_idx <- rep(nr * ((1:nc) - 1L),
-                times = length(ov_dummy_idx)) + rep(ov_dummy_idx, each = nc)
-    dd$lambda[match(l_idx, lambda_idx), ] <-
-                delta_beta[beta_idx, , drop = FALSE]
-  }
-
-  # dd$KAPPA
-  dd$kappa <- delta_gamma
-  if (length(ov_dummy_idx) > 0L) {
-    nr <- nrow(m_list$gamma)
-    nc <- ncol(m_list$gamma)
-    kappa_idx <- nr * ((1:nc) - 1L) + rep(lv_dummy_idx, each = nc)
-    dd$kappa <- dd$kappa[kappa_idx, , drop = FALSE]
-  }
-
-  # dd$GAMMA
-  if (!is.null(m_list$gamma)) {
-    nr <- nrow(m_list$gamma)
-    nc <- ncol(m_list$gamma)
-    lv_idx <- 1:nfac
-    # MUST BE ROWWISE!
-    gamma_idx <- rep(nr * ((1:nc) - 1L),
-                 times = length(lv_idx)) + rep(lv_idx, each = nc)
-    dd$gamma <- delta_gamma[gamma_idx, , drop = FALSE]
-  }
-
-  # dd$BETA
-  if (!is.null(m_list$beta)) {
-    nr <- nc <- nrow(m_list$beta)
-    lv_idx <- 1:nfac
-    # MUST BE ROWWISE!
-    beta_idx <- rep(nr * ((1:nfac) - 1L),
-                times = nfac) + rep(lv_idx, each = nfac)
-    dd$beta <- delta_beta[beta_idx, , drop = FALSE]
-  }
-
-  ## dd$psi
-  dd$psi <- delta_psi
-  if (length(lv_dummy_idx) > 0L) {
-    nr <- nc <- nrow(m_list$psi)
-    lv_idx <- 1:nfac
-    # MUST BE ROWWISE!
-    psi_idx <- rep(nr * ((1:nfac) - 1L),
-               times = nfac) + rep(lv_idx, each = nfac)
-
-    dd$psi <- dd$psi[psi_idx, , drop = FALSE]
-  }
-
-  ## dd$tau
-  if (!is.null(m_list$tau)) {
-    dd$tau <- delta_tau
-  }
-
-  dd
 }

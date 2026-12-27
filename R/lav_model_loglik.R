@@ -58,9 +58,24 @@ lav_model_loglik <- function(lavdata = NULL,
   }
 
 
+  # MML: the marginal loglikelihood needs the data and the quadrature nodes
+  mml_flag <- lavoptions$estimator == "MML"
+  if (mml_flag && logl_ok) {
+    if (is.null(lavcache[[1]]$GH) || length(lavdata@X) == 0L) {
+      logl_ok <- FALSE
+    }
+  }
+
   if (logl_ok) {
     for (g in seq_len(ngroups)) {
-      if (lavdata@nlevels > 1L &&
+      if (mml_flag) {
+        # the function that is minimized: the integral over the latent
+        # variables (not the normal loglikelihood of the category codes)
+        logl_group[g] <- sum(lav_model_mml_loglik(
+          lavmodel = lavmodel, glist = lavmodel@GLIST, group = g,
+          lavdata = lavdata, lavcache = lavcache
+        ))
+      } else if (lavdata@nlevels > 1L &&
           lav_model_rs_flag(lavmodel)) {
         # random slopes (rv() modifier): conditional (on the exogenous
         # covariates) observed-data loglikelihood

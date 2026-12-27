@@ -1634,8 +1634,8 @@ setMethod(
     # check object
     object <- lav_object_check_version(object)
 
-    if (object@Options$estimator != "ML") {
-      lav_msg_warn(gettext("logLik only available if estimator is ML"))
+    if (!object@Options$estimator %in% c("ML", "MML")) {
+      lav_msg_warn(gettext("logLik only available if estimator is ML or MML"))
     }
     if (object@optim$npar > 0L && !object@optim$converged) {
       lav_msg_warn(gettext("model did not converge"))
