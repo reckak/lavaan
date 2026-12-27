@@ -523,24 +523,18 @@ lav_predict_internal <- function(lavmodel = NULL,
           lavmodel@ov.y.dummy.lv.idx[[b]],
           lavmodel@ov.x.dummy.lv.idx[[b]]
         )
-        # ov.idx <- lavmodel@ov.x.dummy.ov.idx[[b]]
-        # or should we use pta$vidx$ov.ind?
-        ov_ind <- lavpta$vidx$ov.ind[[b]]
-        if (lavmodel@composites) {
-          # 'ov.ind' does not contain the indicators of the composites: keep
-          # all the observed variables
-          ov_ind <- lavpta$vidx$ov[[b]]
-        }
+        # keep the columns of all the observed variables: the scores may also
+        # depend on the observed variables in the structural part
         ret <- fsm_1[[g]]
-        if (length(lv_idx) > 0L) {
-          if (is.matrix(fsm_1[[g]])) {
-            ret <- fsm_1[[g]][-lv_idx, ov_ind, drop = FALSE]
-          } else if (is.list(fsm_1[[g]])) {
-            fsm_1[[g]] <- lapply(fsm_1[[g]], function(x) {
-              ret <- x[-lv_idx, ov_ind, drop = FALSE]
-              ret
-            })
-          }
+        if (length(lv_idx) > 0L && !is.null(ret)) {
+          ret <- ret[-lv_idx, , drop = FALSE]
+        }
+        # conditional.x: this is the coefficient matrix given the covariates;
+        # add the columns of the covariates
+        if (lavmodel@conditional.x && !is.null(ret)) {
+          ret <- cbind(ret, lav_predict_fsm_x(
+            fsm = ret, lavmodel = lavmodel, lavimplied = lavimplied, b = b
+          ))
         }
         ret
       })
@@ -728,30 +722,17 @@ lav_predict_internal <- function(lavmodel = NULL,
           colnames(out[[g]]) <- lavpta$vnames$lv[[gg]]
         }
 
-        if (fsm) {
-          # column names = manifest indicators. For models with composites the
-          # factor-score matrix also has columns for the composite indicators,
-          # so use the full set of observed indicators (ov = ov.ind + ov.cind)
-          # rather than ov.ind alone.
-          fsm_ov <- if (lavmodel@composites) {
-            lavpta$vnames$ov[[gg]]
-          } else {
-            lavpta$vnames$ov.ind[[gg]]
+        if (fsm && !is.null(fsm_1[[g]])) {
+          # the names of the observed variables of this block, in the order of
+          # the model matrices
+          mm_idx <- lav_model_group_mm_indices(lavmodel@nmat)[[gg]]
+          mm_names <- lavmodel@dimNames[mm_idx]
+          names(mm_names) <- names(lavmodel@GLIST)[mm_idx]
+          fsm_ov <- mm_names$lambda[[1L]]
+          if (lavmodel@conditional.x) {
+            fsm_ov <- c(fsm_ov, mm_names$gamma[[2L]])
           }
-          if (is.null(fsm_1[[g]])) {
-            # skip
-          } else if (is.matrix(fsm_1[[g]])) {
-            if (ncol(fsm_1[[g]]) == length(fsm_ov)) {
-              dimnames(fsm_1[[g]]) <- list(lavpta$vnames$lv[[gg]], fsm_ov)
-            }
-          } else if (is.list(fsm_1[[g]])) {
-            fsm_1[[g]] <- lapply(fsm_1[[g]], function(x) {
-              if (ncol(x) == length(fsm_ov)) {
-                dimnames(x) <- list(lavpta$vnames$lv[[gg]], fsm_ov)
-              }
-              x
-            })
-          }
+          dimnames(fsm_1[[g]]) <- list(lavpta$vnames$lv[[gg]], fsm_ov)
         }
 
         if (se != "none") {
@@ -994,6 +975,19 @@ lav_predict_internal <- function(lavmodel = NULL,
   }
 
   res
+}
+
+# conditional.x: the scores are E(eta | x) + C (y - E(y | x)), and C ('fsm') is
+# the coefficient matrix. As a function of all the (centered) observed
+# variables, the coefficients of the covariates are Pi_eta - C Pi_y, where Pi_eta
+# and Pi_y contain the slopes of E(eta | x) and E(y | x)
+lav_predict_fsm_x <- function(fsm = NULL, lavmodel = NULL, lavimplied = NULL,
+                              b = 1L) {
+  mlist <- lavmodel@GLIST[lav_model_group_mm_indices(lavmodel@nmat)[[b]]]
+  lv_idx <- c(lavmodel@ov.y.dummy.lv.idx[[b]], lavmodel@ov.x.dummy.lv.idx[[b]])
+  slopes <- lav_lisrel_ibinv(mlist = mlist) %*% mlist$gamma
+  slopes <- slopes[setdiff(seq_len(nrow(slopes)), lv_idx), , drop = FALSE]
+  slopes - fsm %*% lavimplied$res.slopes[[b]]
 }
 
 # map a group index 'g' (and a level) to the corresponding block index 'b'
