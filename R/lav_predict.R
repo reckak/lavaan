@@ -163,8 +163,10 @@ lavPredict <- function(object, newdata = NULL, # keep order of predict(), 0.6-7 
     return(out1)
   }
 
-  # warn if the model does not contain any 'regular' latent variables
-  if (length(lav_object_vnames(lavpartable, "lv.regular")) == 0L) {
+  # warn if the model does not contain any 'regular' latent variables, or
+  # composites
+  if (length(lav_object_vnames(lavpartable, "lv.regular")) == 0L &&
+        length(lav_object_vnames(lavpartable, "lv.composite")) == 0L) {
     lav_msg_warn(gettextf("fitted model does not contain regular
     (i.e., measured) latent variables; the matrix of factor scores may
     contain no columns"))
@@ -1414,6 +1416,11 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
     if (transform) {
       empty_idx_g <- which(apply(lambda_g == 0, 2L, all))
       lv_names_g <- lavmodel@dimNames[[lambda_mm_idx[b]]][[2L]]
+      # (for the warning: the dummies of the observed dependent variables are
+      # not factors)
+      empty_names_g <- lv_names_g[
+        setdiff(empty_idx_g, lavmodel@ov.y.dummy.lv.idx[[b]])
+      ]
     }
 
     if (lavdata@nlevels > 1L) {
@@ -1521,7 +1528,7 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
         }
         fsc <- lav_predict_tmat_empty(m = m_g, veta = veta_g,
           empty_idx = empty_idx_g, bartlett = bartlett) %*% fsc
-        empty_names <- union(empty_names, lv_names_g[empty_idx_g])
+        empty_names <- union(empty_names, empty_names_g)
       } else {
         fsc <- tmat[[b]] %*% fsc
       }
@@ -1674,7 +1681,7 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
             # case
             fsc <- lav_predict_tmat_empty(m = m22, veta = veta_g,
               empty_idx = empty_idx_g, bartlett = bartlett) %*% fsc
-            empty_names <- union(empty_names, lv_names_g[empty_idx_g])
+            empty_names <- union(empty_names, empty_names_g)
           } else if (bartlett) {
             tmp <- veta_sqrt %*% m22 %*% veta_sqrt
             fsc <- veta_sqrt %*% lav_mat_sym_sqrt(tmp) %*%
