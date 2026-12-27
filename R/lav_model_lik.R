@@ -533,7 +533,8 @@ lav_mml_sum <- function(loglik = NULL, lavdata = NULL, group = 1L) {
 }
 
 # the (total) first-order information of a single group: the outer product of
-# the casewise scores
+# the casewise scores, or (as for estimator = "ML") of their sums within the
+# clusters
 lav_mml_info_firstorder <- function(lavmodel = NULL, group = 1L,
                                     lavdata = NULL, lavcache = NULL,
                                     lavoptions = NULL) {
@@ -547,6 +548,19 @@ lav_mml_info_firstorder <- function(lavmodel = NULL, group = 1L,
       "The marginal likelihood is zero for the current parameter values."))
   }
   wt <- lavdata@weights[[group]]
+  if (length(lavdata@cluster) > 0L) {
+    if (!is.null(wt)) {
+      sc <- wt * sc
+    }
+    sc <- rowsum(sc, lavdata@Lp[[group]]$cluster.idx[[2]], reorder = FALSE)
+    if (nrow(sc) < 2L) {
+      lav_msg_stop(gettext(
+        "Cluster-robust standard errors need at least two clusters in each
+         group."))
+    }
+    # lower bias if the number of clusters is small
+    return(crossprod(sc) * nrow(sc) / (nrow(sc) - 1))
+  }
   if (is.null(wt)) {
     return(crossprod(sc))
   }

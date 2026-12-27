@@ -319,7 +319,8 @@ near(coef(fit), coef(fit_wls), 1e-08)
 near(lavPredict(fit), lavPredict(fit_wls), 1e-06)
 near(lavPredict(fit, type = "fy"), lavPredict(fit_wls, type = "fy"), 1e-06)
 
-# not available: a clear error message, instead of the starting values
+# not available: a clear error message, instead of the starting values (or of
+# other standard errors)
 is_error <- function(expr, pattern) {
   out <- try(expr, silent = TRUE)
   stopifnot(inherits(out, "try-error"), grepl(pattern, gsub("\\s+", " ", out)))
@@ -333,6 +334,15 @@ is_error(mml("f =~ u1 + u2 + u3; o1 ~ f; z3 ~ o1", Data2, link = "logit"),
          "logit.*\"o1\"")
 is_error(mml("f =~ u1 + u2 + u3; fz =~ z; z ~~ 0*z; fz ~ f", Data2),
          "no residual variance")
+for (args in list(
+  list(information = "expected"), list(se = "expected"),
+  list(observed.information = "h1"), list(h1.information = "unstructured"),
+  list(se = "robust", information.bread = "expected"),
+  list(se = "robust", information = "first.order")
+)) {
+  is_error(do.call(mml, c(list("f =~ u1 + u2 + u3", Data2), args)),
+           "for estimator = .MML.")
+}
 Data2$u2[1:5] <- NA
 is_error(mml("f =~ u1 + u2 + u3", Data2, missing = "pairwise"),
          "incomplete data")
@@ -436,6 +446,58 @@ jac <- vapply(seq_along(est), function(j) {
 bread <- solve(-num_hess(ref_wt, est))
 meat <- crossprod(Data2$wt / mean(Data2$wt) * jac)
 near(sqrt(diag(vcov(fit)) / diag(bread %*% meat %*% bread)), 1 + 0 * est, 1e-03)
+
+# clusters: the scores are summed within the clusters
+Data2$cl <- rep(1:40, 6)
+args <- list(model, ordered = c("u1", "v1"), estimator = "MML",
+             sampling.weights = "wt", integration.ngh = 41)
+fit <- do.call(sem, c(args, list(data = Data2, cluster = "cl")))
+near(coef(fit), est, 1e-06)
+sums <- rowsum(Data2$wt / mean(Data2$wt) * jac, Data2$cl)
+meat <- crossprod(sums) * 40 / 39
+stopifnot(lavInspect(fit, "options")$se == "robust.cluster")
+near(sqrt(diag(vcov(fit)) / diag(bread %*% meat %*% bread)), 1 + 0 * est, 1e-03)
+# two groups without equality constraints: the results of each group
+Data2$half <- rep(1:2, each = n2 / 2)
+fit <- do.call(sem, c(args, list(data = Data2, cluster = "cl",
+                                 group = "half")))
+std_err <- lapply(1:2, function(g) {
+  fit_g <- do.call(sem, c(args, list(data = Data2[Data2$half == g, ],
+                                     cluster = "cl")))
+  sqrt(diag(vcov(fit_g)))
+})
+near(sqrt(diag(vcov(fit))) / unlist(std_err), 1 + 0 * coef(fit), 5e-03)
+# information = "first.order": the outer product of the casewise scores
+fit <- do.call(sem, c(args, list(data = Data2, se = "first.order")))
+meat <- crossprod(Data2$wt / mean(Data2$wt) * jac)
+near(sqrt(diag(vcov(fit)) / diag(solve(meat))), 1 + 0 * est, 1e-03)
+
+# clusters, with only numeric variables: the results of estimator = "ML"
+# (without weights, vcov() has N - (number of groups) in the denominator)
+for (args in list(
+  list(cluster = "cl"), list(cluster = "cl", group = "g"),
+  list(cluster = "cl", se = "robust.huber.white"),
+  list(cluster = "cl", se = "standard"),
+  list(cluster = "cl", group = "g", group.equal = "loadings",
+       sampling.weights = "wt"),
+  list(se = "standard", information = "first.order")
+)) {
+  fits <- lapply(c("MML", "ML"), function(estimator) {
+    if (estimator == "ML" && is.null(args$information)) {
+      args$information <- "observed"
+    }
+    do.call(sem, c(list("f =~ y4 + z + y3 + z2; f ~ x", Data2,
+                        estimator = estimator, meanstructure = TRUE), args))
+  })
+  denom <- if (is.null(args$sampling.weights)) {
+    n2 / (n2 - lavInspect(fits[[1]], "ngroups"))
+  } else {
+    1
+  }
+  near(diag(vcov(fits[[1]])) / diag(vcov(fits[[2]])) / denom,
+       1 + 0 * coef(fits[[1]]), 2e-03)
+}
+stopifnot(lavInspect(fits[[1]], "options")$information[1] == "first.order")
 
 # weights that are frequencies: the same results as for replicated rows
 Data_rep <- Data2[rep(seq_len(n2), Data2$freq), ]

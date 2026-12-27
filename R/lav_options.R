@@ -492,14 +492,15 @@ lav_options_set <- function(opt = NULL) {
       opt$estimator <- "ml"
       opt$test <- "satorra.bentler"
       opt$se <- "robust.cluster.sem"
-    } else if (opt$.categorical && opt$estimator != "pml") {
+    } else if (opt$.categorical && !any(opt$estimator == c("pml", "mml"))) {
       opt$test <- "satorra.bentler"
       opt$se <- "robust.cluster.sem"
     }
 
     # test ####
     if (length(opt$test) == 1L && opt$test == "default") {
-      opt$test <- "yuan.bentler.mplus"
+      # (MML: there is no test statistic)
+      opt$test <- if (opt$estimator == "mml") "none" else "yuan.bentler.mplus"
     } else if (all(opt$test %in% c(
       "none", "standard",
       "satorra.bentler",
@@ -528,20 +529,22 @@ lav_options_set <- function(opt = NULL) {
       "robust.cluster.sem"
     ))) {
       # nothing to do
-    } else if (opt$se == "robust") {
+    } else if (opt$se == "robust" ||
+               (opt$estimator == "mml" && opt$se == "robust.huber.white")) {
       opt$se <- "robust.cluster"
     }
 
     # information ####
     if (opt$information[1] == "default") {
-      if (opt$se == "robust.cluster" && opt$estimator == "ml") {
+      if (opt$estimator == "mml" ||
+          (opt$se == "robust.cluster" && opt$estimator == "ml")) {
         opt$information[1] <- "observed"
       } else {
         opt$information[1] <- "expected"
       }
     }
     if (length(opt$information) > 1L && opt$information[2] == "default") {
-      if (opt$se == "robust.cluster") {
+      if (opt$se == "robust.cluster" || opt$estimator == "mml") {
         opt$information[2] <- "observed"
       } else {
         opt$information[2] <- "expected"

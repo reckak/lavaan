@@ -1116,7 +1116,10 @@ Estimation options:
       the mimic option, and whether the data are complete or not.
       For \code{estimator = "MML"}, \code{"robust"} is
       \code{"robust.huber.white"}, which is also the default if sampling
-      weights are used.
+      weights are used. If there is a \code{cluster} variable, the scores are
+      summed within the clusters (\code{"robust.cluster"}). The
+      \code{information} is \code{"observed"} (the hessian, the default) or
+      \code{"first.order"}; \code{"expected"} is not available.
       If \code{"robust.sem.nt"} (the default for \code{estimator =
       "ULS"} and \code{"DWLS"} with continuous data), the sandwich is
       based on the normal-theory covariance matrix of the sample

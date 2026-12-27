@@ -1128,11 +1128,12 @@ lav_test_lrt_mml_check <- function(mods, mml_flags = NULL) {
        ratio test is invalid."))
   }
 
-  if (length(mods[[1L]]@Data@sampling.weights) > 0L) {
+  if (length(mods[[1L]]@Data@sampling.weights) > 0L ||
+      length(mods[[1L]]@Data@cluster) > 0L) {
     lav_msg_warn(gettextf(
-      "The likelihood ratio test does not take into account the variability of
-       the sampling weights; use %s with robust standard errors instead.",
-      "lavTestWald()"))
+      "The likelihood ratio test does not take into account the clusters, or the
+       variability of the sampling weights; use %s with robust standard errors
+       instead.", "lavTestWald()"))
   }
   invisible(NULL)
 }

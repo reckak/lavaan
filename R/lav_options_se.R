@@ -85,7 +85,7 @@ lav_options_check_se <- function(opt = NULL) {
   } else if (opt$estimator == "mml") {
     ok_flag <- any(opt$se == c(
       "default", "none", "standard", "external",
-      "robust", "robust.huber.white"
+      "robust", "robust.huber.white", "robust.cluster"
     ))
   } else if (any(opt$estimator == c("fml", "reml"))) {
     ok_flag <- any(opt$se == c("default", "none", "standard", "external"))

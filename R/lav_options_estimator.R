@@ -656,12 +656,29 @@ lav_options_est_mml <- function(opt) {
   } else if (opt$se == "default") {
     opt$se <- "standard"
   }
-  # information
-  opt$information[1] <- "observed"
   opt$meanstructure <- TRUE
-  if (length(opt$information) > 1L &&
-      opt$information[2] == "default") {
-    opt$information[2] <- "observed"
+  # information: the hessian, or the outer product of the casewise scores; there
+  # is no expected information, and there is no saturated (h1) model
+  opt$information[opt$information == "default"] <- "observed"
+  if (opt$information[1] == "expected" ||
+      opt$information.bread == "expected") {
+    lav_msg_stop(gettextf(
+      "The expected information is not available for estimator = %1$s; use
+       information = %2$s.", dQuote("MML"),
+      lav_msg_view(c("observed", "first.order"), "or")))
+  }
+  if (opt$observed.information[1] == "h1" ||
+      "unstructured" %in% c(opt$h1.information[1], opt$h1.information.meat)) {
+    lav_msg_stop(gettextf(
+      "There is no saturated (h1) model for estimator = %1$s; use
+       observed_information = %2$s and h1_information = %3$s (the default
+       values).", dQuote("MML"), dQuote("hessian"), dQuote("structured")))
+  }
+  if (opt$information[1] == "first.order" &&
+      opt$se %in% c("robust.huber.white", "robust.cluster")) {
+    lav_msg_stop(gettextf(
+      "Information must be %1$s for estimator = %2$s if robust standard errors
+       are requested.", dQuote("observed"), dQuote("MML")))
   }
   # test
   if (!all(opt$test %in% c("default", "none", "standard"))) {
