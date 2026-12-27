@@ -437,3 +437,55 @@ for (optim_method in c("newton", "bfgs")) {
                    parallel = "snow", ncpus = 2),
         lavPredict(x$fit, newdata = dat, optim_method = optim_method), 1e-10)
 }
+
+## 12. two levels and multiple groups: the same as separate models -------------
+
+ncluster <- 80
+cl <- rep(seq_len(ncluster), each = size)
+n <- ncluster * size
+g <- rep(1:2, each = n / 2)
+x <- rnorm(n, 2)
+w <- rnorm(ncluster)[cl]
+y <- outer(0.4 * x + rnorm(n) + (0.5 * w + rnorm(ncluster, 0, 0.7)[cl]),
+           c(1, 0.8, 0.7)) +
+  matrix(rnorm(3 * ncluster, 0, 0.3), ncluster)[cl, ] +
+  matrix(rnorm(3 * n, 0, 0.6), n)
+dat <- data.frame(y, x, w, cl, g)
+names(dat)[1:3] <- paste0("y", 1:3)
+within <- "level: 1 \n fw =~ y1 + y2 + y3"
+between <- "level: 2 \n fb =~ y1 + y2 + y3"
+models2 <- list(
+  c(paste(within, "\n", between), paste(within, "\n", between)),
+  # other variables in the second group
+  c(paste(within, "\n", between, "\n fb ~ w"),
+    paste(within, "\n fw ~ x \n", between))
+)
+for (model in models2) {
+  fit <- suppressWarnings(sem(
+    paste("group: 1 \n", model[1], "\n group: 2 \n", model[2]),
+    dat, group = "g", cluster = "cl"
+  ))
+  for (group in 1:2) {
+    fit1 <- suppressWarnings(sem(model[group], dat[dat$g == group, ],
+                                 cluster = "cl"))
+    for (level in 1:2) {
+      s <- lavPredict(fit, level = level, rel = TRUE)
+      s1 <- lavPredict(fit1, level = level, rel = TRUE)
+      check(s[[group]], s1, 5e-03)
+      check(attr(s, "rel")[[group]], unlist(attr(s1, "rel")), 5e-03)
+      check(lavPredict(fit, level = level, newdata = dat)[[group]],
+            s[[group]], 1e-08)
+    }
+  }
+}
+fit <- suppressWarnings(sem(
+  paste("group: 1 \n", models2[[1]][1], "\n group: 2 \n", models2[[1]][2]),
+  dat, group = "g", cluster = "cl"
+))
+fit1 <- suppressWarnings(sem(models2[[1]][2], dat[dat$g == 2, ],
+                             cluster = "cl"))
+for (level in 1:2) {
+  check(attr(lavPredict(fit, level = level, mdist = TRUE), "mdist")[[2]],
+        unlist(attr(lavPredict(fit1, level = level, mdist = TRUE), "mdist")),
+        5e-02)
+}
