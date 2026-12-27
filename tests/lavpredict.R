@@ -945,3 +945,139 @@ eig <- eigen(t(slopes[-1, ]) %*% sigma %*% slopes[-1, ], symmetric = TRUE)
 dev <- t(t(yhat) - drop(fitted(fit)$mean %*% slopes[-1, ]) - slopes[1, ])
 check(d2(fit, type = "yhat"),
       (dev %*% eig$vectors[, 1:3])^2 %*% (1 / eig$values[1:3]), 1e-06)
+
+## 30. method = "EAP": accuracy ----------------------------------------------
+
+# ordered items that load on a single factor each, where all the correlations
+# between the factors are r. Given u, the factors sqrt(r) u + sqrt(1 - r) e_k
+# are independent: one-dimensional sums on a fine grid. If higher = TRUE, u (a
+# second-order factor) is the last latent variable
+ref_eap <- function(dat, par, r = 0, step = 0.01, higher = FALSE) {
+  d <- ncol(par$lambda)
+  x <- seq(-7, 7, by = step)
+  u <- if (r > 0) seq(-7, 7, by = 0.2) else 0
+  prior <- outer(x, sqrt(r) * u, function(x, m) dnorm(x, m, sqrt(1 - r)))
+  t(apply(dat, 1, function(y) {
+    lw <- dnorm(u, log = TRUE)
+    m1 <- m2 <- matrix(0, length(u), d)
+    for (k in seq_len(d)) {
+      logp <- numeric(length(x))
+      for (j in which(par$lambda[, k] != 0 & !is.na(y))) {
+        cuts <- c(-Inf, par$tau[[j]], Inf)[y[j] + 0:1]
+        z <- lapply(cuts, function(a) {
+          (a - par$lambda[j, k] * x) / sqrt(par$theta[j])
+        })
+        logp <- logp + log_interval(z[[1]], z[[2]])
+      }
+      w <- prior * exp(logp - max(logp))
+      m1[, k] <- colSums(w * x) / colSums(w)
+      m2[, k] <- colSums(w * x^2) / colSums(w)
+      lw <- lw + log(colSums(w))
+    }
+    w <- exp(lw - max(lw))
+    w <- w / sum(w)
+    if (higher) {
+      m1 <- cbind(m1, u)
+      m2 <- cbind(m2, u^2)
+    }
+    m <- colSums(w * m1)
+    c(m, sqrt(colSums(w * m2) - m^2))
+  }))
+}
+simple <- function(loadings, d, r = 0, tau = t4) {
+  nitem <- length(loadings) * d
+  lambda <- matrix(0, nitem, d)
+  lambda[cbind(seq_len(nitem), rep(seq_len(d), each = nitem / d))] <- loadings
+  make_model(lambda, r + diag(1 - r, d), 1 - rep(loadings, d)^2,
+             rep(list(tau), nitem))
+}
+patterns <- function(x, r, n = 8, ...) {
+  d <- ncol(x$par$lambda)
+  n <- n + 1
+  eta <- sqrt(r) * rnorm(n) + sqrt(1 - r) * matrix(rnorm(n * d), n)
+  dat <- responses(rbind(eta, 3, -3, 0), x$par, ...)
+  dat[rowSums(!is.na(dat)) > 0, ]
+}
+
+# very high loadings (the posterior is almost uniform), or a few of them
+for (loadings in list(rep(0.99, 4), rep(0.9999, 4), c(0.3, 0.6, 0.9, 0.9999))) {
+  for (d in 1:2) {
+    r <- if (d == 2) 0.5 else 0
+    x <- simple(loadings, d, r)
+    dat <- patterns(x, r)
+    check(scores(x$fit, newdata = dat, method = "EAP"),
+          ref_eap(dat, x$par, r, step = 0.002), 0.01)
+  }
+}
+# three and four factors with high loadings
+for (d in 3:4) {
+  x <- simple(c(0.95, 0.9, 0.97), d, 0.4)
+  dat <- patterns(x, 0.4)
+  check(scores(x$fit, newdata = dat, method = "EAP"),
+        ref_eap(dat, x$par, 0.4), 0.01)
+}
+# many factors, only a few items per factor, and missing values
+for (d in 5:6) {
+  x <- simple(c(0.7, 0.8, 0.6), d, 0.4)
+  dat <- patterns(x, 0.4)
+  check(scores(x$fit, newdata = dat, method = "EAP"),
+        ref_eap(dat, x$par, 0.4), 0.005)
+}
+# a second-order factor
+x <- simple(c(0.7, 0.8, 0.6), 5, 0.4)
+dat <- patterns(x, 0.4, n = 25)
+model <- parTable(x$fit)
+model <- model[!(model$op == "~~" & grepl("^f", model$lhs)), ]
+model <- c(
+  paste(model$lhs, model$op, paste0(model$ustart, "*", model$rhs))[
+    model$op == "=~"],
+  paste0("g =~ ", sqrt(0.4), "*f", 1:5), paste0("f", 1:5, " ~~ 0.6*f", 1:5),
+  "g ~~ 1*g", paste0("y", 1:15, " ~~ ", x$par$theta, "*y", 1:15),
+  paste0("y", 1:15, " | ", paste0(t4, "*t", 1:3, collapse = " + "))
+)
+cal <- as.data.frame(matrix(rep(1:4, length.out = 60 * 15), 60))
+names(cal) <- names(dat)
+fit <- suppressWarnings(lavaan(
+  model, cal, ordered = TRUE, do.fit = FALSE, missing = "pairwise",
+  parameterization = "theta"
+))
+check(scores(fit, newdata = dat, method = "EAP"),
+      ref_eap(dat, x$par, 0.4, higher = TRUE), 0.005)
+
+# an ordered item with an (almost) perfect residual correlation with a numeric
+# item: given y1, the residual standard deviation of y2 is very small
+r <- -0.999
+x <- make_model(matrix(c(0.7, 0.7, 0.5)), matrix(1), rep(0.5, 3),
+                list(NULL, t4, t4), extra = paste0("y1 ~~ ", r * 0.5, "*y2"))
+dat <- data.frame(y1 = c(-1, 0, 1, 2), y2 = c(2, 3, 3, 1), y3 = c(1, 2, 4, 3))
+eta <- seq(-9, 9, by = 0.001)
+ref <- t(apply(dat, 1, function(y) {
+  m <- 0.7 * eta + r * (y[1] - 0.7 * eta)
+  cuts <- c(-Inf, t4, Inf)
+  lw <- dnorm(eta, log = TRUE) + dnorm(y[1], 0.7 * eta, sqrt(0.5), log = TRUE) +
+    log_interval((cuts[y[2]] - m) / sqrt(0.5 * (1 - r^2)),
+                 (cuts[y[2] + 1] - m) / sqrt(0.5 * (1 - r^2))) +
+    log_interval((cuts[y[3]] - 0.5 * eta) / sqrt(0.5),
+                 (cuts[y[3] + 1] - 0.5 * eta) / sqrt(0.5))
+  w <- exp(lw - max(lw))
+  m <- sum(w * eta) / sum(w)
+  c(m, sqrt(sum(w * eta^2) / sum(w) - m^2))
+}))
+check(scores(x$fit, newdata = dat, method = "EAP"), ref, 0.005)
+
+# the same accuracy with the other optimizers, and the random number generator
+# is not used
+x <- simple(rep(0.99, 3), 2, 0.5)
+dat <- patterns(x, 0.5, n = 3)
+set.seed(1)
+seed <- .Random.seed
+for (optim_method in c("nlminb", "bfgs")) {
+  check(scores(x$fit, newdata = dat, method = "EAP",
+               optim_method = optim_method),
+        ref_eap(dat, x$par, 0.5, step = 0.002), 0.01)
+}
+stopifnot(identical(seed, .Random.seed))
+# nodes= is used as it is: one node is the posterior mode
+check(lavPredict(x$fit, newdata = dat, method = "EAP",
+                 eap_args = list(nodes = 1)),
+      lavPredict(x$fit, newdata = dat), 1e-10)

@@ -49,7 +49,8 @@ continuous), the possible options are \code{"regression"} or \code{"Bartlett"}.
 In the categorical case, the options are \code{"EBM"} for
 the Empirical Bayes Modal approach (the posterior mode, also known as MAP),
 \code{"EAP"} for the Expected A Posteriori approach (the posterior mean,
-obtained by numerical integration; see \code{eap_args}), and \code{"ML"}
+obtained by numerical integration, with a finer grid for the response patterns
+that need it; see \code{eap_args}), and \code{"ML"}
 for the maximum likelihood approach. The posterior mean is the Bayes
 estimator under squared loss, so the EAP scores have the smallest mean
 squared error with respect to the true scores; the EBM scores are cheaper
@@ -276,17 +277,30 @@ cases.}
     distinct response pattern used to approximate the expected Mahalanobis
     distances.}
 \item{eap_args}{List. Settings for the numerical integration of
-    \code{method = "EAP"} (categorical data only). For every response
-    pattern, the posterior of the latent scores is integrated by an
-    adaptive product Gauss-Hermite rule, centred at the posterior mode and
-    scaled by its Laplace covariance matrix, with \code{nodes} nodes per
-    latent dimension (by default 21, 11 or 7 for models with one, two, or
-    more latent variables). When the product grid would exceed
-    \code{max_grid} (default 5000) nodes, importance sampling from the
-    same normal approximation is used instead, with \code{draws} (default
-    2000) draws and a fixed seed (the random number generator of the
-    session is left untouched). With the defaults, models with up to four
-    latent variables use the quadrature rule.}
+    \code{method = "EAP"} (categorical data only). By default, the nodes
+    are chosen for every response pattern. The integration is over the latent
+    variables with observed indicators only (not over higher-order factors,
+    for example), and uses an adaptive product Gauss-Hermite rule, centred at
+    the posterior mode and scaled by its Laplace covariance matrix. If this
+    rule may not be accurate, because the posterior is far from normal (for
+    example, if there are very high factor loadings), a finer grid is used for
+    this response pattern. For up to six latent variables (with observed
+    indicators), the errors of the scores and the standard errors are usually
+    much smaller than 0.01 standard deviations of the latent variables; for
+    ten or more latent variables, quasi-random points are used instead of a
+    grid, and the errors may be larger (about 0.02). The computations take
+    (much) longer if many response patterns need a finer grid.
+    \code{max_grid} is the maximum number of nodes per response pattern
+    (default 50000, and at least 1000).
+
+    If \code{nodes} or \code{draws} is given, the same rule is used for all
+    response patterns: the product Gauss-Hermite rule with \code{nodes} nodes
+    per latent variable (default 21, 11 or 7 for models with one, two, or more
+    latent variables). When this product grid would exceed \code{max_grid}
+    (now with default 5000) nodes, importance sampling from the same normal
+    approximation is used instead, with \code{draws} (default 2000) draws
+    and a fixed seed. The random number generator of the session is always
+    left untouched.}
 \item{local_independence}{Logical. Only used if (some of) the indicators
     are ordered categorical, and the model contains residual covariances.
     If \code{FALSE} (the default), the indicators that are connected by

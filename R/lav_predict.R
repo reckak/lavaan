@@ -1737,6 +1737,10 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
 # the maximal size of the product grid (default 5000 nodes; beyond it,
 # importance sampling takes over), and the number of importance-sampling
 # draws (default 2000)
+#
+# adaptive = TRUE: the number of nodes and draws is not given by the user, and
+# is chosen for each case, see lav_predict_batch_eap(); then, 'max_nodes' is the
+# maximal number of nodes per case (max_grid, or 50000 if it is not given)
 lav_predict_eap_args <- function(eap_args = list()) {
   if (!is.list(eap_args)) {
     lav_msg_stop(gettext("eap_args must be a list."))
@@ -1749,6 +1753,8 @@ lav_predict_eap_args <- function(eap_args = list()) {
                           lav_msg_view(bad, "none")))
   }
   out <- modifyList(defaults, eap_args)
+  out$adaptive <- length(out$nodes) == 1L && is.na(out$nodes) &&
+    is.null(eap_args$draws)
   for (nm in names(defaults)) {
     v <- out[[nm]]
     if (nm == "nodes" && length(v) == 1L && is.na(v)) {
@@ -1759,6 +1765,10 @@ lav_predict_eap_args <- function(eap_args = list()) {
                             nm))
     }
     out[[nm]] <- as.integer(round(v))
+  }
+  out$max_nodes <- 50000L
+  if (!is.null(eap_args$max_grid)) {
+    out$max_nodes <- max(1000L, out$max_grid)
   }
   out
 }
@@ -2966,24 +2976,301 @@ lav_predict_batch_nodes <- function(d = 1L,
 
 # EAP for all cases at once: see lav_predict_eap_i()
 #
-# With eta = mode + L z, the prior is a quadratic function of z, and can be
-# computed for all cases and nodes at once. For the items that load on a single
-# latent variable (and that are not part of a block with residual covariances),
-# the sum of the log-densities is a smooth function of that latent variable
-# only: see lav_predict_batch_eap_cheb(). The other items are evaluated in
-# every node.
+# If the number of nodes (or draws) is given by the user, use this rule for all
+# the cases. Otherwise, the nodes depend on the case (that is, on the response
+# pattern):
+# 1. There is no need to integrate over latent variables without any observed
+#    indicator (for example, higher-order factors). Given the other latent
+#    variables, their mean is a linear function, and their covariance matrix is
+#    constant
+# 2. The product Gauss-Hermite rule of lav_predict_batch_eap_first()
+# 3. If this rule may not be accurate: lav_predict_batch_eap_refine()
 lav_predict_batch_eap <- function(dat = NULL, mode = NULL, acov = NULL,
                                   eap_args = list()) {
   d <- ncol(mode)
-  tmp <- lav_predict_batch_nodes(d = d, eap_args = eap_args)
-  z <- tmp$z
-  log_w <- tmp$log_w
+  if (!eap_args$adaptive) {
+    return(lav_predict_batch_eap_rule(
+      dat = dat, centre = mode, l = lav_predict_batch_chol(acov, d),
+      nodes = lav_predict_batch_nodes(d = d, eap_args = eap_args)
+    ))
+  }
+
+  items <- c(dat$ord_idx, dat$num_idx)
+  active <- (!is.na(dat$y[, items, drop = FALSE])) %*%
+    (dat$lambda[items, , drop = FALSE] != 0) > 0
+  id <- lav_predict_row_id(+active)
+  pos <- matrix(seq_len(d * d), d, d)
+  eta <- matrix(0, nrow(mode), d)
+  post <- matrix(0, nrow(mode), d * d)
+  for (idx in split(seq_along(id), id)) {
+    dat_a <- lav_predict_batch_subset(dat, idx)
+    a <- which(active[idx[1L], ])
+    pos_a <- as.numeric(pos[a, a])
+    if (length(a) == d) {
+      tmp <- lav_predict_batch_eap_first(
+        dat_a, mode = mode[idx, , drop = FALSE],
+        acov = acov[idx, , drop = FALSE], max_nodes = eap_args$max_nodes
+      )
+      eta[idx, ] <- tmp$eta
+      post[idx, ] <- tmp$acov
+      next
+    }
+
+    # E(eta) = mu + b (E(eta_a) - mu_a), V(eta) = b V(eta_a) b' + rest
+    v <- solve(dat$v_inv)
+    b <- matrix(0, d, d)
+    mu <- dat_a$mu
+    eta[idx, ] <- mu
+    if (length(a) > 0L) {
+      dat_a$mu <- mu[, a, drop = FALSE]
+      dat_a$v_inv <- solve(v[a, a, drop = FALSE])
+      dat_a$lambda <- dat$lambda[, a, drop = FALSE]
+      dat_a$lambda2 <- dat$lambda2[, pos_a, drop = FALSE]
+      tmp <- lav_predict_batch_eap_first(
+        dat_a, mode = mode[idx, a, drop = FALSE],
+        acov = acov[idx, pos_a, drop = FALSE], max_nodes = eap_args$max_nodes
+      )
+      b[, a] <- v[, a, drop = FALSE] %*% dat_a$v_inv
+      b[a, a] <- diag(length(a))
+      eta[idx, ] <- mu +
+        tcrossprod(tmp$eta - dat_a$mu, b[, a, drop = FALSE])
+      post[idx, pos_a] <- tmp$acov
+      post[idx, ] <- tcrossprod(post[idx, , drop = FALSE], b %x% b)
+    }
+    rest <- v - b %*% v
+    post[idx, ] <- post[idx, , drop = FALSE] +
+      rep(as.numeric(rest), each = length(idx))
+  }
+  list(eta = eta, acov = post)
+}
+
+# a product Gauss-Hermite rule, centred at the posterior mode, and scaled by the
+# Laplace covariance matrix. If there are many latent variables, only 3 nodes
+# per latent variable (or quasi-random points) are possible: then, the result is
+# only used to centre and scale the nodes again
+lav_predict_batch_eap_first <- function(dat = NULL, mode = NULL, acov = NULL,
+                                        max_nodes = 50000L) {
+  d <- ncol(mode)
+  l <- lav_predict_batch_chol(acov, d)
+  n <- c(21L, 11L, 7L, 7L, 5L, 5L, 3L)[min(d, 7L)]
+  n <- min(n, floor(max_nodes^(1 / d) + 1e-08))
+  if (n > 2L && n^d <= 20000) {
+    nodes <- lav_predict_batch_nodes(
+      d = d, eap_args = list(nodes = n, max_grid = Inf)
+    )
+    nodes$grid <- TRUE
+  } else {
+    n <- 0L
+    nodes <- lav_predict_batch_eap_points(d, min(4000L, max_nodes))
+  }
+  out <- lav_predict_batch_eap_rule(dat, centre = mode, l = l, nodes = nodes)
+  if (n < 5L) {
+    out <- lav_predict_batch_eap_rule(
+      dat, centre = out$eta, nodes = nodes,
+      l = lav_predict_batch_eap_scale(out$acov, l)
+    )
+  }
+
+  # only accurate if the likelihood is smooth, relative to the distance between
+  # the nodes. Also use the result itself as the scale: the Laplace
+  # approximation may be too narrow (and the result as well). These limits
+  # (found by simulation) keep the errors of the means and of the standard
+  # deviations below 0.01 standard deviations of the latent variables
+  limit <- c(4, 2.5, 1.5, 1.5, 1.3)[min(d, 5L)]
+  l_post <- lav_predict_batch_eap_scale(out$acov, l)
+  info <- pmax(lav_predict_batch_eap_info(dat, centre = mode, l = l),
+               lav_predict_batch_eap_info(dat, centre = out$eta, l = l_post))
+  todo <- which(rowSums(!(info < limit)) > 0L)
+  if (length(todo) > 0L) {
+    tmp <- lav_predict_batch_eap_refine(
+      dat = lav_predict_batch_subset(dat, todo),
+      centre = out$eta[todo, , drop = FALSE],
+      l = lav_predict_batch_eap_scale(
+        out$acov[todo, , drop = FALSE] + 0.1 * acov[todo, , drop = FALSE],
+        l[todo, , drop = FALSE]
+      ),
+      max_nodes = max_nodes
+    )
+    out$eta[todo, ] <- tmp$eta
+    out$acov[todo, ] <- tmp$acov
+  }
+  out
+}
+
+# EAP for the cases with a likelihood that is not smooth, relative to the width
+# of the posterior. For example, if the loadings are very high, the posterior is
+# (almost) a uniform distribution between two thresholds. Use a regular grid,
+# which is very accurate as soon as the distance between the nodes is somewhat
+# smaller than the sharpest details:
+# 1. find the centre and the scale of the posterior, with a coarse grid
+# 2. use the distance that is needed according to lav_predict_batch_eap_info(),
+#    for every dimension (unless this takes more than max_nodes nodes)
+lav_predict_batch_eap_refine <- function(dat = NULL, centre = NULL, l = NULL,
+                                         max_nodes = 50000L) {
+  d <- ncol(centre)
+  if (d > 7L) { # too many dimensions for a grid
+    return(lav_predict_batch_eap_rule(
+      dat, centre = centre, l = l,
+      nodes = lav_predict_batch_eap_points(d, max_nodes)
+    ))
+  }
+
+  radius <- if (d < 4L) 6 else 5
+  step <- c(0.5, 0.6, 0.8, 1, 1.2, 1.3, 1.4)[d]
+  nodes <- lav_predict_batch_eap_grid(rep(step, d), radius = radius)
+  # the variance within a cell of the grid: if there are only a few nodes with
+  # a non-zero probability, the scale should not become (almost) zero
+  cell <- step^2 / 12
+  todo <- seq_len(nrow(centre))
+  for (iter in seq_len(10L)) {
+    out <- lav_predict_batch_eap_rule(
+      lav_predict_batch_subset(dat, todo), nodes = nodes,
+      centre = centre[todo, , drop = FALSE], l = l[todo, , drop = FALSE],
+      cell = cell
+    )
+    centre[todo, ] <- out$eta
+    l[todo, ] <- lav_predict_batch_eap_scale(
+      out$acov, l[todo, , drop = FALSE]
+    )
+    ok <- rowSums(!(abs(out$z_mean) < 0.2 & abs(log(out$z_var)) < 0.3)) == 0L
+    todo <- todo[!ok]
+    if (length(todo) == 0L) break
+  }
+
+  # the number of times that the distance is divided by sqrt(2)
+  info <- lav_predict_batch_eap_info(dat, centre = centre, l = l)
+  level <- ceiling(2 * log2(step / pmax(2.5 / sqrt(1 + info), 0.11)))
+  level[!(level > 0)] <- 0
+  volume <- pi^(d / 2) / gamma(d / 2 + 1) * radius^d
+  if (d > 3L) {
+    volume <- volume / 2 # see lav_predict_batch_eap_grid()
+  }
+  eta <- centre
+  acov <- l
+  id <- lav_predict_row_id(level)
+  for (idx in split(seq_along(id), id)) {
+    h <- step * 2^(-level[idx[1L], ] / 2)
+    h <- h * max(1, volume / prod(h) / max_nodes)^(1 / d)
+    out <- lav_predict_batch_eap_rule(
+      lav_predict_batch_subset(dat, idx),
+      nodes = lav_predict_batch_eap_grid(h, radius = radius),
+      centre = centre[idx, , drop = FALSE], l = l[idx, , drop = FALSE]
+    )
+    eta[idx, ] <- out$eta
+    acov[idx, ] <- out$acov
+  }
+  list(eta = eta, acov = acov)
+}
+
+# how sharp are the details of the likelihood? With eta = centre + L z, the
+# information about an element of z in an ordered item is at most
+# slope^2 / theta, close to a threshold (elsewhere, the log-density is flat, or
+# smoother). A single sharp item is worse than many items with the same total
+# information: use the square root of the sum of squares over the items. The
+# distance between the nodes should be small, relative to 1 / sqrt(information).
+# Items without a threshold within the range of the posterior are (almost)
+# constant, and are ignored. Returns a matrix (ncase x d)
+lav_predict_batch_eap_info <- function(dat = NULL, centre = NULL, l = NULL) {
+  d <- ncol(centre)
+  pos <- matrix(seq_len(d * d), d, d)
+  o <- dat$ord_idx
+  slope <- lapply(seq_len(d), function(a) {
+    tcrossprod(l[, pos[, a], drop = FALSE], dat$lambda)
+  })
+  range <- 6 * sqrt(Reduce(`+`, lapply(slope, function(x) x * x)))
+  yhat <- dat$offset + tcrossprod(centre, dat$lambda)
+  w <- matrix(0, nrow(yhat), ncol(yhat))
+  w[, o] <- pmin(
+    abs(dat$lower - yhat), abs(dat$upper - yhat)
+  )[, o] < range[, o]
+  w[dat$na_idx] <- 0
+  w <- w / rep(dat$theta_sd^2, each = nrow(yhat))
+  # items with residual covariances: always, and for all items of the block
+  units <- Filter(function(x) length(x$block$o_idx) > 0L, dat$units)
+  for (unit in units) {
+    w[unit$rows, unit$block$idx] <- 0
+  }
+  out <- vapply(slope, function(x) {
+    info <- rowSums((w * x * x)^2)
+    for (unit in units) {
+      x_b <- x[unit$rows, unit$block$idx, drop = FALSE]
+      info[unit$rows] <- info[unit$rows] +
+        rowSums((x_b %*% solve(unit$block$theta)) * x_b)^2
+    }
+    sqrt(info)
+  }, numeric(nrow(yhat)))
+  matrix(out, ncol = d)
+}
+
+# cholesky factors of the covariance matrices, or 'l' if this is not possible
+lav_predict_batch_eap_scale <- function(acov = NULL, l = NULL) {
+  out <- lav_predict_batch_chol(acov, as.integer(sqrt(ncol(acov))))
+  bad <- which(!is.finite(rowSums(out)))
+  out[bad, ] <- l[bad, ]
+  out
+}
+
+# a regular grid: the nodes within a distance 'radius' of the origin, where 'h'
+# is the distance between the nodes, for each dimension. If there are four or
+# more dimensions, half of the nodes are sufficient (as on a checkerboard)
+lav_predict_batch_eap_grid <- function(h = 1, radius = 5) {
+  z <- matrix(0, 1L, 0L)
+  k <- 0
+  for (h_j in h) {
+    size <- floor(radius / h_j)
+    k_j <- seq(-size, size)
+    n <- nrow(z)
+    z <- cbind(z[rep(seq_len(n), length(k_j)), , drop = FALSE],
+               rep(k_j * h_j, each = n))
+    k <- rep(k, length(k_j)) + rep(k_j, each = n)
+    keep <- rowSums(z * z) <= radius^2
+    z <- z[keep, , drop = FALSE]
+    k <- k[keep]
+  }
+  if (length(h) > 3L) {
+    z <- z[k %% 2 == 0, , drop = FALSE]
+  }
+  list(z = z, log_w = numeric(nrow(z)), grid = TRUE)
+}
+
+# importance sampling with (deterministic) quasi-random points
+lav_predict_batch_eap_points <- function(d = 1L, npoints = 4000L) {
+  z <- qnorm(lav_predict_ghk_points(ndim = d, npoints = npoints %/% 2L))
+  z <- rbind(z, -z)
+  list(z = z, log_w = 0.5 * rowSums(z * z))
+}
+
+# the posterior means and covariance matrices of all cases, with the same nodes
+# (see lav_predict_batch_nodes()) for all cases: eta = centre + L z
+#
+# The prior is a quadratic function of z, and can be computed for all cases and
+# nodes at once. For the items that load on a single latent variable (and that
+# are not part of a block with residual covariances), the sum of the
+# log-densities is a smooth function of that latent variable only: see
+# lav_predict_batch_eap_cheb(). The other items are evaluated in every node.
+#
+# The first j latent variables only depend on the first j elements of z; if the
+# nodes are a grid (nodes$grid = TRUE), there are only a few different values
+#
+# also returns the means (z_mean) and variances (z_var) of z; 'cell' is added to
+# the variances of z
+lav_predict_batch_eap_rule <- function(dat = NULL, centre = NULL, l = NULL,
+                                       nodes = list(), cell = 0) {
+  d <- ncol(centre)
+  z <- nodes$z
+  log_w <- nodes$log_w
   nnodes <- nrow(z)
   row_i <- rep(seq_len(d), d)
   col_j <- rep(seq_len(d), each = d)
   zz <- z[, row_i, drop = FALSE] * z[, col_j, drop = FALSE]
-  l <- lav_predict_batch_chol(acov, d)
   pos <- matrix(seq_len(d * d), d, d)
+  # the unique values of the first j elements of z
+  z_first <- lapply(seq_len(d), function(j) {
+    z_j <- z[, seq_len(j), drop = FALSE]
+    id <- if (j < d) lav_predict_row_id(z_j) else seq_len(nnodes)
+    first <- which(!duplicated(id))
+    list(z = z_j[first, , drop = FALSE], idx = match(id, id[first]))
+  })
 
   # the items that load on a single latent variable (interpolation is only
   # useful if there are many nodes)
@@ -2994,21 +3281,33 @@ lav_predict_batch_eap <- function(dat = NULL, mode = NULL, acov = NULL,
     single <- setdiff(items[nload[items] == 1L],
                       unlist(lapply(dat$blocks, "[[", "idx")))
   }
+  # the remaining items (if they depend on the latent variables): the last
+  # latent variable that is needed
+  other <- setdiff(items[nload[items] > 0L], single)
+  last <- rep(d, nrow(dat$lambda))
+  max_points <- nnodes %/% 4L # for the interpolation
+  if (isTRUE(nodes$grid)) {
+    max_points <- min(max_points, 128L) # with more points, it is too slow
+    last <- max.col(dat$lambda != 0, ties.method = "last")
+    for (block in dat$blocks) {
+      last[block$idx] <- max(last[block$idx])
+    }
+  }
 
-  eta <- matrix(0, nrow(mode), d)
-  post <- matrix(0, nrow(mode), d * d)
+  eta <- z_mean <- z_var <- matrix(0, nrow(centre), d)
+  post <- matrix(0, nrow(centre), d * d)
   # in chunks, to limit the memory needed for the ncase x nnodes matrices
   chunk_size <- max(1L, min(1000L, 1200000L %/% nnodes))
-  chunks <- split(seq_len(nrow(mode)),
-                  (seq_len(nrow(mode)) - 1L) %/% chunk_size)
+  chunks <- split(seq_len(nrow(centre)),
+                  (seq_len(nrow(centre)) - 1L) %/% chunk_size)
   for (idx in chunks) {
     n <- length(idx)
     dat_c <- lav_predict_batch_subset(dat, idx)
     l_c <- l[idx, , drop = FALSE]
-    mode_c <- mode[idx, , drop = FALSE]
+    centre_c <- centre[idx, , drop = FALSE]
 
     # prior: 0.5 (dev + L z)' V^{-1} (dev + L z), without the constant
-    dev_v <- (mode_c - dat_c$mu) %*% dat$v_inv
+    dev_v <- (centre_c - dat_c$mu) %*% dat$v_inv
     lin <- matrix(0, n, d)
     quad <- matrix(0, n, d * d)
     for (a in seq_len(d)) {
@@ -3026,41 +3325,35 @@ lav_predict_batch_eap <- function(dat = NULL, mode = NULL, acov = NULL,
 
     # items: from here on, without the prior
     dat_c$v_inv <- matrix(0, d, d)
-    todo <- items
     for (j in seq_len(d)) {
       item_j <- single[dat$lambda[single, j] != 0]
       if (length(item_j) == 0L) next
-      lw <- lw + lav_predict_batch_eap_cheb(
-        dat = dat_c, items = item_j, mode = mode_c, j = j,
+      tmp <- lav_predict_batch_eap_cheb(
+        dat = dat_c, items = item_j, mode = centre_c, j = j,
         l_j = l_c[, pos[j, seq_len(j)], drop = FALSE],
-        z = z[, seq_len(j), drop = FALSE]
+        z = z_first[[j]]$z, max_points = max_points
       )
-      todo <- setdiff(todo, item_j)
+      lw <- lw + if (j < d) tmp[, z_first[[j]]$idx, drop = FALSE] else tmp
     }
-    # the remaining items (if they depend on the latent variables)
-    todo <- todo[nload[todo] > 0L]
-    if (length(todo) > 0L || length(dat_c$units) > 0L) {
-      dat_c$ord_idx <- intersect(dat$ord_idx, todo)
-      dat_c$num_idx <- intersect(dat$num_idx, todo)
-      for (k in seq_len(nnodes)) {
-        eta_k <- mode_c
-        for (i in seq_len(d)) {
-          for (j in seq_len(i)) {
-            eta_k[, i] <- eta_k[, i] + l_c[, pos[i, j]] * z[k, j]
-          }
-        }
-        lw[, k] <- lw[, k] - lav_predict_batch_obj(eta_k, dat_c)$obj
-      }
+    for (j in unique(last[other])) {
+      tmp <- lav_predict_batch_eap_items(
+        dat = dat_c, items = other[last[other] == j], mode = centre_c,
+        l = l_c, z = z_first[[j]]$z
+      )
+      lw <- lw + if (j < d) tmp[, z_first[[j]]$idx, drop = FALSE] else tmp
     }
 
     lw[!is.finite(lw)] <- -Inf
     p <- exp(lw - lw[cbind(seq_len(n), max.col(lw, ties.method = "first"))])
     p <- p / rowSums(p)
-    # moments of z, then transform: eta = mode + L z
+    # moments of z, then transform: eta = centre + L z
     m1 <- p %*% z
     cov_z <- p %*% zz - m1[, row_i, drop = FALSE] * m1[, col_j, drop = FALSE]
+    cov_z[, diag(pos)] <- cov_z[, diag(pos)] + cell
+    z_mean[idx, ] <- m1
+    z_var[idx, ] <- cov_z[, diag(pos)]
     for (i in seq_len(d)) {
-      eta[idx, i] <- mode_c[, i] + rowSums(
+      eta[idx, i] <- centre_c[, i] + rowSums(
         l_c[, pos[i, seq_len(i)], drop = FALSE] *
           m1[, seq_len(i), drop = FALSE]
       )
@@ -3076,20 +3369,51 @@ lav_predict_batch_eap <- function(dat = NULL, mode = NULL, acov = NULL,
       }
     }
   }
-  list(eta = eta, acov = post)
+  list(eta = eta, acov = post, z_mean = z_mean, z_var = z_var)
+}
+
+# the sum of the log-densities of 'items' (and of the blocks with these items),
+# which only depend on the first ncol(z) latent variables, for all cases and
+# nodes (ncase x nnodes)
+lav_predict_batch_eap_items <- function(dat = NULL, items = NULL, mode = NULL,
+                                        l = NULL, z = NULL) {
+  n <- nrow(mode)
+  d <- ncol(mode)
+  pos <- matrix(seq_len(d * d), d, d)
+  dat$ord_idx <- intersect(dat$ord_idx, items)
+  dat$num_idx <- intersect(dat$num_idx, items)
+  dat$blocks <- Filter(function(x) any(x$idx %in% items), dat$blocks)
+  dat$cache <- new.env(parent = emptyenv()) # depends on the blocks
+  out <- matrix(0, n, nrow(z))
+  # several nodes at once, if there are only a few cases
+  size <- max(1L, 2000L %/% n)
+  dat_k <- NULL
+  for (k in split(seq_len(nrow(z)), (seq_len(nrow(z)) - 1L) %/% size)) {
+    rows <- rep(seq_len(n), length(k))
+    if (is.null(dat_k) || length(rows) != nrow(dat_k$y)) {
+      dat_k <- lav_predict_batch_subset(dat, rows)
+    }
+    eta <- mode[rows, , drop = FALSE]
+    for (i in seq_len(ncol(z))) {
+      for (j in seq_len(i)) {
+        eta[, i] <- eta[, i] + l[rows, pos[i, j]] * rep(z[k, j], each = n)
+      }
+    }
+    out[, k] <- -lav_predict_batch_obj(eta, dat_k)$obj
+  }
+  out
 }
 
 # the sum of the log-densities of 'items', which load on latent variable j only,
-# for all cases and nodes (ncase x nnodes), where eta_j = mode_j + l_j z.
+# for all cases and nodes (ncase x nrow(z)), where eta_j = mode_j + l_j z.
 # For each case, this is a smooth function of eta_j: evaluate it in a few
 # Chebyshev points (on the range of the nodes), and interpolate. The number of
 # points is doubled for the cases where the last coefficients are not (yet)
 # negligible; if this is not sufficient, the nodes themselves are used
 lav_predict_batch_eap_cheb <- function(dat = NULL, items = NULL, mode = NULL,
                                        j = 1L, l_j = NULL, z = NULL,
-                                       tol = 1e-07) {
+                                       max_points = 128L, tol = 1e-07) {
   d <- ncol(mode)
-  nnodes <- nrow(z)
   radius <- as.numeric(abs(l_j) %*% apply(abs(z), 2L, max))
   dat$ord_idx <- intersect(dat$ord_idx, items)
   dat$num_idx <- intersect(dat$num_idx, items)
@@ -3104,10 +3428,10 @@ lav_predict_batch_eap_cheb <- function(dat = NULL, items = NULL, mode = NULL,
            length(rows))
   }
 
-  out <- matrix(as.numeric(NA), nrow(mode), nnodes)
+  out <- matrix(as.numeric(NA), nrow(mode), nrow(z))
   todo <- which(is.finite(radius))
   npoints <- 16L
-  while (length(todo) > 0L && npoints <= nnodes / 4) {
+  while (length(todo) > 0L && npoints <= max_points) {
     angle <- pi * (seq_len(npoints) - 0.5) / npoints
     values <- log_dens(todo, mode[todo, j] + outer(radius[todo], cos(angle)))
     basis <- cos(outer(angle, seq_len(npoints) - 1L)) * 2 / npoints
@@ -3134,7 +3458,8 @@ lav_predict_batch_eap_cheb <- function(dat = NULL, items = NULL, mode = NULL,
     npoints <- 2L * npoints
   }
   # in small chunks, to limit the memory needed
-  for (rows in split(todo, (seq_along(todo) - 1L) %/% 20L)) {
+  chunk_size <- max(1L, 100000L %/% nrow(z))
+  for (rows in split(todo, (seq_along(todo) - 1L) %/% chunk_size)) {
     out[rows, ] <- log_dens(
       rows, mode[rows, j] + tcrossprod(l_j[rows, , drop = FALSE], z)
     )
@@ -3912,13 +4237,19 @@ lav_predict_eta_ebm_ml <- function(lavobject = NULL, # for convenience
           # not available); the "se" and "acov" are then the posterior
           # standard deviations and the posterior covariance matrix
           if (eap) {
-            post <- lav_predict_eap_i(
-              f_obj = f_eta_i, mode = eta_reg,
-              scale_cov = if (all(is.finite(acov_i))) acov_i else NULL,
-              prior_cov = vetax[[g]], eap_args = eap_args,
-              y_i = y_i, x_i = x_i, mu_i = mu_i, dummy_y = dummy_y,
-            mean_y_i = mean_y_i
-            )
+            post <- NULL
+            if (eap_args$adaptive) {
+              post <- eap_batch_i(i, mode = eta_reg, acov = acov_i)
+            }
+            if (is.null(post)) {
+              post <- lav_predict_eap_i(
+                f_obj = f_eta_i, mode = eta_reg,
+                scale_cov = if (all(is.finite(acov_i))) acov_i else NULL,
+                prior_cov = vetax[[g]], eap_args = eap_args,
+                y_i = y_i, x_i = x_i, mu_i = mu_i, dummy_y = dummy_y,
+                mean_y_i = mean_y_i
+              )
+            }
             eta_reg <- post$eta
             if (se_flag) {
               acov_i <- post$acov
@@ -4008,6 +4339,22 @@ lav_predict_eta_ebm_ml <- function(lavobject = NULL, # for convenience
         observed = matrix(rowSums(!is.na(y_u)) > 0L)
       )
     }
+    # EAP for a single (representative) case, where the nodes depend on the
+    # case: use the same code as for all cases at once. Returns NULL if the
+    # result is not finite
+    eap_batch_i <- function(i, mode, acov) {
+      if (anyNA(lav_predict_batch_chol(matrix(acov, 1L), nfac))) {
+        acov <- vetax[[g]]
+      }
+      post <- lav_predict_batch_eap(
+        dat = lav_predict_batch_subset(eap_dat, match(i, rep_idx)),
+        mode = matrix(mode, 1L), acov = matrix(acov, 1L), eap_args = eap_args
+      )
+      if (!all(is.finite(post$eta), is.finite(post$acov))) {
+        return(NULL)
+      }
+      list(eta = post$eta[1L, ], acov = matrix(post$acov, nfac, nfac))
+    }
     # Newton-Raphson for all unique cases at once
     batch_run <- function(dat, parts = NULL) {
       # ML: scores that are -Inf or +Inf (otherwise, the size of these scores
@@ -4087,6 +4434,9 @@ lav_predict_eta_ebm_ml <- function(lavobject = NULL, # for convenience
 
     # optimise once per unique case, serially or in parallel
     todo_rep <- rep_idx[todo_idx]
+    if (eap && eap_args$adaptive && length(todo_rep) > 0L) {
+      eap_dat <- batch_dat() # see eap_batch_i()
+    }
     run_mode <- lav_predict_parallel_mode(parallel, ncpus, length(todo_rep))
     if (run_mode == "multicore") {
       res_list <- parallel::mclapply(todo_rep, solve_i,
