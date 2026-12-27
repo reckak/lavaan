@@ -67,7 +67,10 @@ Model features:
       these variables are fixed to their sample values. If \code{FALSE}, they 
       are considered random, and the means, variances and covariances are free 
       parameters. If \code{"default"}, the value is set depending on the mimic 
-      option.}
+      option. In a two-level model, a variable that is an exogenous covariate
+      at one level, but a dependent variable at the other level, is not a fixed
+      variable (at both levels): its means, variances and covariances are free
+      parameters (with a warning).}
     \item{\code{orthogonal}:}{If \code{TRUE}, all covariances among
       latent variables are set to zero.}
     \item{\code{orthogonal_y}:}{If \code{TRUE}, all covariances among

@@ -2495,6 +2495,7 @@ dat <- data.frame(j, w = w[j], v = v[j], z, x = x_b[j] + x_w,
 for (i in 1:3) {
   dat[[paste0("y", i)]] <- (f_b + rnorm(90, 0, 0.3))[j] + f_w + rnorm(n, 0, 0.8)
 }
+dat_x <- dat
 model <- function(level1, level2) {
   paste("level: 1 \n fw =~ y1 + y2 + y3 \n fw ~", level1,
         "\n level: 2 \n fb =~ y1 + y2 + y3 \n fb ~", level2, "\n")
@@ -2729,3 +2730,119 @@ for (m in models) {
 fit <- sem_fast(models[1], HS, meanstructure = TRUE, conditional.x = TRUE)
 check(coef(fit)["x4~~x4"], mean((HS$x4 - mean(HS$x4))^2), 1e-04)
 check(lavPredict(fit, type = "yhat")[, "x4"], HS$x4, 1e-08)
+
+## 66. two levels, fixed.x = TRUE: a covariate at one level only --------------
+
+# x is a dependent variable at one level, and a covariate at the other level:
+# free (co)variances and means at both levels (with the data of section 59)
+dat <- dat_x
+model_x <- function(level1, level2) {
+  paste("level: 1 \n fw =~ y1 + y2 + y3 \n fw ~", level1,
+        "\n level: 2 \n fb =~ y1 + y2 + y3 \n fb ~", level2, "\n")
+}
+fits <- lapply(c(TRUE, FALSE), function(fixed_x) {
+  suppressWarnings(sem(model_x("x \n x ~ z", "w + x"), dat, cluster = "j",
+                       fixed.x = fixed_x))
+})
+fit <- fits[[1]]
+# the loglikelihood (given z and w), as a function of the free parameters
+w_j <- dat$w[!duplicated(dat$j)]
+logl <- function(par) {
+  l_w <- c(1, par[c("fw=~y2", "fw=~y3")])
+  l_b <- c(1, par[c("fb=~y2.l2", "fb=~y3.l2")])
+  # y1, y2, y3 and x, as a function of the residuals of the factor and x
+  a_w <- cbind(c(l_w, 0), c(l_w * par["fw~x"], 1))
+  a_b <- cbind(c(l_b, 0), c(l_b * par["fb~x.l2"], 1))
+  var_w <- mean((w_j - mean(w_j))^2)
+  slope <- par["w~~x.l2"] / var_w # of x at level 2
+  s_w <- a_w %*% (par[c("fw~~fw", "x~~x")] * t(a_w)) +
+    diag(c(par[c("y1~~y1", "y2~~y2", "y3~~y3")], 0))
+  s_b <- a_b %*% (c(par["fb~~fb.l2"],
+                    par["x~~x.l2"] - slope^2 * var_w) * t(a_b)) +
+    diag(c(par[c("y1~~y1.l2", "y2~~y2.l2", "y3~~y3.l2")], 0))
+  e <- as.matrix(dat[c("y1", "y2", "y3", "x")]) -
+    rep(c(par[c("y1~1.l2", "y2~1.l2", "y3~1.l2")], 0), each = n) -
+    outer(par["x~z"] * dat$z, a_w[, 2]) -
+    outer(par["fb~w.l2"] * dat$w, c(l_b, 0)) -
+    outer(par["x~1.l2"] + slope * (dat$w - mean(w_j)), a_b[, 2])
+  e_mean <- rowsum(e, dat$j) / size
+  e_dev <- e - e_mean[dat$j, ]
+  out <- -0.5 * sum((e_dev %*% solve(s_w)) * e_dev) -
+    0.5 * (n - 90) * log(det(s_w)) - 0.5 * 4 * n * log(2 * pi)
+  for (k in unique(size)) {
+    idx <- which(size == k)
+    v <- s_b + s_w / k
+    out <- out - 0.5 * length(idx) * (log(det(v)) + 4 * log(k)) -
+      0.5 * sum((e_mean[idx, ] %*% solve(v)) * e_mean[idx, ])
+  }
+  out
+}
+par <- coef(fit)
+check(logl(par), logLik(fit), 1e-06)
+h <- 1e-04
+for (i in seq_along(par)) {
+  step <- replace(0 * par, i, h)
+  l <- c(logl(par - step), logl(par), logl(par + step))
+  # the distance to the maximum, in standard errors
+  curvature <- -(l[1] - 2 * l[2] + l[3]) / h^2
+  stopifnot(curvature > 0,
+            abs(l[3] - l[1]) / (2 * h) / sqrt(curvature) < 1e-02)
+}
+# the same results as for fixed.x = FALSE (but for the standard errors of the
+# moments of x: w is fixed)
+same_as_random_x <- function(fits) {
+  par <- names(coef(fits[[1]]))
+  check(coef(fits[[1]]), coef(fits[[2]])[par], 1e-03)
+  par <- par[!grepl("^[wxz]~~[wxz]|^[wxz]~1", par)]
+  if (fits[[1]]@Options$se != "none") {
+    check(se_of(fits[[1]])[par] / se_of(fits[[2]])[par], rep(1, length(par)),
+          2e-02)
+  }
+  check(fitMeasures(fits[[1]], "chisq"), fitMeasures(fits[[2]], "chisq"), 1e-02)
+}
+# the chi-square of one level: the other level is saturated
+chisq_level <- function(fit, level) {
+  utils::capture.output(
+    out <- fitMeasures(fit, c("chisq", "df"), level = level)
+  )
+  out
+}
+same_as_random_x(fits)
+for (measure in c("df", "baseline.df", "cfi")) {
+  check(fitMeasures(fits[[1]], measure), fitMeasures(fits[[2]], measure), 1e-03)
+}
+for (level in 1:2) {
+  check(chisq_level(fits[[1]], level), chisq_level(fits[[2]], level), 0.2)
+}
+stopifnot(!any(c("w~~w.l2", "z~~z") %in% names(coef(fit)))) # still fixed
+# a covariate at level 1 only, robust standard errors and test
+dat <- dat[dat$j <= 50, ]
+compare_fixed_x <- function(model, ...) {
+  fits <- lapply(c(TRUE, FALSE), function(fixed_x) {
+    fit_2l(model, FALSE, fixed.x = fixed_x, ...)
+  })
+  same_as_random_x(fits)
+  fits
+}
+fits <- compare_fixed_x(model_x("x + z", "w + x \n x ~ w"), estimator = "MLR")
+index <- c("df", "chisq.scaling.factor")
+check(fitMeasures(fits[[1]], index), fitMeasures(fits[[2]], index), 1e-03)
+# multiple groups: x is a covariate at both levels in the second group
+fit <- compare_fixed_x(paste("group: a \n", model_x("x \n x ~ z", "w + x"),
+                             "group: b \n", model_x("x + z", "w + x")),
+                       group = "g", se = "none")[[1]]
+stopifnot(fitMeasures(fit, "df") == 17)
+pt <- parTable(fit)
+stopifnot(identical(pt$free[pt$lhs == "x" & pt$rhs == "x" & pt$op == "~~"] > 0,
+                    c(TRUE, TRUE, FALSE, FALSE)))
+# (robust statistics: the covariates of each group)
+x_names <- Map(function(names, idx) sort(names[idx]), fit@Data@ov.names,
+               fit@SampleStats@x.idx)
+stopifnot(identical(unname(x_names), list(c("w", "z"), c("w", "x", "z"))))
+# the chi-square of one level, if a variable comes after the covariates
+fit <- suppressWarnings(sem(paste(model_x("z", "w"), "yb ~~ yb"), dat,
+                            cluster = "j"))
+ref <- fit_2l("level: 1 \n fw =~ y1 + y2 + y3 \n fw ~ z \n level: 2
+              y1 + y2 + y3 + yb ~ w \n y1 ~~ y2 + y3 + yb \n y2 ~~ y3 + yb
+              y3 ~~ yb", FALSE, se = "none")
+check(chisq_level(fit, 1L), fitMeasures(ref, c("chisq", "df")), 0.05)

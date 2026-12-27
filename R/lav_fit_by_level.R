@@ -59,7 +59,10 @@ lav_fit_by_level_sat_rows <- function(lavobject, level_keep = 1L) {
 
       ov_names <- lavpta$vnames$ov[[b]]
       if (fixed_x) {
-        ov_x <- lavpta$vnames$ov.x[[b]]
+        # (not if it is a dependent variable at another level: free moments)
+        pt <- lavobject@ParTable
+        ov_x <- intersect(lavpta$vnames$ov.x[[b]],
+                          pt$lhs[pt$block == b & pt$exo == 1L])
       } else {
         ov_x <- character(0L)
       }
@@ -105,7 +108,13 @@ lav_fit_by_level_sat_rows <- function(lavobject, level_keep = 1L) {
 
       # 3. free slopes of all y's on all (fixed) x's, plus the fixed
       # covariances among the exogenous variables
-      if (length(ov_x) > 0L) {
+      # if some y's come after the x's, slopes would change the order of the
+      # ov's (see 1.): use free covariances (also saturated)
+      if (any(diff(is_x) < 0) && !lavobject@Options$conditional.x) {
+        tmp <- expand.grid(y = ov_nox, x = ov_x, stringsAsFactors = FALSE)
+        add_rows(tmp$y, "~~", tmp$x, b, g, l, free1 = 1L, exo1 = 0L,
+                 ustart1 = s_val(tmp$y, tmp$x))
+      } else if (length(ov_x) > 0L) {
         beta_start <- try({
           s_xx <- sample_cov[match(ov_x, ov_names),
                              match(ov_x, ov_names), drop = FALSE]
@@ -122,13 +131,12 @@ lav_fit_by_level_sat_rows <- function(lavobject, level_keep = 1L) {
           add_rows(ov_nox, "~", rep(x, length(ov_nox)), b, g, l,
                    free1 = 1L, exo1 = 0L, ustart1 = st)
         }
-
-        if (length(ov_x) > 1L) {
-          tmp <- utils::combn(ov_x, 2L)
-          add_rows(tmp[1L, ], "~~", tmp[2L, ], b, g, l,
-                   free1 = 0L, exo1 = 1L,
-                   ustart1 = s_val(tmp[1L, ], tmp[2L, ]))
-        }
+      }
+      if (length(ov_x) > 1L) {
+        tmp <- utils::combn(ov_x, 2L)
+        add_rows(tmp[1L, ], "~~", tmp[2L, ], b, g, l,
+                 free1 = 0L, exo1 = 1L,
+                 ustart1 = s_val(tmp[1L, ], tmp[2L, ]))
       }
 
       # 4. intercepts
