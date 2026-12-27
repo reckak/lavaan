@@ -1080,6 +1080,19 @@ lav_predict_eta <- function(lavobject = NULL, # for convenience
 }
 
 
+# is the value of a latent variable known (up to rounding errors)? Then, there is
+# no standard error. error_var: the prediction-error variances (a vector, or a
+# matrix with one row per case), veta: the covariance matrix of the latent
+# variables. (The threshold is relative: these variances can be very small, or
+# very large, depending on the units of the observed variables)
+lav_predict_known <- function(error_var = NULL, veta = NULL) {
+  var_lv <- abs(diag(veta))
+  if (is.matrix(error_var)) {
+    var_lv <- rep(var_lv, each = nrow(error_var))
+  }
+  error_var <= 1e-10 * var_lv
+}
+
 # (pseudo-)inverse used in the factor-score machinery.
 # For a converged model the model-implied Sigma is positive definite, and
 # (lambda' Sigma.inv lambda) is invertible in all but a few "by construction"
@@ -1444,7 +1457,7 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
           out$var[[i]] - t(out$cov[[i]]) - out$cov[[i]] + veta_g
         })
         tmp_d <- do.call(rbind, lapply(cov_list, diag))
-        tmp_d[tmp_d < 1e-05] <- as.numeric(NA)
+        tmp_d[lav_predict_known(tmp_d, veta_g)] <- as.numeric(NA)
         se_1[[g]] <- sqrt(tmp_d)[out$idx, , drop = FALSE]
         if (acov == "standard") {
           acov_1[[g]] <- cov_list[out$idx]
@@ -1702,7 +1715,7 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
             lambda = lambda_cov_g[var_idx, , drop = FALSE], veta_g = veta_g
           )
           tmp_d <- diag(tmp)
-          tmp_d[tmp_d < 1e-05] <- as.numeric(NA)
+          tmp_d[lav_predict_known(tmp_d, veta_g)] <- as.numeric(NA)
           # factors whose indicators are all missing in this pattern: the
           # (Bartlett) scores are NA, and so are their standard errors
           tmp_d[zero_idx] <- as.numeric(NA)
@@ -1793,7 +1806,7 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
         tmp <- compute_fscov(fsc = fsc, sigma = sigma_hat[[b]],
                              lambda = lambda_cov_g, veta_g = veta_g)
         tmp_d <- diag(tmp)
-        tmp_d[tmp_d < 1e-05] <- as.numeric(NA)
+        tmp_d[lav_predict_known(tmp_d, veta_g)] <- as.numeric(NA)
         se_1[[g]] <- matrix(sqrt(tmp_d), nrow = 1L)
 
         # return full sampling covariance matrix?
