@@ -851,7 +851,7 @@ lav_predict_internal <- function(lavmodel = NULL,
       # no latent variables: the predicted values are the observed values, see
       # lav_predict_mdist_path()
       path_idx <- integer(0L)
-      if (type == "resid" && !lavmodel@conditional.x) {
+      if (!lavmodel@conditional.x) {
         path_idx <- which(vapply(seq_len(lavdata@ngroups), function(g) {
           ncol(mm_lambda[[g]]) == length(lavmodel@ov.y.dummy.lv.idx[[g]]) +
             length(lavmodel@ov.x.dummy.lv.idx[[g]])
@@ -859,6 +859,16 @@ lav_predict_internal <- function(lavmodel = NULL,
       }
       mdist_1 <- lapply(seq_len(lavdata@ngroups), function(g) {
         sigma <- implied_cov[[g]]
+        if (type == "yhat" && g %in% path_idx) {
+          # (the predicted values of the other variables are their means)
+          ov_idx <- c(lavmodel@ov.y.dummy.ov.idx[[g]],
+                      lavmodel@ov.x.dummy.ov.idx[[g]])
+          sigma[-ov_idx, ] <- 0
+          sigma[, -ov_idx] <- 0
+          return(lav_predict_mdist_d2(
+            t(t(out[[g]]) - drop(ey[[g]])), sigma
+          ))
+        }
         if (g %in% path_idx) {
           return(lav_predict_mdist_path(
             y = data_obs[[g]], mean_1 = ey[[g]], sigma = sigma,
