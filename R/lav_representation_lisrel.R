@@ -773,6 +773,30 @@ lav_lisrel_ey <- function(mlist = NULL, mean_x = NULL, sample_mean = NULL,
 # NOTE: we assume that any effect of x_i on eta_i has already been taken
 #       care off
 
+# (if a value in eta is missing or infinite, only the variables that depend on
+#  it are affected: see lav_lisrel_eta_slopes())
+
+# tcrossprod(eta, slopes), but missing and infinite values in eta do not affect
+# the variables with a zero slope (up to rounding errors, which are relevant if
+# the slopes are based on the inverse of I - BETA)
+lav_lisrel_eta_slopes <- function(eta = NULL, slopes = NULL) {
+  if (is.finite(sum(eta))) {
+    return(tcrossprod(eta, slopes))
+  }
+  ok <- is.finite(eta)
+  eta_ok <- eta
+  eta_ok[!ok] <- 0
+  out <- tcrossprod(eta_ok, slopes)
+  nonzero <- abs(slopes) > 1e-12 * max(abs(slopes))
+  for (j in which(colSums(!ok) > 0)) {
+    i_idx <- which(!ok[, j])
+    y_idx <- which(nonzero[, j])
+    out[i_idx, y_idx] <- out[i_idx, y_idx, drop = FALSE] +
+      outer(eta[i_idx, j], slopes[y_idx, j])
+  }
+  out
+}
+
 # categorical version
 lav_lisrel_eyetax <- function(mlist = NULL,
                               exo = NULL,
@@ -834,7 +858,7 @@ lav_lisrel_eyetax <- function(mlist = NULL,
     # BETA?
     # (add mm_alpha to each row; faster than sweep(., 2L, ., "+"))
     if (!is.null(mm_beta)) {
-      eta2 <- tcrossprod(eta2, mm_beta)
+      eta2 <- lav_lisrel_eta_slopes(eta2, mm_beta)
     }
     eta2 <- eta2 + rep(mm_alpha, each = nrow(eta2))
     # GAMMA?
@@ -845,7 +869,7 @@ lav_lisrel_eyetax <- function(mlist = NULL,
     if (direct_x && !is.null(mm_beta)) {
       beta_y <- mm_beta[ov_y_dummy_lv_idx, ov_y_dummy_lv_idx, drop = FALSE]
       if (any(beta_y != 0)) {
-        eta2[, ov_y_dummy_lv_idx] <- tcrossprod(
+        eta2[, ov_y_dummy_lv_idx] <- lav_lisrel_eta_slopes(
           eta2[, ov_y_dummy_lv_idx, drop = FALSE],
           solve(diag(nrow(beta_y)) - beta_y)
         )
@@ -876,7 +900,7 @@ lav_lisrel_eyetax <- function(mlist = NULL,
   )
 
   # EYetax (add mm_nu to each row; faster than sweep(., 2L, ., "+"))
-  eyetax <- tcrossprod(eta2, mm_lambda)
+  eyetax <- lav_lisrel_eta_slopes(eta2, mm_lambda)
   eyetax <- eyetax + rep(mm_nu, each = nrow(eyetax))
 
   # if delta, scale each row by the delta diagonal
@@ -969,7 +993,7 @@ lav_lisrel_eyetax3 <- function(mlist = NULL,
   # project from lv to ov, if we have any lv
   if (length(nondummy_idx) > 0 || direct_x) {
     eyetax <- sweep(
-      tcrossprod(
+      lav_lisrel_eta_slopes(
         eta[, nondummy_idx, drop = FALSE],
         lambda__ib_inv[, nondummy_idx, drop = FALSE]
       ),

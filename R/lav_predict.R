@@ -4544,6 +4544,19 @@ lav_predict_yhat <- function(lavobject = NULL, # for convience
       local_independence = local_independence
     )
     fsm_1 <- attr(eta, "fsm")
+    # ordered data, ML: if all the indicators of a latent variable are missing,
+    # this score only depends on the vague prior: NA, as for type = "lv"
+    if (lavmodel@categorical && anyNA(unlist(data_obs)) &&
+          tolower(method) %in% c("ml", "bartlett", "bartlet")) {
+      ov_y <- lav_predict_ov_y(lavmodel = lavmodel, ml = TRUE)
+      for (g in seq_len(lavdata@ngroups)) {
+        ind <- ov_y[[g]]$lambda[, seq_len(ncol(eta[[g]])), drop = FALSE] != 0
+        empty <- (!is.na(data_obs[[g]])) %*% ind == 0
+        # (higher-order factors do not have observed indicators)
+        empty[, colSums(ind) == 0] <- FALSE
+        eta[[g]][empty] <- as.numeric(NA)
+      }
+    }
   } else {
     # user-specified values: a matrix or a vector is converted to a list
     # (one matrix per group); lav_predict_internal() has already done this

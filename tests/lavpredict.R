@@ -1148,3 +1148,70 @@ for (method in c("ML", "EBM")) {
 }
 check(lavInspect(fit, "mdist2.resid"), d2(fit, type = "resid", method = "ML"),
       1e-08)
+
+## 27. type = "yhat": a score is missing or infinite --------------------------
+
+# only the variables that depend on this latent variable are affected
+model <- "f1 =~ x1 + x2 + x3 \n f2 =~ x4 + x5 + x6 \n f2 ~ ageyr
+  x7 ~ f1 \n x8 ~ x7 \n x9 ~ f2 + ageyr
+  x7 ~~ 0*f2 + 0*x9 \n x8 ~~ 0*f2 + 0*x9 \n x9 ~~ 0*f1"
+dat <- HS
+dat[1:2, c("x1", "x2", "x3", "x7")] <- NA
+dat[2, "x8"] <- NA
+for (conditional_x in c(FALSE, TRUE)) {
+  fit <- sem(model, dat, missing = "ml", fixed.x = TRUE,
+             conditional.x = conditional_x)
+  est <- lavInspect(fit, "est")
+  s <- lavPredict(fit, method = "ML")
+  yhat <- lavPredict(fit, method = "ML", type = "yhat")
+  stopifnot(!is.na(s[1, "f1"]), is.na(s[2, "f1"]), !anyNA(yhat[-2, ]),
+            identical(setdiff(colnames(yhat)[is.na(yhat[2, ])], "ageyr"),
+                      c("x1", "x2", "x3", "x7", "x8")))
+  items <- c("x4", "x5", "x6")
+  check(yhat[2, items], est$nu[items, 1] + est$lambda[items, "f2"] *
+          s[2, "f2"], 1e-08)
+}
+# higher-order factor: these scores do not have a direct effect
+model <- "f1 =~ x1 + x2 + x3 \n f2 =~ x4 + x5 + x6 \n f3 =~ x7 + x8 + x9
+  h =~ f1 + f2 + f3"
+fit <- cfa(model, HS, missing = "ml")
+fit2 <- cfa(model, HS, meanstructure = TRUE)
+check(lavPredict(fit, method = "ML", type = "yhat"),
+      lavPredict(fit2, method = "ML", type = "yhat"), 1e-03)
+# bifactor model
+items <- paste0("y", 1:9)
+lambda <- cbind(0.7, diag(3)[rep(1:3, each = 3), ] * c(0.3, 0.6, 0.8))
+sigma <- tcrossprod(lambda) + diag(0.4, 9)
+model <- paste(c("g =~", "s1 =~", "s2 =~", "s3 =~"),
+               apply(lambda, 2, function(l) {
+                 paste0(l, "*", items, collapse = " + ")
+               }), collapse = "\n")
+model <- paste(model, paste0(items, " ~~ 0.4*", items, collapse = "\n"),
+               paste0(items, " ~ 0*1", collapse = "\n"), sep = "\n")
+dat <- as.data.frame(matrix(rnorm(20 * 9), 20) %*% chol(sigma))
+names(dat) <- items
+dat[1, 1:3] <- NA
+fit <- cfa(model, dat, std.lv = TRUE, orthogonal = TRUE, missing = "ml",
+           do.fit = FALSE)
+l <- lambda[4:9, -2]
+ref <- l %*% solve(crossprod(l), crossprod(l, as.numeric(dat[1, 4:9])))
+check(lavPredict(fit, method = "ML", type = "yhat")[1, ],
+      c(NA, NA, NA, ref), 1e-08)
+check(lavPredict(fit, method = "ML", type = "fy")[1, ],
+      c(NA, NA, NA, dnorm(as.numeric(dat[1, 4:9]), ref, sqrt(0.4))), 1e-08)
+# ordered variables, and values that are given by the user
+items <- paste0("x", 1:6)
+dat <- HS
+dat[items] <- lapply(HS[items], function(x) {
+  findInterval(x, quantile(x, c(0.3, 0.7))) + 1L
+})
+dat[1, 1:3 + match("x1", names(dat)) - 1] <- NA
+fit <- cfa("f1 =~ x1 + x2 + x3 \n f2 =~ x4 + x5 + x6", dat, ordered = items,
+           missing = "pairwise")
+yhat <- lavPredict(fit, method = "ML", type = "yhat")
+stopifnot(identical(unname(which(is.na(yhat))), 1L + 301L * 0:2))
+eta <- matrix(c(NA, Inf, -Inf, 1, 1, 1, 1, NA), 4)
+yhat <- lavPredict(fit, type = "yhat", eta = eta, newdata = dat[2:5, ])
+lambda <- lavInspect(fit, "est")$lambda
+check(yhat, cbind(outer(eta[, 1], lambda[1:3, 1]),
+                  outer(eta[, 2], lambda[4:6, 2])), 1e-08)
