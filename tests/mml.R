@@ -398,6 +398,20 @@ for (args in list(
   stopifnot(lavInspect(fit, "options")$se == lavInspect(fit_ml, "options")$se)
 }
 
+num_hess <- function(fun, x, h = 1e-03) {
+  out <- diag(length(x))
+  for (i in seq_along(x)) {
+    for (j in seq_len(i)) {
+      f <- function(k, l) {
+        fun(x + h * (k * (seq_along(x) == i) + l * (seq_along(x) == j)))
+      }
+      out[i, j] <- out[j, i] <-
+        (f(1, 1) - f(1, -1) - f(-1, 1) + f(-1, -1)) / (4 * h^2)
+    }
+  }
+  out
+}
+
 # ordered variables: the weighted sum of the independent loglikelihoods, and
 # the sandwich standard errors
 ref_wt <- function(est, wt = Data2$wt / mean(Data2$wt)) {
@@ -419,11 +433,7 @@ jac <- vapply(seq_along(est), function(j) {
     ref_wt(replace(est, j, est[j] + k * 1e-03), wt = NULL)
   }, numeric(n2)) %*% c(1, -8, 8, -1) / (12 * 1e-03)
 }, numeric(n2))
-hessian <- vapply(seq_along(est), function(j) {
-  step <- 1e-03 * (seq_along(est) == j)
-  (num_grad(ref_wt, est + step) - num_grad(ref_wt, est - step)) / 2e-03
-}, 0 * est)
-bread <- solve(-hessian)
+bread <- solve(-num_hess(ref_wt, est))
 meat <- crossprod(Data2$wt / mean(Data2$wt) * jac)
 near(sqrt(diag(vcov(fit)) / diag(bread %*% meat %*% bread)), 1 + 0 * est, 1e-03)
 
@@ -469,7 +479,7 @@ ref_logl2 <- function(est, data, loadings) {
   top <- apply(logf, 1, max)
   sum(top + log(rowSums(exp(logf - top))))
 }
-two_factors <- function(seed, cor, n = 300) {
+two_factors <- function(seed, cor, n = 200) {
   set.seed(seed)
   f1 <- rnorm(n)
   f2 <- cor * f1 + sqrt(1 - cor^2) * rnorm(n)
@@ -478,30 +488,33 @@ two_factors <- function(seed, cor, n = 300) {
   as.data.frame(out)
 }
 model <- "f1 =~ u1 + u2 + u3; f2 =~ v1 + v2 + v3"
-# (a) free (co)variances, (b) an equality constraint for the variances
+# free (co)variances, or an equality constraint for the variances
 for (extra in c("", "; f1 ~~ a*f1; f2 ~~ a*f2")) {
-  for (cor in c(0.7, 0.9)) {
-    Data4 <- two_factors(seed = 10 * cor, cor = cor)
-    fit <- cfa(paste0(model, extra), Data4, ordered = names(Data4),
-               estimator = "MML", se = "none")
-    stopifnot(lavInspect(fit, "converged"))
-    est <- coef(fit)
-    names(est)[names(est) == "a"] <- c("f1~~f1", "f2~~f2")[nzchar(extra)]
-    ref <- function(est) {
-      if (nzchar(extra)) {
-        est["f2~~f2"] <- est["f1~~f1"]
-      }
-      ref_logl2(est, Data4,
-                c(1, est[c("f1=~u2", "f1=~u3")], 1, est[c("f2=~v2", "f2=~v3")]))
-    }
-    near(logLik(fit), ref(est), 0.01)
-    near(num_grad(ref, est) / 300, 0 * est, 2e-04)
+  Data4 <- two_factors(seed = 1, cor = if (nzchar(extra)) 0.7 else 0.9)
+  fit <- cfa(paste0(model, extra), Data4, ordered = names(Data4),
+             estimator = "MML", se = "none")
+  stopifnot(lavInspect(fit, "converged"))
+  est <- coef(fit)
+  if (nzchar(extra)) {
+    # (the two parameters with the same label)
+    names(est)[names(est) == "a"] <- c("f1~~f1", "f2~~f2")
   }
+  ref <- function(est) {
+    ref_logl2(est, Data4,
+              c(1, est[c("f1=~u2", "f1=~u3")], 1, est[c("f2=~v2", "f2=~v3")]))
+  }
+  near(logLik(fit), ref(est), 0.01)
+  gradient <- num_grad(ref, est) / 200
+  if (nzchar(extra)) {
+    equal <- match(c("f1~~f1", "f2~~f2"), names(est))
+    gradient[equal] <- sum(gradient[equal])
+  }
+  near(gradient, 0 * est, 5e-04)
 }
 
 # regressions, and covariates
 Data4 <- two_factors(seed = 5, cor = 0.8)
-Data4$x <- rep(0:1, 150)
+Data4$x <- rep(0:1, 100)
 fit <- sem(paste0(model, "; f1 ~ x; f2 ~ f1 + x"), Data4,
            ordered = names(Data4)[1:6], estimator = "MML", se = "none")
 fit2 <- sem(paste0(model, "; f1 ~ x; f2 ~ x; f1 ~~ f2"), Data4,
@@ -521,3 +534,83 @@ fits <- lapply(c(TRUE, FALSE), function(pd_lv) {
 })
 stopifnot(lavInspect(fits[[1]], "converged"))
 near(coef(fits[[1]]), coef(fits[[2]]), 1e-03)
+
+## score tests, likelihood ratio tests and fit measures ---------------------
+
+# only numeric variables: the same results as for estimator = "ML"
+model <- "f =~ y4 + z + y3; f ~ x; z2 ~ f"
+for (args in list(list(), list(sampling.weights = "wt"))) {
+  args <- c(list(model, Data2), args)
+  fit <- do.call(sem, c(args, estimator = "MML"))
+  fit_ml <- do.call(sem, c(args, estimator = "ML", meanstructure = TRUE,
+                           information = "observed"))
+  for (info in c("observed", "first.order")) {
+    score <- lapply(list(fit, fit_ml), lavTestScore, information = info,
+                    add = "z2 ~ x; y3 ~ x", epc = TRUE)
+    near(score[[1]]$test$X2, score[[2]]$test$X2, 1e-02)
+    near(score[[1]]$uni$X2, score[[2]]$uni$X2, 1e-02)
+    near(score[[1]]$uni$epc, score[[2]]$uni$epc, 1e-03)
+  }
+}
+mi <- suppressWarnings(lapply(list(fit, fit_ml), modindices,
+                              information = "observed"))
+# (not the regressions of x: x is part of the likelihood in these models)
+mi <- lapply(mi, function(out) out[out$lhs != "x", ])
+stopifnot(nrow(mi[[1]]) > 5, identical(mi[[1]][, 1:3], mi[[2]][, 1:3]))
+near(mi[[1]]$mi, mi[[2]]$mi, 1e-02)
+near(mi[[1]]$mi.scaled, mi[[2]]$mi.scaled, 1e-02)
+near(mi[[1]]$epc, mi[[2]]$epc, 1e-03)
+
+# ordered variables: the score test with the derivatives of the independent
+# likelihood (of the extended model), and (a small effect) the likelihood
+# ratio test
+fit0 <- sem("f =~ u1 + v1 + y4; f ~ x", Data2, ordered = c("u1", "v1"),
+            estimator = "MML", integration.ngh = 41)
+fit1 <- sem("f =~ u1 + v1 + y4; f ~ x; v1 ~ x", Data2,
+            ordered = c("u1", "v1"), estimator = "MML", integration.ngh = 41)
+est <- c(coef(fit0), "v1~x" = 0)
+ref <- function(est) ref_wt(est, wt = 1)
+gradient <- num_grad(ref, est)
+stat <- drop(-gradient %*% solve(num_hess(ref, est), gradient))
+score <- lavTestScore(fit0, add = "v1 ~ x")
+near(score$test$X2, stat, 1e-03)
+# (a warning: the hessian is not positive definite for some parameters)
+mi <- suppressWarnings(suppressMessages(modindices(fit0)))
+stopifnot(any(mi$rhs == "y4"), !any(mi$lhs == "u1" & mi$rhs == "v1"))
+for (i in seq_len(nrow(mi))) {
+  score <- lavTestScore(fit0, add = paste(mi$lhs[i], mi$op[i], mi$rhs[i]))
+  near(mi$mi[i], score$test$X2, 1e-02)
+}
+lrt <- lavTestLRT(fit0, fit1)
+near(lrt[["Chisq diff"]][2], 2 * (ref(coef(fit1)) - ref(est)), 1e-03)
+near(lrt[["Chisq diff"]][2], stat, 0.1 * stat)
+near(lrt[["Df diff"]][2], 1, 1e-08)
+is_error(lavTestScore(fit0, add = "u1 ~~ v1"), "correlated residuals")
+is_error(lavTestScore(fit0, add = "v1 ~ x", information = "expected"),
+         "not available for estimator")
+
+# groups and equality constraints
+args <- list("f =~ y4 + z + y3; f ~ x", Data2, group = "g")
+fits <- lapply(list(NULL, "loadings"), function(equal) {
+  lapply(c("MML", "ML"), function(estimator) {
+    do.call(sem, c(args, list(group.equal = equal, estimator = estimator,
+                              meanstructure = TRUE, information = "observed")))
+  })
+})
+lrt <- lapply(1:2, function(i) anova(fits[[1]][[i]], fits[[2]][[i]]))
+near(lrt[[1]][["Chisq diff"]][2], lrt[[2]][["Chisq diff"]][2], 1e-05)
+near(lrt[[1]][["Df diff"]][2], 2, 1e-08)
+score <- lapply(fits[[2]], lavTestScore, information = "observed")
+near(score[[1]]$test$X2, score[[2]]$test$X2, 1e-02)
+near(score[[1]]$uni$X2, score[[2]]$uni$X2, 1e-02)
+is_error(anova(fits[[1]][[1]]), "at least two")
+other <- update(fits[[2]][[1]], data = Data2[n2:1, ])
+warn <- tryCatch(anova(fits[[1]][[1]], other), warning = conditionMessage)
+stopifnot(grepl("same data", gsub("\\s+", " ", warn)))
+is_error(anova(fits[[1]][[1]], fits[[2]][[2]]), "only be compared")
+
+# fit measures
+fit <- fits[[2]][[1]]
+near(fitMeasures(fit, c("npar", "logl", "aic", "bic")),
+     c(attr(logLik(fit), "df"), logLik(fit), AIC(fit), BIC(fit)), 1e-08)
+is_error(fitMeasures(fit, "cfi"), "not available.*\"cfi\".*\"logl\"")

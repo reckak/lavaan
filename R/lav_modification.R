@@ -127,14 +127,42 @@ modindices <- function(object,
     }
   }
 
+  mml_flag <- object@Model@estimator == "MML"
+  if (mml_flag) {
+    # there are no scaling factors
+    full <- full[full$op != "~*~", , drop = FALSE]
+  }
+
   fit <- lav_object_extended(object,
     add = full, all_free = TRUE, free_exo = !x_fixed
   )
+  # MML: remove the parameters for which there is no marginal likelihood
+  mml_bad <- integer(0L)
+  if (mml_flag) {
+    bad <- lav_mml_bad_candidates(fit)
+    if (any(bad)) {
+      lav_msg_note(gettextf(
+        "The marginal likelihood (estimator = %s) is not available for all the
+         extended models: the parameters that result in correlated residuals of
+         ordered variables are not in the list.", dQuote("MML")))
+      row_id <- function(x) paste(x$lhs, x$op, x$rhs, x$block)
+      full <- full[!row_id(full) %in% row_id(fit@ParTable)[bad], , drop = FALSE]
+      fit <- lav_object_extended(object,
+        add = full, all_free = TRUE, free_exo = !x_fixed
+      )
+      # (the ones that are fixed in the model syntax are still there)
+      mml_bad <- fit@ParTable$free[lav_mml_bad_candidates(fit)]
+    }
+  }
   list_1 <- fit@ParTable
 
 
   # compute gradient 'extended model'
   score <- lavTech(fit, "gradient.logl")
+  if (mml_flag) {
+    # from the total to the unit scale (as the information)
+    score <- score / object@SampleStats@ntotal
+  }
 
   # Saris, Satorra & Sorbom 1987
   # partition Q into Q_11, Q_22 and Q_12/Q_21
@@ -187,12 +215,36 @@ modindices <- function(object,
 
   # the diagonal of i11 - i12 %*% i22_inv %*% i21
   v_diag <- i11_diag - rowSums((i12 %*% i22_inv) * i12)
+  # MML: the hessian may have a negative eigenvalue (the estimates are not a
+  # maximum of the extended model); this is often a parameter with a large
+  # effect: do not remove it silently (the parameters that are fixed in the
+  # model are often not identified: a zero eigenvalue)
+  if (mml_flag) {
+    neg_idx <- setdiff(
+      extra_idx[which(v_diag < -1e-04 * i11_diag)], mml_bad
+    )
+    row_idx <- match(neg_idx, list_1$free)
+    neg_names <- setdiff(
+      paste(list_1$lhs, list_1$op, list_1$rhs)[row_idx],
+      paste(object@ParTable$lhs, object@ParTable$op, object@ParTable$rhs)
+    )
+    if (length(neg_names) > 0L) {
+      lav_msg_warn(gettextf(
+        "The modification index is not available (NA) for: %1$s; the
+         information matrix of the extended model, evaluated at the estimates of
+         this model, has a negative eigenvalue. Use %2$s, or fit both models and
+         compare their loglikelihoods with %3$s.",
+        lav_msg_view(neg_names, "none"), "information = \"first.order\"",
+        "lavTestLRT()"))
+    }
+  }
   # dirty hack: catch very small or negative values in diag(V)
   # this is needed eg when parameters are not identified if freed-up;
   idx <- which(v_diag < .Machine$double.eps^(1 / 3)) # was 1/2 <0.6-14
   if (length(idx) > 0L) {
     v_diag[idx] <- as.numeric(NA)
   }
+  v_diag[extra_idx %in% mml_bad] <- as.numeric(NA)
 
   # create and fill in mi
   if (object@Data@nlevels == 1L) {

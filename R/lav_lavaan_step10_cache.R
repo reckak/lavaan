@@ -368,7 +368,11 @@ lav_step10_cache <- function(slot_cache = NULL,
 
   # If estimator = MML, store Gauss-Hermite nodes/weights
   if (lavoptions$estimator == "MML") {
-    lav_mml_check(lavmodel = lavmodel, lavdata = lavdata)
+    # (an extended model, see lav_object_extended(), has the cache of the
+    # model that was fitted: it is checked later)
+    if (is.null(slot_cache)) {
+      lav_mml_check(lavmodel = lavmodel, lavdata = lavdata)
+    }
     for (g in 1:lavdata@ngroups) {
       # count only the ones with non-normal indicators
       # nfac <- lavpta$nfac.nonnormal[[g]]

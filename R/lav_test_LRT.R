@@ -114,6 +114,12 @@ lavTestLRT <- function(object, ..., method = "default", test = "default",   # no
 
   # shortcut for single argument (just plain LRT)
   if (!any(modp) && !user_h1_exists) {
+    if (estimator == "MML") {
+      lav_msg_stop(gettextf(
+        "There is no chi-square test statistic for estimator = %s; provide at
+         least two (nested) models to compare their loglikelihoods.",
+        dQuote("MML")))
+    }
     if (lav_object_casewise_flag(object)) {
       lav_msg_stop(gettext(
         "no chi-square test statistic exists for casewise-likelihood models
@@ -158,6 +164,15 @@ lavTestLRT <- function(object, ..., method = "default", test = "default",   # no
   casewise_flags <- vapply(mods, lav_object_casewise_flag, logical(1L))
   if (any(casewise_flags)) {
     return(lav_test_lrt_loglik(mods, casewise_flags = casewise_flags))
+  }
+
+  # MML: no chi-square test statistics either
+  mml_flags <- vapply(mods, function(x) x@Options$estimator == "MML",
+                      logical(1L))
+  if (any(mml_flags)) {
+    lav_test_lrt_mml_check(mods, mml_flags = mml_flags)
+    return(lav_test_lrt_loglik(mods, casewise_flags = mml_flags,
+                               type = gettext("marginal")))
   }
 
   # put them in order (using degrees of freedom)
@@ -1067,12 +1082,69 @@ lav_test_lrt_fmg <- function(mods, test = "pall_ug_ml", method = "default",
 }
 
 
+# estimator = "MML": can the (marginal) loglikelihoods be compared?
+lav_test_lrt_mml_check <- function(mods, mml_flags = NULL) {
+  if (!all(mml_flags)) {
+    lav_msg_stop(gettextf(
+      "Models with estimator = %1$s can only be compared with each other; other
+       estimator(s) used for: %2$s.", dQuote("MML"),
+      lav_msg_view(names(mods)[!mml_flags], "none")))
+  }
+
+  # the same function: the link, the quadrature nodes, and conditional on x or
+  # not (fixed.x is always FALSE if there are no x variables)
+  ov_names <- unique(lapply(mods, function(x) sort(lav_object_vnames(x))))
+  for (what in c("link", "integration.ngh",
+                 if (length(ov_names) == 1L) "fixed.x")) {
+    value <- lapply(mods, function(x) x@Options[[what]])
+    if (length(unique(value)) > 1L) {
+      lav_msg_warn(gettextf(
+        "The loglikelihoods can not be compared: the value of the option %s
+         differs across the models.", gsub(".", "_", what, fixed = TRUE)))
+    }
+  }
+
+  # the same data (the order of the variables may be different; there is
+  # another warning if some variables are not in all models)
+  data_all <- lapply(mods, function(x) {
+    lapply(seq_len(x@Data@ngroups), function(g) {
+      out <- cbind(x@Data@X[[g]], x@Data@eXo[[g]])
+      colnames(out) <- c(
+        x@Data@ov.names[[g]],
+        if (!is.null(x@Data@eXo[[g]])) x@Data@ov.names.x[[g]]
+      )
+      cbind(out, .wt. = x@Data@weights[[g]])
+    })
+  })
+  same <- vapply(data_all, function(x) {
+    length(x) == length(data_all[[1L]]) && all(mapply(function(a, b) {
+      both <- intersect(colnames(a), colnames(b))
+      isTRUE(all.equal(a[, both], b[, both]))
+    }, x, data_all[[1L]]))
+  }, logical(1L))
+  if (!all(same)) {
+    lav_msg_warn(gettext(
+      "The models were not fitted to the same data (or groups): the likelihood
+       ratio test is invalid."))
+  }
+
+  if (length(mods[[1L]]@Data@sampling.weights) > 0L) {
+    lav_msg_warn(gettextf(
+      "The likelihood ratio test does not take into account the variability of
+       the sampling weights; use %s with robust standard errors instead.",
+      "lavTestWald()"))
+  }
+  invisible(NULL)
+}
+
 # likelihood ratio test(s) based on the loglikelihoods of the models
-# (casewise model classes, where no chi-square test statistic exists):
+# (casewise model classes and estimator = "MML", where no chi-square test
+# statistic exists):
 # the models are ordered by their number of free parameters; each pair of
 # consecutive models is compared by 2 * (logl_larger - logl_smaller) on
 # npar_larger - npar_smaller degrees of freedom
-lav_test_lrt_loglik <- function(mods, casewise_flags = NULL) {
+lav_test_lrt_loglik <- function(mods, casewise_flags = NULL,
+                                type = gettext("casewise")) {
   if (is.null(casewise_flags)) {
     casewise_flags <- vapply(mods, lav_object_casewise_flag, logical(1L))
   }
@@ -1149,7 +1221,7 @@ lav_test_lrt_loglik <- function(mods, casewise_flags = NULL) {
     check.names = FALSE
   )
   attr(val, "heading") <- paste0(
-    "\n", gettext("Likelihood Ratio Test (casewise loglikelihoods)"), "\n")
+    "\n", gettextf("Likelihood Ratio Test (%s loglikelihoods)", type), "\n")
   attr(val, "type") <- "Chisq"
   attr(val, "method") <- "standard"
   attr(val, "test") <- "standard"

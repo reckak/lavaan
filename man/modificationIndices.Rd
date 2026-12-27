@@ -43,7 +43,15 @@ the restricted model), but the observed information of the saturated (h1)
 model, pre- and post-multiplied by the jacobian of the model (see the
 \code{observed_information} option in \code{\link{lavOptions}}). If the
 \code{information} option was used when the model was fitted, that type of
-information is used.}
+information is used.
+For \code{estimator = "MML"}, there is no saturated model: the default is the
+\code{"observed"} information (the hessian of the marginal likelihood), and
+the only alternative is \code{"first.order"}. If the hessian has a negative
+eigenvalue in the estimates of the restricted model (this is possible if the
+effect is large), the test statistic is \code{NA}, with a warning. The score
+tests are only available if the marginal likelihood is available for the
+extended model (residual
+covariances of ordered variables are not in the list).}
 \item{power}{If \code{TRUE}, the (post-hoc) power is computed for each
 modification index, using the values of \code{delta} and \code{alpha}.}
 \item{delta}{The value of the effect size, as used in the post-hoc power

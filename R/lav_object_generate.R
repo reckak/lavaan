@@ -329,6 +329,10 @@ lav_object_extended <- function(object, add = NULL,
     if (!free_exo) {
       non_free_idx <- non_free_idx[partable$exo[non_free_idx] != 1L]
     }
+    if (object@Model@estimator == "MML") {
+      # there are no scaling factors
+      non_free_idx <- non_free_idx[partable$op[non_free_idx] != "~*~"]
+    }
     partable$free[non_free_idx] <- 1L
     partable$user[non_free_idx] <- 10L
   }

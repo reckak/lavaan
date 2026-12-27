@@ -567,8 +567,10 @@ lav_mml_check <- function(lavmodel = NULL, lavdata = NULL) {
 
 # the reason, or NULL. To find out if some of the residuals are correlated, the
 # free parameters get arbitrary (but different) values: a covariance is only
-# zero for these values if it is always zero
-lav_mml_not_available <- function(lavmodel = NULL, lavdata = NULL) {
+# zero for these values if it is always zero; the free parameters 'fixed_idx'
+# keep their values
+lav_mml_not_available <- function(lavmodel = NULL, lavdata = NULL,
+                                  fixed_idx = integer(0L)) {
   if (lavdata@nlevels > 1L) {
     return(gettext("for multilevel data"))
   }
@@ -593,7 +595,9 @@ lav_mml_not_available <- function(lavmodel = NULL, lavdata = NULL) {
         (length(m_idx) > 0L || any(glist[[mm]] != 1))) {
       return(gettext("if there are scaling factors (~*~)"))
     }
-    glist[[mm]][m_idx] <- value[lavmodel@x.free.idx[[mm]]]
+    keep <- !lavmodel@x.free.idx[[mm]] %in% fixed_idx
+    m_idx <- m_idx[keep]
+    glist[[mm]][m_idx] <- value[lavmodel@x.free.idx[[mm]][keep]]
     if (names(glist)[mm] %in% c("theta", "psi")) {
       diag_idx <- intersect(m_idx, lav_mat_diag_idx(ncol(glist[[mm]])))
       glist[[mm]][diag_idx] <- glist[[mm]][diag_idx] + 1
@@ -667,4 +671,19 @@ lav_mml_not_available <- function(lavmodel = NULL, lavdata = NULL) {
   }
 
   NULL
+}
+
+# modindices(): the parameters that are added to the model one by one
+# (user = 10L in the parameter table of the extended model): for which of them
+# is the marginal likelihood not available? (a logical value for each row of
+# the parameter table)
+lav_mml_bad_candidates <- function(object = NULL) {
+  partable <- object@ParTable
+  extra_idx <- partable$free[partable$user == 10L & partable$free > 0L]
+  vapply(seq_along(partable$lhs), function(i) {
+    partable$free[i] %in% extra_idx && !is.null(lav_mml_not_available(
+      lavmodel = object@Model, lavdata = object@Data,
+      fixed_idx = setdiff(extra_idx, partable$free[i])
+    ))
+  }, logical(1L))
 }
