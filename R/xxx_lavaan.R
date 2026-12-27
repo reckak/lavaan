@@ -392,6 +392,14 @@ lavaan <- function(
   if (!lavoptions$fixed.x) {
     ov_names_x <- character(0L)
   }
+  # conditional.x = TRUE: use the order of the variables in the model
+  if (lavoptions$conditional.x && length(ov_names_l) > 0L) {
+    temp <- lav_step01_ovnames_condx(
+      ov_names_l = ov_names_l, ov_names_x = ov_names_x
+    )
+    ov_names_l <- temp$ov_names_l
+    ov_names_x <- temp$ov_names_x
+  }
   timing <- lav_add_timing(timing, "Options")
 
   # ------------ external estimation backend ------------
