@@ -811,3 +811,51 @@ stopifnot(
   grepl("newdata has no rows",
         message_of(lavPredict(fit3, newdata = dat2[0, ])))
 )
+
+## 23. mdist: very improbable response patterns -------------------------------
+
+# one factor: given the factor, the latent responses are independent
+# (truncated) normal variables; integrate over the factor
+items <- paste0("y", 1:8)
+mdist_exact <- function(y, lambda) {
+  eta <- seq(-9, 9, 0.001)
+  s <- sqrt(1 - lambda^2)
+  w <- solve(tcrossprod(rep(lambda, 8)) + diag(s^2, 8), rep(lambda, 8))
+  logp <- dnorm(eta, log = TRUE)
+  m <- v <- 0 # the mean and the variance of the factor score, given eta
+  for (j in 1:8) {
+    a <- (c(-Inf, t4, Inf)[y[j]] - lambda * eta) / s
+    b <- (c(-Inf, t4, Inf)[y[j] + 1] - lambda * eta) / s
+    lp <- log_interval(a, b)
+    da <- exp(dnorm(a, log = TRUE) - lp)
+    db <- exp(dnorm(b, log = TRUE) - lp)
+    a[is.infinite(a)] <- 0
+    b[is.infinite(b)] <- 0
+    m <- m + w[j] * (lambda * eta + s * (da - db))
+    v <- v + w[j]^2 * s^2 * (1 + a * da - b * db - (da - db)^2)
+    logp <- logp + lp
+  }
+  p <- exp(logp - max(logp))
+  sum(p * (m^2 + v)) / sum(p) / (lambda * sum(w))
+}
+pat <- rbind(c(1, 1, 1, 1, 1, 1, 1, 4), c(4, 4, 4, 4, 4, 4, 4, 1),
+             c(1, 1, 1, 1, 4, 4, 4, 4), c(2, 2, 2, 2, 2, 2, 4, 2),
+             c(2, 1, 2, 3, 2, 1, 2, 2))
+colnames(pat) <- items
+for (lambda in c(0.7, 0.97)) {
+  model <- paste(
+    paste("f =~", paste0(lambda, "*", items, collapse = " + ")),
+    paste0(items, " | ", t4[1], "*t1 + ", t4[2], "*t2 + ", t4[3], "*t3",
+           collapse = "\n"),
+    sep = "\n"
+  )
+  dat <- as.data.frame(matrix(rep_len(1:4, 8 * 40), 40))
+  names(dat) <- items
+  fit <- suppressWarnings(cfa(model, dat, ordered = items, std.lv = TRUE,
+                              do.fit = FALSE))
+  set.seed(1)
+  s <- lavPredict(fit, newdata = as.data.frame(pat), mdist = TRUE,
+                  mdist_draws = 20000)
+  ref <- apply(pat, 1, mdist_exact, lambda = lambda)
+  check(attr(s, "mdist")[[1]], ref, 0.03)
+}

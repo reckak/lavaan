@@ -353,12 +353,24 @@ lav_predict_mdist_cat_group <- function(x = NULL, sigma = NULL, mu = NULL,
       up_j <- (up_i[j] - m) / ljj
       plo <- pnorm(lo_j)
       pup <- pnorm(up_j)
-      logw <- logw + log(pup - plo)
-      u01 <- plo + runif(ndraws) * (pup - plo)
+      logp <- log(pup - plo)
+      u_j <- runif(ndraws)
+      u01 <- plo + u_j * (pup - plo)
       # guard against numerical under/overflow in the extreme tails: keep
       # u01 strictly inside (0, 1), and the draw inside its bounds
       u01 <- pmin(pmax(u01, 1e-12), 1 - 1e-12)
-      emat[, j] <- pmin(pmax(qnorm(u01), lo_j), up_j)
+      eta_j <- qnorm(u01)
+      # very improbable intervals: the above is not accurate enough
+      small_idx <- which(!(pup - plo >= 1e-10))
+      if (length(small_idx) > 0L) {
+        tmp <- lav_predict_mdist_tail(
+          zl = lo_j[small_idx], zu = up_j[small_idx], u = u_j[small_idx]
+        )
+        logp[small_idx] <- tmp$logp
+        eta_j[small_idx] <- tmp$z
+      }
+      logw <- logw + logp
+      emat[, j] <- pmin(pmax(eta_j, lo_j), up_j)
     }
 
     # normalized importance weights (log-scale to avoid underflow when the
@@ -397,4 +409,22 @@ lav_predict_mdist_cat_group <- function(x = NULL, sigma = NULL, mu = NULL,
   }
 
   ret
+}
+
+# very improbable intervals (elementwise): the log of the probability
+# P(zl < z < zu), and the quantile 'u' of the standard normal distribution
+# truncated to [zl, zu]; computed on the log scale, and in the lower tail
+# (after a reflection, if zl > 0)
+lav_predict_mdist_tail <- function(zl = NULL, zu = NULL, u = NULL) {
+  flip <- zl > 0
+  sgn <- 1 - 2 * flip
+  a <- ifelse(flip, -zu, zl)
+  b <- ifelse(flip, -zl, zu)
+  u <- ifelse(flip, 1 - u, u)
+  log_b <- pnorm(b, log.p = TRUE)
+  ratio <- exp(pnorm(a, log.p = TRUE) - log_b)
+  list(
+    logp = lav_predict_log_prob_interval(zl = zl, zu = zu),
+    z = sgn * qnorm(log_b + log(ratio + u * (1 - ratio)), log.p = TRUE)
+  )
 }
