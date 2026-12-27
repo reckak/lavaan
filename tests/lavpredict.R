@@ -1884,3 +1884,340 @@ for (type in c("lv", "yhat")) {
 # level = 1: one row per case, as before
 s <- lavPredict(fits[[2]], assemble = TRUE)
 check(s$fw[dat$g == "a"], lavPredict(fits[[2]])$a, 1e-12)
+
+## 42. composites with very different scales ----------------------------------
+
+# the scores are weighted sums of the indicators, for every scale; the
+# (co)variances and the means of the indicators are the sample values
+w <- cbind(c(1, 0.5, 0.3, 0, 0, 0), c(0, 0, 0, 1, 0.4, 0.8))
+x_names <- paste0("x", 1:6)
+fixed <- function(lhs, op, value, rhs) {
+  paste0(lhs, op, sprintf("%.17g", value), "*", rhs, collapse = "\n")
+}
+for (k in c(1e-08, 1e-05, 1, 1e+05, 1e+08)) {
+  dat <- HS
+  dat[x_names[4:6]] <- k * dat[x_names[4:6]]
+  y <- as.matrix(dat[x_names])
+  s <- y %*% w
+  sds <- apply(s, 2, sd)
+  idx <- rbind(cbind(1:3, 1:3), cbind(4:6, 4:6), c(1, 2), c(1, 3), c(2, 3),
+               c(4, 5), c(4, 6), c(5, 6))
+  model <- paste(sep = "\n",
+    "c1 <~ 1*x1 + 0.5*x2 + 0.3*x3 \n c2 <~ 1*x4 + 0.4*x5 + 0.8*x6",
+    "x7 + x8 ~ c1 + c2",
+    fixed(x_names[idx[, 1]], "~~", cov(y)[idx], x_names[idx[, 2]]),
+    fixed(x_names, "~", colMeans(y), "1"),
+    fixed("c1", "~~", cov(s)[1, 2], "c2")
+  )
+  fit <- sem_fast(model, dat, meanstructure = TRUE, do.fit = FALSE)
+  slopes <- t(w) %*% cov(y) * (t(w) != 0) / sds^2
+  yhat <- t(colMeans(y) + t(slopes) %*% (t(s) - colMeans(s)))
+  for (method in c("EBM", "ML")) {
+    check(t(t(lavPredict(fit, method = method)) / sds), t(t(s) / sds), 1e-10)
+    pred <- lavPredict(fit, method = method, type = "yhat")
+    check(t(t(pred[, 1:6]) / apply(y, 2, sd)), t(t(yhat) / apply(y, 2, sd)),
+          1e-10)
+  }
+}
+
+## 43. composites with ordered indicators -------------------------------------
+
+n <- 300
+v <- matrix(c(1, 0.5, 0.3, 0.5, 1, 0.4, 0.3, 0.4, 1), 3)
+x <- matrix(rnorm(3 * n), n) %*% chol(v)
+f <- drop(x %*% c(1, 0.8, 0.6))
+dat <- data.frame(x, 0.5 * f + rnorm(n), 0.4 * f + rnorm(n))
+names(dat) <- c("x1", "x2", "x3", "y1", "y2")
+ord <- dat
+ord[1:3] <- lapply(ord[1:3], function(x) findInterval(x, c(-1, 0, 1)) + 1L)
+
+# Gauss-Legendre nodes and weights on (a, b)
+legendre <- function(a, b, n = 30) {
+  i <- seq_len(n - 1)
+  m <- matrix(0, n, n)
+  m[cbind(i, i + 1)] <- m[cbind(i + 1, i)] <- i / sqrt(4 * i^2 - 1)
+  e <- eigen(m, symmetric = TRUE)
+  list(x = a + (b - a) * (e$values + 1) / 2, w = (b - a) * e$vectors[1, ]^2)
+}
+# the parameters, the limits of the latent responses for one case, and the
+# log-density of the other variables, given the composite
+comp_case <- function(fit, y) {
+  est <- lavInspect(fit, "est")
+  x_names <- rownames(est$wmat)[est$wmat[, "c1"] != 0]
+  tau <- function(v) {
+    c(-Inf, est$tau[startsWith(rownames(est$tau), paste0(v, "|")), 1], Inf)
+  }
+  y <- unlist(y)
+  lim <- vapply(x_names, function(v) {
+    if (is.na(y[v])) c(-Inf, Inf)
+    else if (v %in% lavNames(fit, "ov.ord")) tau(v)[y[v] + 0:1]
+    else rep(y[v], 2)
+  }, c(0, 0))
+  dep <- intersect(c("y1", "y2"), names(y)[!is.na(y)])
+  a <- est$alpha[dep, 1]
+  b <- est$beta[dep, "c1"]
+  v_inv <- if (length(dep) > 0) solve(est$psi[dep, dep])
+  list(lim = lim, w = est$wmat[x_names, "c1"],
+       v = unclass(est$theta)[x_names, x_names, drop = FALSE],
+       mu = est$nu[x_names, 1],
+       log_dep = function(c) {
+         vapply(c, function(c) {
+           r <- y[dep] - a - b * c
+           if (length(dep) > 0) -0.5 * sum(r * (v_inv %*% r)) else 0
+         }, 0)
+       })
+}
+# posterior mean and standard deviation: integrate over the latent responses
+comp_mean <- function(k) {
+  nodes <- lapply(seq_along(k$w), function(j) {
+    if (k$lim[1, j] == k$lim[2, j]) return(list(x = k$lim[1, j], w = 1))
+    sd <- sqrt(k$v[j, j])
+    legendre(max(k$lim[1, j], k$mu[j] - 7 * sd),
+             min(k$lim[2, j], k$mu[j] + 7 * sd))
+  })
+  x <- as.matrix(expand.grid(lapply(nodes, "[[", "x")))
+  p <- apply(expand.grid(lapply(nodes, "[[", "w")), 1, prod)
+  dev <- t(t(x) - k$mu)
+  c <- drop(x %*% k$w)
+  u <- match(c, unique(c))
+  lp <- k$log_dep(unique(c))[u] - 0.5 * rowSums((dev %*% solve(k$v)) * dev)
+  p <- p * exp(lp - max(lp))
+  p <- p / sum(p)
+  m <- sum(p * c)
+  c(m, sqrt(sum(p * (c - m)^2)))
+}
+# three ordered indicators: the log-posterior of the composite, or its
+# log-likelihood (ml = TRUE)
+comp_log <- function(c, k, ml = FALSE) {
+  s <- k$v - tcrossprod(k$v %*% k$w) / sum(k$w * (k$v %*% k$w))
+  m <- drop(k$v %*% k$w) * c / sum(k$w * (k$v %*% k$w)) # (zero means)
+  g <- s[1, 2] / s[1, 1]
+  s2 <- sqrt(s[2, 2] - g * s[1, 2])
+  inner <- function(x1) { # x2 is limited by its own limits, and those of x3
+    rest <- c - k$w[1] * x1
+    lo <- pmax(k$lim[1, 2], (rest - k$w[3] * k$lim[2, 3]) / k$w[2])
+    up <- pmin(k$lim[2, 2], (rest - k$w[3] * k$lim[1, 3]) / k$w[2])
+    m2 <- m[2] + g * (x1 - m[1])
+    dnorm(x1, m[1], sqrt(s[1, 1])) *
+      pmax(pnorm((up - m2) / s2) - pnorm((lo - m2) / s2), 0)
+  }
+  # the values of x1 where 'inner' is not smooth
+  cuts <- (c - outer(k$w[2] * k$lim[, 2], k$w[3] * k$lim[, 3], "+")) / k$w[1]
+  a <- max(k$lim[1, 1], m[1] - 8 * sqrt(s[1, 1]))
+  b <- min(k$lim[2, 1], m[1] + 8 * sqrt(s[1, 1]))
+  cuts <- sort(c(a, pmin(pmax(cuts[is.finite(cuts)], a), b), b))
+  p <- sum(vapply(seq_along(cuts)[-1], function(i) {
+    q <- legendre(cuts[i - 1], cuts[i])
+    sum(q$w * inner(q$x))
+  }, 0))
+  prior <- if (ml) 0 else -0.5 * c^2 / sum(k$w * (k$v %*% k$w))
+  log(p) + prior + k$log_dep(c)
+}
+
+mod <- "c1 <~ x1 + x2 + x3 \n y1 ~ c1 \n y2 ~ c1"
+new <- ord[1:12, ]
+new[9, c("y1", "y2")] <- NA
+new[10, "x2"] <- NA
+new[11, c("x1", "x3", "y1")] <- NA
+new[12, ] <- list(4, 4, 4, NA, NA)
+fit_ord <- function(model, dat, ordered) {
+  suppressWarnings(sem(model, dat, ordered = ordered, missing = "pairwise"))
+}
+pred <- function(fit, new, method, ...) {
+  s <- suppressWarnings(
+    lavPredict(fit, newdata = new, method = method, se = "standard", ...)
+  )
+  cbind(unclass(s), attr(s, "se")[[1]])
+}
+fit <- fit_ord(mod, ord, c("x1", "x2", "x3"))
+# posterior means
+ref <- t(vapply(1:12, function(i) comp_mean(comp_case(fit, new[i, ])), c(0, 0)))
+check(pred(fit, new, "EAP"), ref, 3e-03)
+# posterior modes and ML scores: the derivative is zero, and the curvature
+for (ml in c(FALSE, TRUE)) {
+  s <- pred(fit, new, if (ml) "ML" else "EBM")
+  if (ml) stopifnot(s[12, 1] == Inf, is.na(s[12, 2]))
+  for (i in 1:9) {
+    # (a small step: the second derivative is not continuous)
+    f <- vapply(s[i, 1] + c(-1e-04, 0, 1e-04), comp_log, 0,
+                k = comp_case(fit, new[i, ]), ml = ml)
+    h <- -(f[1] - 2 * f[2] + f[3]) / 1e-08
+    stopifnot(abs(f[3] - f[1]) / 2e-04 / h < 1e-03,
+              abs(s[i, 2] - 1 / sqrt(h)) < 1e-03)
+  }
+}
+# the predicted values are based on these scores
+est <- lavInspect(fit, "est")
+b <- drop(est$theta[1:3, 1:3] %*% est$wmat[1:3, 1]) / est$psi[1, 1]
+s <- lavPredict(fit)
+yhat <- lavPredict(fit, type = "yhat")
+check(yhat[, 1:3], s %*% b, 1e-08)
+# numeric indicators, one or two indicators
+mixed <- transform(ord, x2 = dat$x2)
+fit2 <- fit_ord(mod, mixed, c("x1", "x3"))
+new2 <- mixed[1:8, ]
+new2$x3[7] <- NA
+new2$x2[8] <- NA
+check(pred(fit2, new2, "EAP"), t(vapply(1:8, function(i) {
+  comp_mean(comp_case(fit2, new2[i, ]))
+}, c(0, 0))), 3e-03)
+for (rhs in c("x1 + x2", "x1")) {
+  fit3 <- fit_ord(paste("c1 <~", rhs, "\n y1 ~ c1 \n y2 ~ c1"), ord,
+                  c("x1", "x2"))
+  ref <- t(vapply(1:8, function(i) comp_mean(comp_case(fit3, ord[i, ])),
+                  c(0, 0)))
+  check(pred(fit3, ord[1:8, ], "EAP"), ref, 3e-03)
+  # the posterior distribution has a single mode, within the limits
+  s <- pred(fit3, ord[1:8, ], "EBM")[, 1]
+  stopifnot(all(abs(s - ref[, 1]) < 2 * ref[, 2]))
+}
+# (the last model, with a single indicator) the mode is the mode for the other
+# variables, or the nearest threshold
+for (i in 1:8) {
+  k <- comp_case(fit3, ord[i, ])
+  o <- optimize(function(c) k$log_dep(c) - 0.5 * c^2 / k$v[1], pmax(pmin(
+    k$lim[, 1], 9), -9), maximum = TRUE, tol = 1e-09)$maximum
+  stopifnot(abs(s[i] - o) < 1e-05)
+}
+# only numeric indicators: the scores are known
+part <- transform(ord, y1 = findInterval(y1, c(-1, 1)) + 1L)
+part[1:3] <- dat[1:3]
+fit4 <- fit_ord(mod, part, "y1")
+for (method in c("EBM", "ML", "EAP")) {
+  check(suppressWarnings(lavPredict(fit4, method = method)),
+        as.matrix(part[1:3]) %*% lavInspect(fit4, "est")$wmat[1:3, 1], 1e-08)
+}
+
+# several composites and a factor, known parameters: if the data are from the
+# model, the EAP scores have the smallest errors, and the posterior standard
+# deviations are correct
+n <- 1500
+t1 <- matrix(c(1, 0.5, 0.5, 1), 2)
+draw <- function(c) { # two indicators, given their (unweighted) sum
+  c / 2 + outer(rnorm(n, 0, 0.5), c(1, -1))
+}
+c1 <- rnorm(n, 0, sqrt(3))
+c2 <- 0.5 * c1 + rnorm(n, 0, sqrt(3 - 0.75))
+f <- 0.4 * c1 + 0.3 * c2 + rnorm(n)
+dat <- data.frame(draw(c1), draw(c2),
+                  outer(f, c(1, 1, 1)) + matrix(rnorm(3 * n), n))
+names(dat) <- c("x1", "x2", "x3", "x4", "y1", "y2", "y3")
+dat[1:4] <- lapply(dat[1:4], function(x) findInterval(x, c(-0.8, 0.8)) + 1L)
+fit <- suppressWarnings(sem(paste(
+  "c1 <~ 1*x1 + 1*x2 \n c2 <~ 1*x3 + 1*x4 \n x1 ~~ 0.5*x2 \n x3 ~~ 0.5*x4
+  f =~ 1*y1 + 1*y2 + 1*y3 \n c2 ~ 0.5*c1 \n f ~ 0.4*c1 + 0.3*c2 \n f ~~ 1*f
+  y1 ~~ 1*y1 \n y2 ~~ 1*y2 \n y3 ~~ 1*y3 \n y1 + y2 + y3 ~ 0*1 \n",
+  paste0("x", 1:4, " | -0.8*t1 + 0.8*t2", collapse = "\n")
+), dat, ordered = paste0("x", 1:4), do.fit = FALSE))
+true <- cbind(c1, c2, f)
+eap <- lavPredict(fit, method = "EAP", se = "standard")
+z <- (true - eap) / attr(eap, "se")[[1]]
+stopifnot(all(abs(colMeans(z)) < 0.1), all(abs(apply(z, 2, sd) - 1) < 0.07))
+ebm <- lavPredict(fit)
+stopifnot(all(colMeans((true - eap)^2) < colMeans((true - ebm)^2)),
+          all(diag(cor(true, ebm)) > 0.87))
+
+## 44. a chain of composites: means -------------------------------------------
+
+comps <- "c1 <~ x1 + x2 + x3 \n c2 <~ x4 + x5 + x6 \n c3 <~ x9 + x7 + x8"
+for (paths in c("c2 ~ c1 \n c3 ~ c2", "c3 ~ c2 + c1 \n c2 ~ c1")) {
+  fit <- sem_fast(paste(comps, "\n", paths), HS, meanstructure = TRUE)
+  x <- as.matrix(HS[paste0("x", 1:9)]) %*%
+    lavInspect(fit, "est")$wmat[paste0("x", 1:9), paste0("c", 1:3)]
+  # the estimated means of the indicators are the sample means
+  check(lavInspect(fit, "mean.lv")[1:3], colMeans(x), 1e-04)
+  check(diag(lavInspect(fit, "cov.lv"))[1:3], colMeans(t(t(x) - colMeans(x))^2),
+        1e-04)
+  for (method in c("EBM", "ML")) {
+    check(lavPredict(fit, method = method)[, 1:3], x, 1e-04)
+  }
+}
+
+## 45. no latent variables: regressions, and covariances of other variables ---
+
+# the observed values for the variables in the regression, and the means for
+# the other variables
+fit <- sem_fast("x3 ~ x1 + x2 \n x4 ~~ x5", HS, meanstructure = TRUE)
+y_names <- c("x1", "x2", "x3", "x4", "x5")
+y <- as.matrix(HS[y_names])
+yhat <- cbind(y[, 1:3], mean(HS$x4), mean(HS$x5))
+check(lavPredict(fit, type = "yhat")[, y_names], yhat, 1e-04)
+check(lavPredict(fit, type = "resid")[, y_names], y - yhat, 1e-04)
+sds <- sqrt(colMeans((y - yhat)^2))
+check(lavPredict(fit, type = "fy")[, y_names[4:5]],
+      cbind(dnorm(y[, 4], yhat[, 4], sds[4]), dnorm(y[, 5], yhat[, 5], sds[5])),
+      1e-04)
+# conditional.x = TRUE: the regression is used
+fit <- sem_fast("x3 ~ x1 + x2 \n x4 ~~ x5", HS, conditional.x = TRUE)
+yhat <- cbind(fitted(lm(x3 ~ x1 + x2, HS)), mean(HS$x4), mean(HS$x5))
+check(lavPredict(fit, type = "yhat")[, y_names[3:5]], yhat, 1e-04)
+
+## 46. residuals(type = "casewise"): conditional.x = TRUE ----------------------
+
+fit <- sem_fast("f =~ x1 + x2 + x3 \n f ~ ageyr", HS, conditional.x = TRUE)
+est <- lavInspect(fit, "est")
+y <- t(HS[c("x1", "x2", "x3")])
+l <- est$lambda[, "f"]
+mean_f <- est$gamma["f", "ageyr"] * HS$ageyr
+dev <- y - est$nu[, 1] - outer(l, mean_f)
+w <- l / diag(est$theta)
+s <- mean_f + drop(w %*% dev) / (sum(w * l) + 1 / est$psi["f", "f"])
+check(residuals(fit, type = "casewise")[, c("x1", "x2", "x3")],
+      t(y - est$nu[, 1] - outer(l, s)), 1e-06)
+
+## 47. marginal reliabilities: conditional.x = TRUE ---------------------------
+
+# the squared correlations between the scores and the latent variables
+model <- "f1 =~ x1 + x2 + x3 \n f2 =~ x4 + x5 + x6 \n f1 + f2 ~ ageyr + grade"
+dat <- HS[!is.na(HS$grade), ]
+fit <- sem_fast(model, dat, conditional.x = TRUE)
+est <- lavInspect(fit, "est")
+f_names <- c("f1", "f2")
+l <- est$lambda[paste0("x", 1:6), f_names]
+psi <- est$psi[f_names, f_names]
+theta <- diag(diag(est$theta[paste0("x", 1:6), paste0("x", 1:6)]))
+b <- matrix(coef(fit)[c("f1~ageyr", "f2~ageyr", "f1~grade", "f2~grade")], 2)
+v_x <- b %*% cov.wt(dat[c("ageyr", "grade")], method = "ML")$cov %*% t(b)
+v_y <- l %*% psi %*% t(l) + theta
+k <- psi %*% t(l) %*% solve(v_y)
+ebm <- diag(v_x + k %*% l %*% psi)^2 / diag(v_x + k %*% v_y %*% t(k)) /
+  diag(v_x + psi)
+ml <- diag(v_x + psi) /
+  diag(v_x + psi + solve(t(l) %*% solve(theta) %*% l))
+rel <- function(...) attr(lavPredict(fit, rel = TRUE, ...), "rel")[[1]]
+stopifnot(identical(names(rel()), f_names))
+check(rel(), ebm, 1e-04)
+check(rel(method = "ML"), ml, 1e-04)
+check(lavInspect(fit, "fs.reliability"), ebm, 1e-04)
+check(lavInspect(fit, "fs.determinacy"), sqrt(ebm), 1e-04)
+
+## 48. fsm = TRUE: composites -------------------------------------------------
+
+fit <- sem_fast("c1 <~ x1 + x2 + x3 \n f =~ x4 + x5 + x6 \n f ~ c1
+                 x7 ~ f + c1", HS, meanstructure = TRUE)
+y <- as.matrix(HS[lavNames(fit, "ov")])
+for (method in c("EBM", "ML")) {
+  s <- lavPredict(fit, method = method, fsm = TRUE)
+  fsm <- attr(s, "fsm")[[1]]
+  stopifnot(identical(colnames(fsm), colnames(y)))
+  dev <- t(y) - colMeans(y)
+  check(t(lavInspect(fit, "mean.lv")[1:2] + fsm[1:2, ] %*% dev), s, 1e-04)
+}
+# the weights of the composite
+check(fsm["c1", ], c(lavInspect(fit, "est")$wmat[paste0("x", 1:3), "c1"],
+                     numeric(4))[match(colnames(y), paste0("x", 1:7))], 1e-08)
+
+## 49. mdist: messages --------------------------------------------------------
+
+stopifnot(grepl("mdist = TRUE is only available", message_of(
+  lavPredict(fit, type = "fy", mdist = TRUE)
+)))
+fit <- sem_fast("x1 ~~ x2 + x3", HS)
+for (type in c("lv", "yhat")) {
+  stopifnot(grepl("no latent variables", message_of(
+    lavPredict(fit, type = type, mdist = TRUE)
+  )))
+}
+y <- as.matrix(HS[c("x1", "x2", "x3")])
+check(attr(lavPredict(fit, type = "resid", mdist = TRUE), "mdist")[[1]],
+      mahalanobis(y, colMeans(y), lavInspect(fit, "cov.ov")), 1e-04)
