@@ -70,3 +70,36 @@ logl <- ref_logl(list(
 near(logLik(fit), logl, 0.05)
 near(AIC(fit), -2 * logl + 2 * 12, 0.1)
 near(BIC(fit), -2 * logl + log(n) * 12, 0.1)
+
+## convergence --------------------------------------------------------------
+
+# the gradient is checked on the scale of the other estimators (divided by the
+# number of cases): a solution is accepted, also with a covariate
+model <- "f =~ u1 + u2 + u3; f ~ x"
+fit_x <- sem(model, Data, ordered = u, estimator = "MML")
+stopifnot(lavInspect(fit_x, "converged"),
+          max(abs(lavInspect(fit_x, "optim")$dx)) < 1e-05)
+# it is a maximum of the independent marginal likelihood
+ref_x <- function(est) {
+  ref_logl(list(
+    list(y = Data$u1, m = 0, l = 1, tau = tau(est, "u1")),
+    list(y = Data$u2, m = 0, l = est["f=~u2"], tau = tau(est, "u2")),
+    list(y = Data$u3, m = 0, l = est["f=~u3"], tau = tau(est, "u3"))
+  ), mf = est["f~x"] * Data$x, vf = est["f~~f"])
+}
+num_grad <- function(fun, x, h = 1e-04) {
+  vapply(seq_along(x), function(j) {
+    d <- replace(numeric(length(x)), j, h)
+    (fun(x + d) - fun(x - d)) / (2 * h)
+  }, 0)
+}
+near(logLik(fit_x), ref_x(coef(fit_x)), 0.01)
+near(num_grad(ref_x, coef(fit_x)) / n, 0 * coef(fit_x), 1e-04)
+
+# a real non-convergence is still reported: the optimizer stops too early
+for (control in list(list(iter.max = 3), list(rel.tol = 0.01))) {
+  fit_stop <- suppressWarnings(
+    sem(model, Data, ordered = u, estimator = "MML", control = control)
+  )
+  stopifnot(!lavInspect(fit_stop, "converged"))
+}
