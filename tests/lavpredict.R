@@ -778,6 +778,10 @@ ref_2l <- function(est, s, dat) {
   var_e <- c(diag(est[[1]]$theta)[y] + diag(est[[2]]$theta)[y],
              est[[1]]$psi["z", "z"] + est[[2]]$psi["z", "z"],
              diag(est[[2]]$psi)[c("v", "w")])
+  # z ~ v at level 2: including the residual of v
+  slope <- b[[2]]["z", "v"]
+  var_e[4] <- var_e[4] + slope^2 * est[[2]]$psi["v", "v"] +
+    2 * slope * est[[2]]$psi["v", "z"]
   list(yhat = yhat, yhat2 = t(t(between) + m), sd = sqrt(var_e))
 }
 sem_fast <- function(...) {
@@ -854,11 +858,12 @@ check(lavPredict(fit, type = "yhat"),
 check(lavPredict(fit, type = "yhat", level = 2),
       matrix(nu, 60, 3, byrow = TRUE), 1e-08)
 
-## 20. type = "yhat": direct effects of covariates ----------------------------
+## 20. type = "yhat" and "fy": direct effects of covariates -------------------
 
 # the predicted value of an observed dependent variable is its expected value,
 # given the latent variables and the covariates: if it depends on another
-# observed dependent variable (x5), the predicted value of the latter is used
+# observed dependent variable (x5), the predicted value of the latter is used,
+# and the variance includes the residual variance of the latter
 dat <- HS
 items <- paste0("x", 1:5)
 dat[items] <- lapply(HS[items], function(x) {
@@ -868,6 +873,11 @@ HS$sex <- dat$sex <- HS$sex - 1
 model <- "f =~ x1 + x2 + x3 \n f ~ ageyr \n x3 ~ sex
           x4 ~ f + ageyr \n x5 ~ x4 + sex"
 covariates <- c("ageyr", "sex")
+density <- function(y, mean, sd, tau) { # tau: NULL if numeric
+  if (is.null(tau)) return(dnorm(y, mean, sd))
+  tau <- c(-Inf, tau, Inf)
+  pnorm((tau[y + 1] - mean) / sd) - pnorm((tau[y] - mean) / sd)
+}
 for (ordered in c(FALSE, TRUE)) {
   for (group in list(NULL, "school")) {
     fits <- lapply(c(FALSE, TRUE), function(conditional_x) {
@@ -879,11 +889,13 @@ for (ordered in c(FALSE, TRUE)) {
     })
     yhat <- lapply(fits, function(fit) {
       yhat <- lavPredict(fit, type = "yhat", drop_list_single_group = FALSE)
+      fy <- lavPredict(fit, type = "fy", drop_list_single_group = FALSE)
       s <- lavPredict(fit, drop_list_single_group = FALSE)
       est <- lavInspect(fit, "est", drop.list.single.group = FALSE)
       for (g in seq_along(est)) {
         e <- est[[g]]
-        x <- as.matrix(HS[fit@Data@case.idx[[g]], covariates])
+        idx <- fit@Data@case.idx[[g]]
+        x <- as.matrix(HS[idx, covariates])
         slopes <- if (is.null(e$gamma)) e$beta else e$gamma
         ref <- t(outer(e$lambda[items[1:2], "f"], s[[g]][, 1]) +
                    e$nu[items[1:2], 1])
@@ -892,6 +904,25 @@ for (ordered in c(FALSE, TRUE)) {
         direct <- t(t(direct) + e$alpha[items[3:5], 1])
         direct[, "x5"] <- direct[, "x5"] + e$beta["x5", "x4"] * direct[, "x4"]
         ref <- cbind(ref, direct)
+        slope <- e$beta["x5", "x4"]
+        psi <- e$psi[items[3:5], items[3:5]]
+        var_e <- c(diag(e$theta)[1:2], diag(psi))
+        var_e[5] <- var_e[5] + slope^2 * psi["x4", "x4"] +
+          2 * slope * psi["x4", "x5"]
+        y <- (if (ordered) dat else HS)[idx, items]
+        tau <- if (ordered) matrix(e$tau[, 1], 2)
+        ref_fy <- vapply(1:5, function(j) {
+          density(y[[j]], ref[, j], sqrt(var_e[j]), tau[, j])
+        }, numeric(nrow(y)))
+        check(fy[[g]][, items], ref_fy, 1e-08)
+        # x5: integrate over the residual of x4
+        for (i in 1:2) {
+          p <- integrate(function(u) {
+            density(y$x5[i], ref[i, "x5"] + slope * u, sqrt(psi["x5", "x5"]),
+                    tau[, 5]) * dnorm(u, 0, sqrt(psi["x4", "x4"]))
+          }, -Inf, Inf, rel.tol = 1e-10)$value
+          check(fy[[g]][i, "x5"], p, 1e-08)
+        }
         if (ordered) ref <- t(t(ref) * e$delta[items, 1])
         check(yhat[[g]][, items], ref, 1e-08)
       }

@@ -40,7 +40,8 @@ indicator, given the user-specified values for the latent variables provided
 by the \code{eta} argument. The predicted value of an observed dependent
 variable (for example \code{y} in \code{y ~ f + x}) is its expected value
 given the latent variables and the exogenous covariates; if it depends on
-another observed dependent variable, the predicted value of the latter is used.
+another observed dependent variable, the predicted value of the latter is used
+(and for \code{type = "fy"}, the variance includes its residual variance).
 If the value of a covariate is missing, the predicted values that depend on it
 are \code{NA}. For two-level models, see the \code{level} argument.}
 \item{method}{A character string. In the linear case (when the indicators are

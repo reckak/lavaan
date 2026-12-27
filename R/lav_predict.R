@@ -4828,6 +4828,23 @@ lav_predict_fy <- function(lavobject = NULL, # for convience
 
   mm_theta <- lav_model_theta(lavmodel = lavmodel)
 
+  # observed dependent variables that depend on each other (y1 ~ f; y2 ~ y1):
+  # yhat contains their expected values given the latent variables and the
+  # covariates only, so the variances must include the residuals of the other
+  # observed dependent variables
+  mm_idx <- lav_model_group_mm_indices(lavmodel@nmat)
+  for (b in seq_along(mm_theta)) {
+    mlist <- lavmodel@GLIST[mm_idx[[b]]]
+    y_lv_idx <- lavmodel@ov.y.dummy.lv.idx[[b]]
+    y_ov_idx <- lavmodel@ov.y.dummy.ov.idx[[b]]
+    if (is.null(mlist$beta) || all(mlist$beta[y_lv_idx, y_lv_idx] == 0)) next
+    ib_inv <- solve(
+      diag(length(y_lv_idx)) - mlist$beta[y_lv_idx, y_lv_idx, drop = FALSE]
+    )
+    psi_y <- mlist$psi[y_lv_idx, y_lv_idx, drop = FALSE]
+    diag(mm_theta[[b]])[y_ov_idx] <- diag(ib_inv %*% psi_y %*% t(ib_inv))
+  }
+
   # two-level models: the residuals of both levels are not conditioned on
   if (lavdata@nlevels > 1L) {
     return(lapply(seq_len(lavdata@ngroups), function(g) {
