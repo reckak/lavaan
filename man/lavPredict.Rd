@@ -84,7 +84,11 @@ computed from the collapsed measurement model (regressing the observed
 indicators of the lower-order factors on the higher-order factors), as in
 \code{\link{sam}}; for categorical data, this requires numerical integration
 over the lower-order factors. If all the indicators of a latent variable are
-missing for a case, its \code{"ML"} score is \code{NA}. For two-level models,
+missing for a case, its \code{"ML"} score is \code{NA}. For the \code{"ML"}
+(and \code{"Bartlett"}) scores, the latent variables are unknown constants: the
+effect of an observed dependent variable on a latent variable (for example
+\code{f ~ m}) only tells us how the latent variable is distributed, and is not
+used. For two-level models,
 the \code{"ML"} (Bartlett) scores are the generalized least squares estimates
 of the latent variables of a cluster (\code{level = 2}) or a case
 (\code{level = 1}), based on all the observed values of the cluster: these

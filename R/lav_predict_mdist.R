@@ -161,9 +161,37 @@ lav_predict_mdist_cat <- function(lavobject = NULL, # for convenience
       mu_g <- numeric(p)
     }
 
+    # Bartlett: observed dependent variables with an effect on a latent
+    # variable, see lav_predict_ml_fsc()
+    fsc_g <- NULL
+    y_effect <- lav_predict_ml_y_effect(lavmodel = lavmodel, b = g)
+    if (bartlett && length(unlist(y_effect)) > 0L) {
+      # on the scale of the parameters
+      delta <- rep(1, p)
+      model1 <- lavmodel
+      if (!is.null(mlist$delta)) {
+        delta <- mlist$delta[, 1L]
+        model1@GLIST[mm_idx[[g]]][[which(names(mlist) == "delta")]][] <- 1
+      }
+      fsc_g <- lav_predict_ml_fsc(
+        mom = lav_predict_ml_moments(
+          lavmodel = model1, b = g, sigma = sigma_hat[[g]] / tcrossprod(delta),
+          veta = lav_lisrel_vetax(mlist = mlist), lambda = mm_lambda[[g]],
+          cut_lv_idx = y_effect$cut_lv_idx
+        ),
+        layers = lav_predict_ml_layers(
+          lavmodel = lavmodel, b = g, lambda = mm_lambda[[g]]
+        ),
+        x_idx = c(lavmodel@ov.x.dummy.ov.idx[[g]], y_effect$ov_idx),
+        x_lv_idx = lavmodel@ov.x.dummy.lv.idx[[g]],
+        x_ov_idx = lavmodel@ov.x.dummy.ov.idx[[g]],
+        obs = seq_len(p), cut_flag = length(y_effect$cut_lv_idx) > 0L
+      ) / rep(delta, each = ncol(mm_lambda[[g]]))
+    }
+
     out[[g]] <- lav_predict_mdist_cat_group(
       x = data_obs[[g]], sigma = sigma_hat[[g]], mu = mu_g,
-      lambda = lambda_g, veta = veta_g,
+      lambda = lambda_g, veta = veta_g, fsc = fsc_g,
       th = th_hat[[g]], th_idx = lavmodel@th.idx[[g]],
       num_idx = lavmodel@num.idx[[g]], reg_lv_idx = reg_lv_idx,
       type = type, bartlett = bartlett, ndraws = ndraws
@@ -176,6 +204,7 @@ lav_predict_mdist_cat <- function(lavobject = NULL, # for convenience
 # single group
 lav_predict_mdist_cat_group <- function(x = NULL, sigma = NULL, mu = NULL,
                                         lambda = NULL, veta = NULL,
+                                        fsc = NULL,
                                         th = NULL, th_idx = NULL,
                                         num_idx = NULL, reg_lv_idx = NULL,
                                         type = "lv", bartlett = TRUE,
@@ -192,6 +221,7 @@ lav_predict_mdist_cat_group <- function(x = NULL, sigma = NULL, mu = NULL,
   if (length(zero_col) > 0L) {
     keep <- seq_len(ncol(lambda))[-zero_col]
     lambda <- lambda[, keep, drop = FALSE]
+    fsc <- fsc[keep, , drop = FALSE]
     veta <- veta[keep, keep, drop = FALSE]
     reg_lv_idx <- match(intersect(reg_lv_idx, keep), keep)
   }
@@ -203,6 +233,8 @@ lav_predict_mdist_cat_group <- function(x = NULL, sigma = NULL, mu = NULL,
   # centered latent responses to (centered) factor scores
   if (nfac == 0L) {
     fsc <- matrix(0, 0L, p)
+  } else if (!is.null(fsc)) {
+    # already available
   } else if (bartlett) {
     fsc <- lav_predict_solve(t(lambda) %*% sigma_inv %*% lambda) %*%
       t(lambda) %*% sigma_inv

@@ -1621,3 +1621,96 @@ for (i in 1:4) {
     check(mdist_cat(lavobject = fits[[i]], type = "resid")[[1]]$d2, ref, 1e-08)
   }
 }
+
+## 40. ML scores: an observed dependent variable affects a latent variable ----
+
+# the latent variables are constants: generalized least squares, without 'm'
+n <- 300
+x <- rnorm(n, 1)
+m <- 0.6 * x + rnorm(n)
+f <- 0.7 * m + rnorm(n, 0, 0.8)
+z <- 0.6 * f + rnorm(n)
+f2 <- 0.5 * z + 0.4 * m + rnorm(n)
+dat <- data.frame(outer(f, c(1, 0.8, 0.7)), outer(f2, c(1, 0.9, 0.8))) +
+  matrix(rnorm(6 * n), n)
+items <- paste0("y", 1:6)
+names(dat) <- items
+dat <- cbind(dat, x, m, z)
+dat_na <- dat
+dat_na[matrix(rbinom(9 * n, 1, 0.15), n) == 1 & col(dat) != 7] <- NA
+dat_na[1, 1:3] <- NA
+dat_na[2, c(1:3, 9)] <- NA
+gls <- function(y, lambda, theta, nu) {
+  out <- rep(NA_real_, 2 * ncol(lambda))
+  o <- which(!is.na(y))
+  k <- which(colSums(lambda[o, , drop = FALSE] != 0) > 0)
+  if (length(k) > 0) {
+    b <- t(lambda[o, k, drop = FALSE] / diag(theta)[o])
+    v <- solve(b %*% lambda[o, k, drop = FALSE])
+    out[c(k, ncol(lambda) + k)] <- c(v %*% b %*% (y - nu)[o], sqrt(diag(v)))
+  }
+  out
+}
+model <- "f =~ y1 + y2 + y3 \n f2 =~ y4 + y5 + y6 \n m ~ x \n f ~ m \n z ~ f
+          f2 ~ z + m \n z ~~ 0*m + 0*f2"
+lv <- c("f", "f2")
+for (missing in c("listwise", "ml")) {
+  new <- if (missing == "ml") dat_na else dat
+  for (conditional_x in c(FALSE, TRUE)) {
+    fit <- sem_fast(model, new, missing = missing, meanstructure = TRUE,
+                    conditional.x = conditional_x, fixed.x = TRUE)
+    est <- lavInspect(fit, "est")
+    # z is an indicator of f (but its effect on f2 is not used)
+    lambda <- rbind(unclass(est$lambda)[items, lv], c(est$beta["z", "f"], 0))
+    theta <- diag(c(diag(est$theta)[items], est$psi["z", "z"]))
+    nu <- c(est$nu[items, 1], est$alpha["z", 1])
+    ref <- t(apply(new[c(items, "z")], 1, gls, lambda, theta, nu))
+    s <- lavPredict(fit, method = "ML", se = "standard", mdist = TRUE,
+                    rel = TRUE)
+    check(s, ref[, 1:2], 1e-08)
+    se <- attr(s, "se")[[1]]
+    check(se[rep_len(seq_len(nrow(se)), n), ], ref[, 3:4], 1e-08)
+    check(lavPredict(fit, method = "ML", newdata = new[1:9, ]), ref[1:9, 1:2],
+          1e-08)
+    if (missing == "listwise" && conditional_x) {
+      check(attr(s, "mdist")[[1]], dist, 1e-03) # the same model
+    } else if (missing == "listwise") {
+      # (not the usual expression for the covariance matrix of the scores: the
+      # residual of z affects f2)
+      v_all <- unclass(lavInspect(fit, "cov.all"))
+      y <- c(items, "z")
+      b <- t(lambda) %*% solve(theta)
+      b <- solve(b %*% lambda, b)
+      v_s <- b %*% v_all[y, y] %*% t(b)
+      dev <- t(ref[, 1:2]) - lavInspect(fit, "mean.lv")[lv]
+      dist <- colSums(dev * solve(v_s, dev))
+      check(attr(s, "mdist")[[1]], dist, 1e-06)
+      check(mdist_cat(lavobject = fit, type = "lv")[[1]]$d2, dist, 1e-06)
+      cov_s <- b %*% v_all[y, lv]
+      check(attr(s, "rel")[[1]][1:2],
+            diag(cov_s)^2 / (diag(v_s) * diag(v_all[lv, lv])), 1e-08)
+      # transformed scores: a linear function of the scores and x
+      s2 <- suppressWarnings(
+        lavPredict(fit, method = "ML", transform = TRUE)
+      )
+      slopes <- t(coef(lm(s2 ~ s + x))[-1, ])
+      cov_x <- b %*% v_all[y, "x"]
+      v_s <- rbind(cbind(v_s, cov_x), c(cov_x, v_all["x", "x"]))
+      check(slopes %*% v_s %*% t(slopes), v_all[lv, lv], 1e-05)
+    }
+  }
+}
+# data from the model: the slope is one, and the standard errors are correct
+model <- "f =~ 1*y1 + 0.8*y2 + 0.7*y3 \n m ~ 0.6*x \n f ~ 0.8*m
+          f ~~ 0.4*f \n m ~~ 1*m \n y1 ~~ 1*y1 \n y2 ~~ 1*y2 \n y3 ~~ 1*y3
+          y1 + y2 + y3 + m ~ 0*1"
+n <- 10000
+x <- rnorm(n)
+m <- 0.6 * x + rnorm(n)
+f <- 0.8 * m + rnorm(n, 0, sqrt(0.4))
+dat <- data.frame(outer(f, c(1, 0.8, 0.7)) + matrix(rnorm(3 * n), n), m, x)
+names(dat)[1:3] <- items[1:3]
+fit <- sem_fast(model, dat, do.fit = FALSE)
+s <- lavPredict(fit, method = "ML", se = "standard")
+stopifnot(abs(cov(s[, 1], f) / var(f) - 1) < 0.04,
+          abs(sqrt(mean((s[, 1] - f)^2)) / attr(s, "se")[[1]][1] - 1) < 0.03)
