@@ -990,8 +990,8 @@ lav_predict_internal <- function(lavmodel = NULL,
 
 # conditional.x: the scores are E(eta | x) + C (y - E(y | x)), and C ('fsm') is
 # the coefficient matrix. As a function of all the (centered) observed
-# variables, the coefficients of the covariates are Pi_eta - C Pi_y, where Pi_eta
-# and Pi_y contain the slopes of E(eta | x) and E(y | x)
+# variables, the coefficients of the covariates are Pi_eta - C Pi_y, where
+# Pi_eta and Pi_y contain the slopes of E(eta | x) and E(y | x)
 lav_predict_fsm_x <- function(fsm = NULL, lavmodel = NULL, lavimplied = NULL,
                               b = 1L) {
   mlist <- lavmodel@GLIST[lav_model_group_mm_indices(lavmodel@nmat)[[b]]]
@@ -1091,8 +1091,8 @@ lav_predict_eta <- function(lavobject = NULL, # for convenience
 }
 
 
-# is the value of a latent variable known (up to rounding errors)? Then, there is
-# no standard error. error_var: the prediction-error variances (a vector, or a
+# is the value of a latent variable known (up to rounding errors)? Then, there
+# is no standard error. error_var: the prediction-error variances (a vector, or a
 # matrix with one row per case), veta: the covariance matrix of the latent
 # variables. (The threshold is relative: these variances can be very small, or
 # very large, depending on the units of the observed variables)
