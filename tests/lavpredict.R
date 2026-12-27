@@ -312,3 +312,128 @@ for (method in c("EBM", "ML", "EAP")) {
   check(lavPredict(x$fit, newdata = new, method = method),
         lavPredict(part$fit, newdata = new[-6], method = method), 1e-08)
 }
+
+## 6. groups with other items, or with another order of the items -------------
+
+n <- 200
+f <- rnorm(2 * n)
+dat <- outer(f, c(0.8, 0.7, 0.6, 0.8, 0.7)) + matrix(rnorm(10 * n, 0, 0.6), 2 * n)
+dat[, -2] <- apply(dat[, -2], 2, findInterval, t4) + 1 # y2 is numeric
+dat <- as.data.frame(dat)
+names(dat) <- paste0("y", 1:5)
+dat$g <- rep(1:2, each = n)
+items <- c("y1", "y3", "y4", "y5")
+for (model2 in c("f =~ y1 + y3 + y4 + y5", "f =~ y4 + y3 + y2 + y1")) {
+  fit <- suppressWarnings(cfa(
+    paste("group: 1 \n f =~ y1 + y2 + y3 + y4 \n group: 2 \n", model2),
+    dat, ordered = items, group = "g", std.lv = TRUE
+  ))
+  fit2 <- suppressWarnings(cfa(model2, dat[dat$g == 2, ], ordered = items,
+                               std.lv = TRUE))
+  for (method in c("EBM", "ML", "EAP")) {
+    check(lavPredict(fit, method = method)[[2]],
+          lavPredict(fit2, method = method), 1e-03)
+  }
+  check(lavPredict(fit, optim_method = "bfgs")[[2]][1:20, ],
+        lavPredict(fit2)[1:20, ], 1e-02)
+}
+
+## 7. a covariate with a direct effect on an item (conditional.x = TRUE) ------
+
+n <- 200
+dat <- as.data.frame(matrix(0, n, 4, dimnames = list(NULL, paste0("y", 1:4))))
+dat[] <- lapply(1:4, function(j) sample(rep_len(1:4, n)))
+dat$x <- rnorm(n, 5)
+loadings <- c(0.8, 0.7, 0.6, 0.9)
+fit <- suppressWarnings(sem(paste(
+  "f =~ 0.8*y1 + 0.7*y2 + 0.6*y3 + 0.9*y4 \n f ~~ 1*f \n y3 ~ 0.4*x",
+  paste0("y", 1:4, " ~~ 0.5*y", 1:4, collapse = "\n"),
+  paste0("y", 1:4, " | ", t4[1], "*t1 + ", t4[2], "*t2 + ", t4[3], "*t3",
+         collapse = "\n"),
+  sep = "\n"
+), dat, ordered = paste0("y", 1:4), do.fit = FALSE, conditional.x = TRUE,
+parameterization = "theta"))
+stopifnot(isTRUE(lavInspect(fit, "options")$conditional.x))
+ref <- vapply(1:30, function(i) {
+  par <- list(lambda = matrix(loadings), theta = rep(0.5, 4), vinv = matrix(1),
+              nu = c(0, 0, 0.4 * dat$x[i], 0), tau = rep(list(t4), 4))
+  ref_mode(as.numeric(dat[i, 1:4]), par)[1]
+}, 0)
+check(lavPredict(fit)[1:30, 1], ref, 1e-06)
+check(lavPredict(fit, newdata = dat[1:30, ], optim_method = "bfgs"), ref, 1e-02)
+yhat <- lavPredict(fit, type = "yhat")[, "y3"]
+scale <- lavInspect(fit, "est")$delta["y3", 1]
+check(yhat, scale * (0.6 * lavPredict(fit)[, 1] + 0.4 * dat$x), 1e-06)
+
+## 8. a latent variable with a large variance, and scores that are far away ---
+
+for (sd in c(100, 1000, 1e5)) {
+  x <- make_model(lambda1 / sd, matrix(sd^2), 1 - lambda1[, 1]^2,
+                  models$one_factor$par$tau)
+  dat <- responses(eta2[, 1, drop = FALSE], models$one_factor$par)
+  for (method in c("EBM", "ML", "EAP")) {
+    check(
+      lavPredict(x$fit, newdata = dat, method = method) / sd,
+      lavPredict(models$one_factor$fit, newdata = dat, method = method),
+      1e-03
+    )
+  }
+}
+x <- models$mixed
+dat <- responses(eta2, x$par, 0)
+dat$y1[1] <- 1e4
+# (the scores only: the second derivatives are less accurate, in both)
+check(lavPredict(x$fit, newdata = dat[1, ]),
+      reference(ref_mode, dat[1, ], x$par)[, 1:2, drop = FALSE], 1e-05)
+
+## 9. (almost) perfect residual correlations -----------------------------------
+
+pbinorm <- getFromNamespace("pbinorm", "lavaan")
+for (rho in c(-0.999, -0.95, -0.5, 0.5, 0.95, 0.999)) {
+  for (h in c(-1, 0.5)) {
+    pair <- integrate(function(z) {
+      dnorm(z) * pnorm((rho * z - 0.2) / sqrt(1 - rho^2))
+    }, h, 10, rel.tol = 1e-10, subdivisions = 1000)$value
+    stopifnot(abs(pbinorm(upper_x = Inf, upper_y = Inf, lower_x = h,
+                          lower_y = 0.2, rho = rho) - pair) < 1e-08)
+  }
+}
+stopifnot(abs(pbinorm(upper_x = Inf, upper_y = 0, rho = -0.99) - 0.5) < 1e-12)
+
+## 10. two levels: a within covariate with a non-zero mean ---------------------
+
+ncluster <- 60
+size <- 5
+cl <- rep(seq_len(ncluster), each = size)
+n <- ncluster * size
+x <- rnorm(n)
+y <- outer(0.5 * x + rnorm(n) + rnorm(ncluster, 0, 0.7)[cl], c(1, 0.8, 0.7)) +
+  matrix(rnorm(3 * ncluster, 0, 0.3), ncluster)[cl, ] +
+  matrix(rnorm(3 * n, 0, 0.6), n)
+dat <- data.frame(y, x, cl)
+names(dat)[1:3] <- paste0("y", 1:3)
+model <- "level: 1 \n fw =~ y1 + y2 + y3 \n fw ~ x
+          level: 2 \n fb =~ y1 + y2 + y3"
+for (missing in c("listwise", "ml")) {
+  if (missing == "ml") dat[cbind(1:20 * 7, 1:20 %% 3 + 1)] <- NA
+  shifted <- transform(dat, x = x + 5)
+  fit <- suppressWarnings(sem(model, dat, cluster = "cl", missing = missing))
+  fit5 <- suppressWarnings(sem(model, shifted, cluster = "cl",
+                               missing = missing))
+  slope <- lavInspect(fit, "est")$within$beta["fw", "x"]
+  # adding a constant to the covariate only shifts the level-1 scores
+  check(lavPredict(fit5, level = 2), lavPredict(fit, level = 2), 1e-03)
+  check(lavPredict(fit5, level = 1), lavPredict(fit, level = 1) + 5 * slope,
+        1e-02)
+  stopifnot(abs(mean(lavPredict(fit5, level = 2))) < 0.05)
+}
+
+## 11. parallel = "snow": the nodes must use this version of lavaan -----------
+
+x <- models$one_factor
+dat <- responses(eta2[, 1, drop = FALSE], x$par)
+for (optim_method in c("newton", "bfgs")) {
+  check(lavPredict(x$fit, newdata = dat, optim_method = optim_method,
+                   parallel = "snow", ncpus = 2),
+        lavPredict(x$fit, newdata = dat, optim_method = optim_method), 1e-10)
+}

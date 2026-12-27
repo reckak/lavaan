@@ -783,7 +783,11 @@ lav_lisrel_eyetax <- function(mlist = NULL,
                               ov_x_dummy_ov_idx = NULL,
                               ov_y_dummy_lv_idx = NULL,
                               ov_x_dummy_lv_idx = NULL,
-                              delta = TRUE) {
+                              delta = TRUE,
+                              direct_x = FALSE) {
+  # direct_x: add the direct effects of the eXo on the dummy ov.y (GAMMA,
+  # conditional.x = TRUE only)? Not (yet) for estimator = "MML": the
+  # gradient ignores them
   mm_lambda <- mlist$lambda
   mm_beta <- mlist$beta
   if (!is.null(exo)) {
@@ -833,6 +837,10 @@ lav_lisrel_eyetax <- function(mlist = NULL,
       eta2 <- tcrossprod(eta2, mm_beta)
     }
     eta2 <- eta2 + rep(mm_alpha, each = nrow(eta2))
+    # GAMMA?
+    if (direct_x && !is.null(mlist$gamma) && !is.null(exo)) {
+      eta2 <- eta2 + tcrossprod(exo, mlist$gamma)
+    }
 
     # put back eXo values
     if (length(ov_x_dummy_lv_idx) > 0L) {

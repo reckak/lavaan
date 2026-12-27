@@ -83,21 +83,19 @@ pbinorm2 <- function(upper_x = NULL, upper_y = NULL, rho = 0.0,
 
   upper_only <- all(lower_x == -Inf & lower_y == -Inf)
 
-  # pbivnorm returns NaN for (Inf, Inf) and (-Inf, -Inf): replace all
-  # infinite bounds (upper and lower) by large finite values
-  big <- exp(10)
-  upper_x[upper_x == +Inf] <- big
-  upper_y[upper_y == +Inf] <- big
-  upper_x[upper_x == -Inf] <- -big
-  upper_y[upper_y == -Inf] <- -big
+  # pbivnorm returns NaN for (Inf, Inf) and (-Inf, -Inf), and, if
+  # rho < -0.925, also for large finite values (e.g. exp(10)): replace all
+  # infinite and large bounds (upper and lower) by 40 or -40, where the normal
+  # cdf is exactly one or (less than 1e-300) zero
+  big <- 40
+  upper_x <- pmax(pmin(upper_x, big), -big)
+  upper_y <- pmax(pmin(upper_y, big), -big)
 
   if (upper_only) {
     res <- pbivnorm(upper_x, upper_y, rho = rho)
   } else {
-    lower_x[lower_x == +Inf] <- big
-    lower_y[lower_y == +Inf] <- big
-    lower_x[lower_x == -Inf] <- -big
-    lower_y[lower_y == -Inf] <- -big
+    lower_x <- pmax(pmin(lower_x, big), -big)
+    lower_y <- pmax(pmin(lower_y, big), -big)
     res <- pbivnorm(upper_x, upper_y, rho = rho) -
       pbivnorm(lower_x, upper_y, rho = rho) -
       pbivnorm(upper_x, lower_y, rho = rho) +
