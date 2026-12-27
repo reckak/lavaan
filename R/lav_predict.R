@@ -653,9 +653,13 @@ lav_predict_internal <- function(lavmodel = NULL,
     }
 
     # (two-level models: a matrix; the dummies are the last columns)
-    if (rel && lavdata@nlevels > 1L) {
+    if (rel) {
       rel_1 <- lapply(seq_len(lavdata@ngroups), function(g) {
-        rel_1[[g]][, seq_len(ncol(out[[g]])), drop = FALSE]
+        if (lavdata@nlevels > 1L) {
+          rel_1[[g]][, seq_len(ncol(out[[g]])), drop = FALSE]
+        } else if (!is.null(rel_1[[g]])) {
+          rel_1[[g]][seq_len(ncol(out[[g]]))]
+        }
       })
     }
 
@@ -1309,6 +1313,9 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
     }
     sigma_hat <- lavimplied$res.cov
     veta <- lav_model_vetax(lavmodel = lavmodel, remove_dummy_lv = FALSE)
+    if (rel) {
+      veta_all <- lav_model_veta(lavmodel = lavmodel)
+    }
     eetax <- lav_model_eetax(
       lavmodel = lavmodel, lavsamplestats = lavsamplestats,
       exo = exo, nobs = lapply(data_obs, NROW)
@@ -1542,6 +1549,12 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
       var_f <- fsc %*% sigma_hat[[b]] %*% t(fsc)  # or S?
       cov_f_eta <- fsc %*% lambda_cov_g %*% veta_g
       var_eta <- veta_g
+      if (cond_x) {
+        # add the variance of the conditional means E(ETA|x)
+        var_eta <- veta_all[[b]]
+        var_f <- var_f + var_eta - veta_g
+        cov_f_eta <- cov_f_eta + var_eta - veta_g
+      }
       # FS.determinacy <- diag( diag(1/sqrt(diag(Var.f))) %*%
       #                         Cov.f.eta %*%
       #                         diag(1/sqrt(diag(Var.eta)))
