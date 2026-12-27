@@ -1215,3 +1215,188 @@ yhat <- lavPredict(fit, type = "yhat", eta = eta, newdata = dat[2:5, ])
 lambda <- lavInspect(fit, "est")$lambda
 check(yhat, cbind(outer(eta[, 1], lambda[1:3, 1]),
                   outer(eta[, 2], lambda[4:6, 2])), 1e-08)
+
+## 31. two levels: ML (Bartlett) scores ---------------------------------------
+
+# the factors that are scored are constants, everything else is random (given
+# the covariate x): generalized least squares, based on all the values of the
+# cluster. All the variables are part of both levels
+items <- c(paste0("y", 1:6), "x")
+size <- rep(c(1, 2, 4, 9), 15)
+cl <- rep(seq_along(size), size)
+n <- length(cl)
+x <- rnorm(n, 1) + rnorm(60, 0, 0.7)[cl]
+fw <- 0.5 * x + rnorm(n)
+fb <- rnorm(60, 0, 0.8)
+f <- cbind(fw + fb[cl],
+           0.4 * fw + rnorm(n) + (0.5 * fb + rnorm(60, 0, 0.7))[cl])
+y <- f[, rep(1:2, each = 3)] %*% diag(c(1, 0.8, 0.7, 1, 0.9, 0.8)) +
+  matrix(rnorm(6 * 60, 0, 0.4), 60)[cl, ] + matrix(rnorm(6 * n), n)
+dat_2l <- data.frame(y, x, cl)
+names(dat_2l)[1:6] <- paste0("y", 1:6)
+dat_2l_na <- dat_2l
+dat_2l_na[1:6][matrix(rbinom(6 * n, 1, 0.2), n) == 1] <- NA
+dat_2l_na[dat_2l$cl == 4, c("y1", "y2", "y3")] <- NA
+lv_2l <- list(c("fw", "fw2"), c("fb", "fb2"))
+model_2l <- "level: 1 \n fw =~ y1 + y2 + y3 \n fw2 =~ y4 + y5 + y6
+             fw ~ x \n fw2 ~ fw
+             level: 2 \n fb =~ y1 + y2 + y3 \n fb2 =~ y4 + y5 + y6
+             fb ~ x \n fb2 ~ fb + x"
+# the scores, standard errors, reliabilities and distances for one cluster
+gls_2l <- function(est, y, level, ml) {
+  lv <- lv_2l[[level]]
+  mom <- lapply(est, function(e) {
+    ib_inv <- solve(diag(nrow(e$beta)) - e$beta)
+    v <- ib_inv %*% e$psi %*% t(ib_inv)
+    dimnames(v) <- dimnames(e$psi)
+    m <- drop(ib_inv %*% e$alpha)
+    names(m) <- rownames(v)
+    list(v = v, m = m, cov = (e$lambda %*% v)[items, ],
+         s = (e$lambda %*% v %*% t(e$lambda) + e$theta)[items, items],
+         mu = (e$nu + e$lambda %*% m)[items, 1])
+  })
+  k <- nrow(y)
+  s <- matrix(1, k, k) %x% mom[[2]]$s + diag(k) %x% mom[[1]]$s
+  dev <- c(t(y[items])) - rep(mom[[1]]$mu + mom[[2]]$mu, k)
+  item <- rep(1:7, k)
+  obs <- which(!is.na(dev) & item < 7)
+  x <- which(item == 7)
+  v <- mom[[level]]$v[lv, lv]
+  mu <- mom[[level]]$m[lv]
+  units <- if (level == 1) seq_len(k) else 1
+  t(vapply(units, function(i) {
+    unit <- if (level == 1) seq_len(k) == i else rep(TRUE, k)
+    cov1 <- unit %x% mom[[level]]$cov[, lv]
+    score <- se <- rel <- c(NA_real_, NA_real_)
+    d2 <- NA_real_
+    # factors without any observed indicator: NA (ML)
+    ok <- 1:2 %in% ceiling(item[obs][rep(unit, each = 7)[obs]] / 3) | !ml
+    if (!ml) {
+      obs <- c(obs, x)
+      b <- t(solve(s[obs, obs], cov1[obs, ]))
+      score <- mu + drop(b %*% dev[obs])
+      cov_f <- b %*% cov1[obs, ]
+      se <- sqrt(diag(v - cov_f))
+      rel <- diag(cov_f) / diag(v)
+    } else if (any(ok)) {
+      # all the moments are conditional on the covariate
+      b_y <- s[obs, x] %*% solve(s[x, x])
+      b_lv <- t(solve(s[x, x], cov1[x, ok, drop = FALSE]))
+      s_x <- s[obs, obs] - b_y %*% s[x, obs]
+      cov_x <- cov1[obs, ok, drop = FALSE] - b_y %*% cov1[x, ok, drop = FALSE]
+      v_x <- v[ok, ok] - b_lv %*% cov1[x, ok, drop = FALSE]
+      z <- cov_x %*% solve(v_x)
+      r_inv <- solve(s_x - z %*% v_x %*% t(z))
+      acov <- solve(t(z) %*% r_inv %*% z)
+      score[ok] <- mu[ok] + drop(b_lv %*% dev[x]) +
+        drop(acov %*% t(z) %*% r_inv %*% (dev[obs] - b_y %*% dev[x]))
+      cov_f <- v[ok, ok] + acov
+      se[ok] <- sqrt(diag(acov))
+      rel[ok] <- diag(v)[ok] / diag(cov_f)
+    }
+    if (all(ok)) {
+      d2 <- sum((score - mu) * solve(cov_f, score - mu))
+    }
+    c(score, se, rel, d2)
+  }, numeric(7)))
+}
+fits_2l <- list(
+  sem_fast(model_2l, dat_2l, cluster = "cl"),
+  sem_fast(model_2l, dat_2l_na, cluster = "cl", missing = "ml")
+)
+rows_2l <- dat_2l$cl <= 16
+ref_2l_all <- lapply(1:2, function(i) {
+  est <- lavInspect(fits_2l[[i]], "est")
+  dat <- list(dat_2l, dat_2l_na)[[i]][rows_2l, ]
+  lapply(1:2, function(level) {
+    lapply(c(ML = TRUE, EBM = FALSE), function(ml) {
+      do.call(rbind, lapply(split(dat, dat$cl), gls_2l, est = est,
+                            level = level, ml = ml))
+    })
+  })
+})
+for (i in 1:2) {
+  dat <- list(dat_2l, dat_2l_na)[[i]]
+  for (level in 1:2) {
+    rows <- if (level == 1) which(rows_2l) else 1:16
+    for (method in c("ML", "EBM")) {
+      ref <- ref_2l_all[[i]][[level]][[method]]
+      s <- lavPredict(fits_2l[[i]], level = level, method = method,
+                      se = "standard")
+      check(s[rows, ], ref[, 1:2], 1e-08)
+      check(attr(s, "se")[[1]][rows, ], ref[, 3:4], 1e-08)
+      s <- lavPredict(fits_2l[[i]], level = level, method = method,
+                      newdata = dat[rows_2l, ])
+      check(s, ref[, 1:2], 1e-08)
+    }
+  }
+}
+stopifnot(anyNA(ref_2l_all[[2]][[1]]$ML[, 1:2]),
+          is.na(ref_2l_all[[2]][[2]]$ML[4, 1]))
+# not biased: a regression slope of one, also for small clusters
+model <- "level: 1 \n fw =~ 1*y1 + 1*y2 + 1*y3 \n fw ~~ 1*fw
+          y1 ~~ 1*y1 \n y2 ~~ 1*y2 \n y3 ~~ 1*y3
+          level: 2 \n fb =~ 1*y1 + 1*y2 + 1*y3 \n fb ~~ 0.5*fb
+          y1 ~~ 0.1*y1 \n y2 ~~ 0.1*y2 \n y3 ~~ 0.1*y3 \n y1 + y2 + y3 ~ 0*1"
+cl <- rep(1:5000, each = 2)
+fb <- rnorm(5000, 0, sqrt(0.5))
+fw <- rnorm(10000)
+y <- fw + fb[cl] + matrix(rnorm(15000, 0, sqrt(0.1)), 5000)[cl, ] +
+  matrix(rnorm(30000), 10000)
+dat <- data.frame(y, cl)
+names(dat)[1:3] <- paste0("y", 1:3)
+fit <- sem_fast(model, dat, cluster = "cl", do.fit = FALSE)
+s <- lapply(1:2, function(level) {
+  lavPredict(fit, level = level, method = "ML", se = "standard")
+})
+stopifnot(
+  abs(cov(s[[2]][, 1], fb) / var(fb) - 1) < 0.08,
+  abs(cov(s[[1]][, 1], fw) / var(fw) - 1) < 0.08,
+  abs(sqrt(mean((s[[2]][, 1] - fb)^2)) / attr(s[[2]], "se")[[1]][1] - 1) < 0.05
+)
+
+## 32. two levels: reliabilities and distances of the scores ------------------
+
+# they depend on the size of the cluster and on the missing values
+for (i in 1:2) {
+  for (level in 1:2) {
+    rows <- if (level == 1) which(rows_2l) else 1:16
+    for (method in c("ML", "EBM")) {
+      ref <- ref_2l_all[[i]][[level]][[method]]
+      s <- lavPredict(fits_2l[[i]], level = level, method = method,
+                      rel = TRUE, mdist = TRUE)
+      check(attr(s, "rel")[[1]][rows, lv_2l[[level]]], ref[, 5:6], 1e-08)
+      check(attr(s, "mdist")[[1]][rows], ref[, 7], 1e-06)
+    }
+  }
+}
+check(lavInspect(fits_2l[[1]], "fs.reliability"),
+      attr(lavPredict(fits_2l[[1]], rel = TRUE), "rel")[[1]], 1e-10)
+# transformed scores: they have the model-implied covariance matrix for every
+# cluster size (the transformation is a linear function of the scores)
+fit <- sem_fast(gsub("fw ~ x|fb ~ x|[+] x", "", model_2l), dat_2l,
+                cluster = "cl")
+for (level in 1:2) {
+  v <- unclass(lavInspect(fit, "cov.lv")[[level]])
+  unit_size <- if (level == 1) size[dat_2l$cl] else size
+  for (method in c("ML", "EBM")) {
+    s <- lavPredict(fit, level = level, method = method, acov = "standard")
+    s2 <- lavPredict(fit, level = level, method = method, transform = TRUE)
+    for (k in unique(size)) {
+      rows <- which(unit_size == k)
+      slopes <- t(coef(lm(s2[rows, ] ~ s[rows, ]))[-1, ])
+      acov <- attr(s, "acov")[[1]][[rows[1]]]
+      cov_s <- if (method == "ML") v + acov else v - acov
+      check(slopes %*% cov_s %*% t(slopes), v, 1e-06)
+    }
+  }
+}
+
+## 34. two levels: no latent variables at level 2 -----------------------------
+
+fit <- sem_fast(paste(within, "\n level: 2 \n y1 ~~ y2 + y3 \n y2 ~~ y3"),
+                dat_2l, cluster = "cl")
+for (method in c("EBM", "ML")) {
+  s <- lavPredict(fit, level = 2, method = method)
+  stopifnot(identical(dim(s), c(60L, 0L)))
+}
