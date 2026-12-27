@@ -4539,22 +4539,13 @@ lav_predict_yhat <- function(lavobject = NULL, # for convience
       lavimplied = lavimplied,
       data_obs = data_obs, exo = exo, method = method,
       optim_method = optim_method, fsm = fsm,
-      local_independence = local_independence
+      local_independence = local_independence,
+      # ordered data, ML: some scores are infinite or NA, as for type = "lv".
+      # (Without 'lavpta', the scores of higher-order factors are NA; they do
+      # not have observed indicators)
+      ml_inf = TRUE
     )
     fsm_1 <- attr(eta, "fsm")
-    # ordered data, ML: if all the indicators of a latent variable are missing,
-    # this score only depends on the vague prior: NA, as for type = "lv"
-    if (lavmodel@categorical && anyNA(unlist(data_obs)) &&
-          tolower(method) %in% c("ml", "bartlett", "bartlet")) {
-      ov_y <- lav_predict_ov_y(lavmodel = lavmodel, ml = TRUE)
-      for (g in seq_len(lavdata@ngroups)) {
-        ind <- ov_y[[g]]$lambda[, seq_len(ncol(eta[[g]])), drop = FALSE] != 0
-        empty <- (!is.na(data_obs[[g]])) %*% ind == 0
-        # (higher-order factors do not have observed indicators)
-        empty[, colSums(ind) == 0] <- FALSE
-        eta[[g]][empty] <- as.numeric(NA)
-      }
-    }
   } else {
     # user-specified values: a matrix or a vector is converted to a list
     # (one matrix per group); lav_predict_internal() has already done this
@@ -4584,6 +4575,11 @@ lav_predict_yhat <- function(lavobject = NULL, # for convience
     nobs = lapply(data_obs, NROW),
     eta = eta, duplicate = duplicate, delta = delta
   )
+  # the contributions of infinite scores may not have the same sign: Inf - Inf
+  yhat <- lapply(yhat, function(x) {
+    x[is.nan(x)] <- as.numeric(NA)
+    x
+  })
 
   # if conditional.x, paste exo
   if (lavmodel@categorical && lavmodel@conditional.x && !is.null(exo)) {

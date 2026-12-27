@@ -1549,3 +1549,34 @@ for (value in c(-Inf, Inf)) {
   fy <- lavPredict(fit, newdata = new, type = "fy", eta = value)
   check(fy, matrix(as.numeric(1:3 == (if (value < 0) 1 else 3)), 3, 3), 1e-12)
 }
+
+## 38. ordered data, ML: type = "yhat" and "fy" if a score is infinite --------
+
+# the predicted values are based on the scores of type = "lv"; x6 depends on
+# both latent variables
+x <- make_model(cbind(c(0.8, 0.7, 0.6, 0, 0, 0.3), c(0, 0, 0, 0.6, 0.8, 0.7)),
+                psi2, rep(0.5, 6), rep(list(t4), 6))
+dat <- as.data.frame(rbind(
+  c(1, 1, 1, 2, 3, 1), c(4, 4, 4, 4, 4, 4), c(4, 4, 4, 1, 1, 1),
+  c(1, 2, 3, 2, 3, 2), c(NA, NA, NA, 2, 3, NA)
+))
+names(dat) <- paste0("y", 1:6)
+s <- lavPredict(x$fit, newdata = dat, method = "ML")
+stopifnot(identical(as.numeric(s[1:3, 1]), c(-Inf, Inf, Inf)),
+          is.finite(s[1, 2]), identical(as.numeric(s[2:3, 2]), c(Inf, -Inf)),
+          all(is.finite(s[4, ])), is.na(s[5, 1]), is.finite(s[5, 2]))
+ref <- t(apply(s, 1, function(eta) {
+  apply(x$par$lambda, 1, function(l) sum((l * eta)[l != 0]))
+}))
+ref[is.nan(ref)] <- NA
+yhat <- lavPredict(x$fit, newdata = dat, method = "ML", type = "yhat")
+stopifnot(!any(is.nan(yhat)), any(is.infinite(yhat)), is.na(yhat[3, "y6"]))
+scale <- lavInspect(x$fit, "est")$delta[names(dat), 1]
+check(yhat[, names(dat)], t(t(ref) * scale), 1e-10)
+y <- as.matrix(dat)
+up <- (c(t4, Inf)[y] - ref) / sqrt(0.5)
+low <- (c(-Inf, t4)[y] - ref) / sqrt(0.5)
+up[y == 4 & !is.na(ref)] <- Inf
+low[y == 1 & !is.na(ref)] <- -Inf
+fy <- lavPredict(x$fit, newdata = dat, method = "ML", type = "fy")
+check(fy[, names(dat)], pnorm(up) - pnorm(low), 1e-10)
