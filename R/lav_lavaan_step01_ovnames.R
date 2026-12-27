@@ -339,6 +339,14 @@ lav_step01_ovnames_group <- function(flat_model = NULL,
               variables; check your syntax."))
   }
 
+  # two-level models: a covariate at one level that is a dependent variable at
+  # the other level is a dependent variable (see lav_model_pt())
+  if (is.list(ov_names_x)) {
+    ov_names_x <- Map(setdiff, ov_names_x, ov_names_y)
+  } else {
+    ov_names_x <- setdiff(ov_names_x, ov_names_y)
+  }
+
   list(
     flat_model   = flat_model,
     ov_names     = ov_names,

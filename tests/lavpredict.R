@@ -2495,6 +2495,7 @@ dat <- data.frame(j, w = w[j], v = v[j], z, x = x_b[j] + x_w,
 for (i in 1:3) {
   dat[[paste0("y", i)]] <- (f_b + rnorm(90, 0, 0.3))[j] + f_w + rnorm(n, 0, 0.8)
 }
+dat_x <- dat
 model <- function(level1, level2) {
   paste("level: 1 \n fw =~ y1 + y2 + y3 \n fw ~", level1,
         "\n level: 2 \n fb =~ y1 + y2 + y3 \n fb ~", level2, "\n")
@@ -2729,3 +2730,418 @@ for (m in models) {
 fit <- sem_fast(models[1], HS, meanstructure = TRUE, conditional.x = TRUE)
 check(coef(fit)["x4~~x4"], mean((HS$x4 - mean(HS$x4))^2), 1e-04)
 check(lavPredict(fit, type = "yhat")[, "x4"], HS$x4, 1e-08)
+
+## 66. two levels, fixed.x = TRUE: a covariate at one level only --------------
+
+# x is a dependent variable at one level, and a covariate at the other level:
+# free (co)variances and means at both levels (with the data of section 59)
+dat <- dat_x
+model_x <- function(level1, level2) {
+  paste("level: 1 \n fw =~ y1 + y2 + y3 \n fw ~", level1,
+        "\n level: 2 \n fb =~ y1 + y2 + y3 \n fb ~", level2, "\n")
+}
+fits <- lapply(c(TRUE, FALSE), function(fixed_x) {
+  suppressWarnings(sem(model_x("x \n x ~ z", "w + x"), dat, cluster = "j",
+                       fixed.x = fixed_x))
+})
+fit <- fits[[1]]
+# the loglikelihood (given z and w), as a function of the free parameters
+w_j <- dat$w[!duplicated(dat$j)]
+logl <- function(par) {
+  l_w <- c(1, par[c("fw=~y2", "fw=~y3")])
+  l_b <- c(1, par[c("fb=~y2.l2", "fb=~y3.l2")])
+  # y1, y2, y3 and x, as a function of the residuals of the factor and x
+  a_w <- cbind(c(l_w, 0), c(l_w * par["fw~x"], 1))
+  a_b <- cbind(c(l_b, 0), c(l_b * par["fb~x.l2"], 1))
+  var_w <- mean((w_j - mean(w_j))^2)
+  slope <- par["w~~x.l2"] / var_w # of x at level 2
+  s_w <- a_w %*% (par[c("fw~~fw", "x~~x")] * t(a_w)) +
+    diag(c(par[c("y1~~y1", "y2~~y2", "y3~~y3")], 0))
+  s_b <- a_b %*% (c(par["fb~~fb.l2"],
+                    par["x~~x.l2"] - slope^2 * var_w) * t(a_b)) +
+    diag(c(par[c("y1~~y1.l2", "y2~~y2.l2", "y3~~y3.l2")], 0))
+  e <- as.matrix(dat[c("y1", "y2", "y3", "x")]) -
+    rep(c(par[c("y1~1.l2", "y2~1.l2", "y3~1.l2")], 0), each = n) -
+    outer(par["x~z"] * dat$z, a_w[, 2]) -
+    outer(par["fb~w.l2"] * dat$w, c(l_b, 0)) -
+    outer(par["x~1.l2"] + slope * (dat$w - mean(w_j)), a_b[, 2])
+  e_mean <- rowsum(e, dat$j) / size
+  e_dev <- e - e_mean[dat$j, ]
+  out <- -0.5 * sum((e_dev %*% solve(s_w)) * e_dev) -
+    0.5 * (n - 90) * log(det(s_w)) - 0.5 * 4 * n * log(2 * pi)
+  for (k in unique(size)) {
+    idx <- which(size == k)
+    v <- s_b + s_w / k
+    out <- out - 0.5 * length(idx) * (log(det(v)) + 4 * log(k)) -
+      0.5 * sum((e_mean[idx, ] %*% solve(v)) * e_mean[idx, ])
+  }
+  out
+}
+par <- coef(fit)
+check(logl(par), logLik(fit), 1e-06)
+h <- 1e-04
+for (i in seq_along(par)) {
+  step <- replace(0 * par, i, h)
+  l <- c(logl(par - step), logl(par), logl(par + step))
+  # the distance to the maximum, in standard errors
+  curvature <- -(l[1] - 2 * l[2] + l[3]) / h^2
+  stopifnot(curvature > 0,
+            abs(l[3] - l[1]) / (2 * h) / sqrt(curvature) < 1e-02)
+}
+# the same results as for fixed.x = FALSE (but for the standard errors of the
+# moments of x: w is fixed)
+same_as_random_x <- function(fits) {
+  par <- names(coef(fits[[1]]))
+  check(coef(fits[[1]]), coef(fits[[2]])[par], 1e-03)
+  par <- par[!grepl("^[wxz]~~[wxz]|^[wxz]~1", par)]
+  if (fits[[1]]@Options$se != "none") {
+    check(se_of(fits[[1]])[par] / se_of(fits[[2]])[par], rep(1, length(par)),
+          2e-02)
+  }
+  check(fitMeasures(fits[[1]], "chisq"), fitMeasures(fits[[2]], "chisq"), 1e-02)
+}
+# the chi-square of one level: the other level is saturated
+chisq_level <- function(fit, level) {
+  utils::capture.output(
+    out <- fitMeasures(fit, c("chisq", "df"), level = level)
+  )
+  out
+}
+same_as_random_x(fits)
+for (measure in c("df", "baseline.df", "cfi")) {
+  check(fitMeasures(fits[[1]], measure), fitMeasures(fits[[2]], measure), 1e-03)
+}
+for (level in 1:2) {
+  check(chisq_level(fits[[1]], level), chisq_level(fits[[2]], level), 0.2)
+}
+stopifnot(!any(c("w~~w.l2", "z~~z") %in% names(coef(fit)))) # still fixed
+# a covariate at level 1 only, robust standard errors and test
+dat <- dat[dat$j <= 50, ]
+compare_fixed_x <- function(model, ...) {
+  fits <- lapply(c(TRUE, FALSE), function(fixed_x) {
+    fit_2l(model, FALSE, fixed.x = fixed_x, ...)
+  })
+  same_as_random_x(fits)
+  fits
+}
+fits <- compare_fixed_x(model_x("x + z", "w + x \n x ~ w"), estimator = "MLR")
+index <- c("df", "chisq.scaling.factor")
+check(fitMeasures(fits[[1]], index), fitMeasures(fits[[2]], index), 1e-03)
+# multiple groups: x is a covariate at both levels in the second group
+fit <- compare_fixed_x(paste("group: a \n", model_x("x \n x ~ z", "w + x"),
+                             "group: b \n", model_x("x + z", "w + x")),
+                       group = "g", se = "none")[[1]]
+stopifnot(fitMeasures(fit, "df") == 17)
+pt <- parTable(fit)
+stopifnot(identical(pt$free[pt$lhs == "x" & pt$rhs == "x" & pt$op == "~~"] > 0,
+                    c(TRUE, TRUE, FALSE, FALSE)))
+# (robust statistics: the covariates of each group)
+x_names <- Map(function(names, idx) sort(names[idx]), fit@Data@ov.names,
+               fit@SampleStats@x.idx)
+stopifnot(identical(unname(x_names), list(c("w", "z"), c("w", "x", "z"))))
+# (x is not a covariate: a case is not removed if x is missing)
+model <- model_x("x", "x \n x ~ w")
+dat_na <- dat
+dat_na$x[1:5] <- NA
+fit <- suppressWarnings(sem(paste("group: a \n", model, "group: b \n", model),
+                            dat_na, cluster = "j", group = "g", missing = "ml",
+                            do.fit = FALSE))
+stopifnot(lavInspect(fit, "ntotal") == nrow(dat))
+# the chi-square of one level, if a variable comes after the covariates
+fit <- suppressWarnings(sem(paste(model_x("z", "w"), "yb ~~ yb"), dat,
+                            cluster = "j"))
+ref <- fit_2l("level: 1 \n fw =~ y1 + y2 + y3 \n fw ~ z \n level: 2
+              y1 + y2 + y3 + yb ~ w \n y1 ~~ y2 + y3 + yb \n y2 ~~ y3 + yb
+              y3 ~~ yb", FALSE, se = "none")
+check(chisq_level(fit, 1L), fitMeasures(ref, c("chisq", "df")), 0.05)
+
+## 67. transformed scores: covariates -----------------------------------------
+
+# the transformation is conditional on the covariates: the scores are
+# E(eta | x) + T (part of the scores that does not depend on x), for every way
+# to write the model, and for the values of x that are observed
+power <- function(x, p) { # of a symmetric matrix
+  e <- eigen(x, symmetric = TRUE)
+  e$vectors %*% (e$values^p * t(e$vectors))
+}
+items <- c("x1", "x2", "x3", "x7", "x8", "x9")
+x <- c("x4", "ageyr")
+lv <- c("f1", "f2")
+ref_transform <- function(fit, data, method) {
+  par <- parTable(fit)
+  est <- function(lhs, op, rhs) {
+    outer(lhs, rhs, Vectorize(function(a, b) {
+      i <- which(par$op == op & ((par$lhs == a & par$rhs == b) |
+                                   (op == "~~" & par$lhs == b & par$rhs == a)))
+      if (length(i) == 0L) 0 else par$est[i]
+    }))
+  }
+  loadings <- t(est(lv, "=~", items))
+  slopes <- est(lv, "~", x)
+  v_x <- est(x, "~~", x)
+  m_x <- est(x, "~1", "")
+  v_eta <- est(lv, "~~", lv) + slopes %*% v_x %*% t(slopes)
+  m_y <- est(items, "~1", "") + loadings %*% slopes %*% m_x
+  theta <- est(items, "~~", items)
+  t(apply(data[c(items, x)], 1L, function(d) {
+    y <- !is.na(d[items])
+    o <- !is.na(d[x])
+    # given the observed covariates
+    b_x <- slopes %*% v_x[, o] %*% solve(v_x[o, o, drop = FALSE])
+    dev_x <- (d[x] - m_x)[o]
+    v <- v_eta - b_x %*% v_x[o, , drop = FALSE] %*% t(slopes)
+    l <- loadings[y, ]
+    sigma_inv <- solve(l %*% v %*% t(l) + theta[y, y])
+    e <- (d[items] - m_y)[y] - l %*% b_x %*% dev_x
+    fsc <- t(l) %*% sigma_inv
+    fsc <- (if (method == "ML") solve(fsc %*% l) else v) %*% fsc
+    v_s <- fsc %*% solve(sigma_inv) %*% t(fsc)
+    root <- power(v, 0.5)
+    trans <- if (method == "ML") {
+      root %*% power(root %*% solve(v_s) %*% root, 0.5) %*% power(v, -0.5)
+    } else {
+      root %*% power(root %*% v_s %*% root, -0.5) %*% root
+    }
+    fsc <- trans %*% fsc
+    c(slopes %*% m_x + b_x %*% dev_x + fsc %*% e,
+      sqrt(diag(2 * v - fsc %*% l %*% v - t(fsc %*% l %*% v))))
+  }))
+}
+m <- "f1 =~ x1 + x2 + x3 \n f2 =~ x7 + x8 + x9 \n f1 + f2 ~ x4 + ageyr
+      x3 ~~ x9"
+dat <- HS
+dat$x1[1:30] <- dat$ageyr[c(1:5, 51:60)] <- dat$x4[21:50] <- NA
+fits <- list(
+  sem_fast(m, HS, meanstructure = TRUE),
+  sem_fast(paste(m, "\n x4 ~~ x4"), HS, meanstructure = TRUE),
+  sem_fast(m, HS, meanstructure = TRUE, conditional.x = TRUE),
+  sem_fast(m, dat, missing = "ml", fixed.x = FALSE),
+  sem_fast(paste(m, "\n x4 ~~ x4 + ageyr"), dat, missing = "ml",
+           fixed.x = FALSE)
+)
+for (i in seq_along(fits)) {
+  data <- if (i < 4) HS else dat
+  for (method in c("EBM", "ML")) {
+    ref <- ref_transform(fits[[i]], data[1:70, ], method)
+    s <- lavPredict(fits[[i]], method = method, transform = TRUE,
+                    se = "standard", fsm = TRUE)
+    check(s[1:70, ], ref[, 1:2], 1e-06)
+    se <- attr(s, "se")[[1]]
+    check(se[rep_len(seq_len(nrow(se)), 70), ], ref[, 3:4], 1e-06)
+    if (i > 3) next
+    fsm <- attr(s, "fsm")[[1]]
+    y <- as.matrix(HS[colnames(fsm)])
+    check(t(t(s) - s[1, ]), t(fsm %*% (t(y) - y[1, ])), 1e-08)
+  }
+}
+# the model-implied covariance matrix, also of the scores and the covariates
+im <- lavInspect(fits[[2]], "cov.all")
+fsm <- attr(lavPredict(fits[[2]], transform = TRUE, fsm = TRUE), "fsm")[[1]]
+v <- im[colnames(fsm), colnames(fsm)]
+check(fsm %*% v %*% t(fsm), im[lv, lv], 1e-08)
+check(fsm %*% v[, x], im[lv, x], 1e-08)
+
+# ordered data: the same scores if the variance of x4 is in the syntax
+dat <- HS
+dat[items] <- lapply(dat[items], function(x) {
+  ordered(findInterval(x, quantile(x, c(0.3, 0.7))))
+})
+fits <- lapply(c(m, paste(m, "\n x4 ~~ x4 + ageyr")), function(m) {
+  sem_fast(sub("x3 ~~ x9", "", m), dat, conditional.x = FALSE, fixed.x = FALSE)
+})
+for (method in c("EBM", "ML")) {
+  s <- lapply(fits, lavPredict, method = method, transform = TRUE,
+              se = "standard")
+  check(s[[2]], s[[1]], 1e-05)
+  check(attr(s[[2]], "se")[[1]], attr(s[[1]], "se")[[1]], 1e-05)
+}
+
+# two levels: the scores are a linear function of the data of the cluster. For
+# a cluster of n cases (miss: TRUE for the missing values; a column for every
+# variable), returns the coefficients (a), the joint covariance matrix of the
+# observed values (v), and their covariances (c) with the latent variables of
+# the first case (level = 1) or the cluster (level = 2), and the covariance
+# matrix of these latent variables (v_lv)
+cluster_map <- function(fit, level, n, miss, x_b = character(0L), ...) {
+  est <- lavInspect(fit, "est")
+  vars <- colnames(miss)
+  id <- paste(rep(vars, each = n), seq_len(n))
+  v <- matrix(0, length(id), length(id), dimnames = list(id, id))
+  for (i in 1:2) {
+    e <- est[[i]]
+    v_eta <- solve(diag(nrow(e$psi)) - e$beta)
+    v_eta <- v_eta %*% e$psi %*% t(v_eta)
+    v_y <- e$lambda %*% v_eta %*% t(e$lambda) + e$theta
+    ov <- rownames(e$lambda)
+    all <- matrix(0, length(vars), length(vars), dimnames = list(vars, vars))
+    all[ov, ov] <- v_y
+    v <- v + all %x% (if (i == 1) diag(n) else matrix(1, n, n))
+    if (i == level) {
+      lv <- lavNames(fit, "lv", level = i)
+      cov_lv <- matrix(0, length(vars), length(lv), dimnames = list(vars, lv))
+      cov_lv[ov, ] <- (e$lambda %*% v_eta)[, match(lv, colnames(e$lambda))]
+      cov_lv <- cov_lv %x% (if (i == 1) diag(n)[, 1] else rep(1, n))
+      dimnames(v_eta) <- list(colnames(e$lambda), colnames(e$lambda))
+      v_lv <- v_eta[lv, lv, drop = FALSE]
+    }
+  }
+  # one cluster for every observed value (a single value of the between-only
+  # variables), and one cluster with zeroes
+  first <- !(rep(vars, each = n) %in% x_b) | rep(seq_len(n), length(vars)) == 1
+  obs <- which(!as.vector(miss) & first)
+  data <- do.call(rbind, lapply(c(0, obs), function(i) {
+    y <- replace(as.numeric(miss) * NA, !miss, 0)
+    y[id %in% id[i]] <- 1
+    y <- matrix(y, n, length(vars), dimnames = list(NULL, vars))
+    if (i > 0 && vars[(i - 1) %/% n + 1] %in% x_b) y[, (i - 1) %/% n + 1] <- 1
+    data.frame(j = i, y)
+  }))
+  s <- lavPredict(fit, newdata = data, level = level, ...)
+  rows <- if (level == 1) seq(1, nrow(s), n) else seq_len(nrow(s))
+  a <- t(s[rows[-1], , drop = FALSE]) - s[rows[1], ]
+  colnames(a) <- id[obs]
+  list(a = a, v = v[obs, obs], c = cov_lv[obs, , drop = FALSE], v_lv = v_lv,
+       var = rep(vars, each = n)[obs], id = id[obs],
+       rows = rows, attr = attributes(s))
+}
+# (given parameters)
+fit <- sem_fast("level: 1 \n fw =~ 1*y1 + 0.9*y2 + 1.1*y3 \n fw ~ 0.5*x + 0.3*z
+                 fw ~~ 0.9*fw \n y1 ~~ 0.6*y1 \n y2 ~~ 0.7*y2 \n y3 ~~ 0.8*y3
+                 x ~~ 1.4*x + 0.6*z \n z ~~ 1*z \n z ~ 4*1
+                 level: 2 \n fb =~ 1*y1 + 1.1*y2 + 0.8*y3 \n fb ~ 0.4*w + 0.5*x
+                 fb ~~ 0.4*fb \n y1 ~~ 0.1*y1 \n y2 ~~ 0.2*y2 \n y3 ~~ 0.1*y3
+                 x ~~ 1*x + 0.5*w \n w ~~ 1*w \n x ~ 3*1 \n w ~ 5*1",
+                dat_x, cluster = "j", missing = "ml", do.fit = FALSE)
+vars <- c("y1", "y2", "y3", "z", "x", "w")
+miss <- matrix(FALSE, 3, 6, dimnames = list(NULL, vars))
+miss[1, "x"] <- miss[2, "y1"] <- TRUE
+for (level in 1:2) {
+  for (method in c("EBM", "ML")) {
+    map <- cluster_map(fit, level, 3, miss, x_b = "w", method = method,
+                       transform = TRUE, se = "standard", rel = TRUE)
+    v_s <- map$a %*% map$v %*% t(map$a)
+    cov_s <- map$a %*% map$c
+    check(v_s, map$v_lv, 1e-08)
+    is_x <- map$var %in% c("z", "x", "w")
+    check((map$a %*% map$v)[, is_x], t(map$c)[, is_x], 1e-08)
+    check(map$attr$se[[1]][1, ], sqrt(2 * map$v_lv - 2 * cov_s), 1e-08)
+    check(map$attr$rel[[1]][1, ], (cov_s / map$v_lv)^2, 1e-08)
+  }
+}
+
+## 68. two levels, conditional.x = TRUE: lavInspect() -------------------------
+
+# (with the data of section 59) x is part of both levels: the covariates of the
+# model matrices are z (level 1), and w (level 2, first group) or v (second)
+m <- c(model_x("z + x", "w + x"), model_x("x + z", "x + v"))
+dat <- dat_x
+fits <- list(
+  fit_2l(m[1], TRUE, se = "none", test = "none"),
+  fit_2l(paste("group: a \n", m[1], "group: b \n", m[2]), TRUE, se = "none",
+         test = "none", group = "g")
+)
+vars <- list(c("y1", "y2", "y3", "x", "z", "w"),
+             c("y1", "y2", "y3", "x", "z", "v"))
+for (fit in fits) {
+  groups <- unlist(lavInspect(fit, "group.label"))
+  inspect <- function(what) {
+    lavInspect(fit, what, drop_list_single_group = FALSE)
+  }
+  est <- inspect("est")
+  data <- inspect("data")
+  delta <- inspect("delta")
+  for (g in seq_along(data)) {
+    rows <- if (length(groups) == 0L) rep(TRUE, n) else dat_x$g == groups[g]
+    stopifnot(setequal(colnames(data[[g]]), vars[[g]]))
+    check(data[[g]][, vars[[g]]], as.matrix(dat_x[rows, vars[[g]]]), 1e-12)
+    for (level in 1:2) {
+      b <- (g - 1) * 2 + level
+      e <- est[[b]]
+      x <- vars[[g]][4 + level]
+      dep <- c("y1", "y2", "y3", "x")
+      lv <- c("fw", "fb")[level]
+      # the moments given z (or w, v)
+      a <- solve(diag(2) - e$beta[c(lv, "x"), c(lv, "x")])
+      v_eta <- a %*% e$psi[c(lv, "x"), c(lv, "x")] %*% t(a)
+      l <- rbind(cbind(e$lambda[dep[1:3], lv], 0), c(0, 1))
+      v_y <- l %*% v_eta %*% t(l) + e$theta[dep, dep]
+      # (the residual variance of x is part of psi)
+      e$theta["x", "x"] <- e$psi["x", "x"]
+      check(inspect("theta")[[b]][dep, dep], e$theta[dep, dep], 1e-12)
+      e$theta["x", "x"] <- 0
+      check(inspect("cov.ov")[[b]][dep, dep], v_y, 1e-10)
+      check(inspect("cov.all")[[b]][dep, dep], v_y, 1e-10)
+      slopes <- a %*% e$gamma[c(lv, "x"), x]
+      mean_lv <- a %*% e$alpha[c(lv, "x"), 1] + slopes %*% e$mean.x[x, 1]
+      check(inspect("mean.lv")[[b]][lv], mean_lv[1], 1e-10)
+      # the derivatives of the slopes, with respect to the effect of z (or w, v)
+      # on the factor
+      name <- paste0(lv, "~", x)
+      suffix <- paste0(if (g == 2) ".g2", if (level == 2) ".l2")
+      d <- delta[[g]][paste0(dep, "~", x), paste0(name, suffix)]
+      check(d, c(e$lambda[dep[1:3], lv], 0), 1e-10)
+    }
+  }
+}
+
+## 69. two levels, ML scores: missing covariates ------------------------------
+
+# as for single-level models (see section 64): the latent variables of the case
+# (or the cluster) itself are constants, and if one of its covariates is
+# missing, the relation of this covariate with these latent variables is not
+# used. Everything else is random: generalized least squares, for the whole
+# cluster (given parameters; x is part of both levels)
+dat <- dat_x
+dat$y4 <- dat$y1 + dat$x
+dat$x[1:30] <- dat$w[dat$j == 9] <- NA
+fit <- sem_fast("level: 1 \n fw =~ 1*y1 + 0.9*y2 + 1.1*y3 \n fw ~ 0.8*x + 0.3*z
+                 fw ~~ 0.9*fw \n y4 ~ 0.7*fw + 0.6*x \n y1 ~~ 0.6*y1
+                 y2 ~~ 0.7*y2 \n y3 ~~ 0.8*y3 \n y4 ~~ 0.5*y4
+                 x ~~ 1.4*x + 0.6*z \n z ~~ 1*z \n z ~ 4*1
+                 level: 2 \n fb =~ 1*y1 + 1.1*y2 + 0.8*y3 \n fb ~ 0.5*w + 0.4*x
+                 fb ~~ 0.4*fb \n y4 ~ 0.9*fb + 0.4*w \n y1 ~~ 0.1*y1
+                 y2 ~~ 0.2*y2 \n y3 ~~ 0.1*y3 \n y4 ~~ 0.2*y4
+                 x ~~ 1*x + 0.5*w \n w ~~ 1.2*w \n x ~ 3*1 \n w ~ 5*1",
+                dat, cluster = "j", missing = "ml", do.fit = FALSE)
+vars <- c("y1", "y2", "y3", "y4", "x", "z", "w")
+loadings <- list(c(1, 0.9, 1.1, 0.7), c(1, 1.1, 0.8, 0.9))
+# the direct effect on y4 of the missing covariate, times its covariance with
+# the latent variable given the other covariate
+extra <- c(0.6 * 0.8 * (1.4 - 0.6^2), 0.4 * 0.5 * (1.2 - 0.5^2))
+none <- matrix(FALSE, 3, 7, dimnames = list(NULL, vars))
+own <- replace(none, cbind(c(1, 1, 2), c(5, 2, 5)), TRUE) # x, y2, x of case 2
+other <- replace(none, cbind(c(2, 3), c(5, 5)), TRUE)
+no_w <- replace(own, cbind(1:3, 7), TRUE)
+for (level in 1:2) {
+  for (miss in list(none, own, other, no_w)) {
+    map <- cluster_map(fit, level, 3, miss, x_b = "w", method = "ML",
+                       se = "standard", rel = TRUE, mdist = TRUE)
+    # without the relation of the missing covariate with the latent variable
+    v <- map$v
+    cov_lv <- map$c
+    if (level == 1 && miss[1, "x"] || level == 2 && miss[1, "w"]) {
+      l <- loadings[[level]][match(map$var, vars)]
+      l[is.na(l)] <- 0
+      if (level == 1) l[!grepl(" 1$", map$id)] <- 0
+      y4 <- l * (map$var == "y4") / loadings[[level]][4]
+      v <- v - extra[level] * (l %*% t(y4) + y4 %*% t(l))
+      cov_lv <- cov_lv - extra[level] * y4
+    }
+    # the regression of y on the latent variable and the observed covariates
+    y <- grepl("y", map$var)
+    v_x <- rbind(c(map$v_lv, cov_lv[!y]), cbind(cov_lv[!y], v[!y, !y]))
+    b <- cbind(cov_lv[y], v[y, !y]) %*% solve(v_x)
+    w_y <- solve(v[y, y] - b %*% v_x %*% t(b))
+    a <- numeric(length(y))
+    a[y] <- t(b[, 1]) %*% w_y / drop(t(b[, 1]) %*% w_y %*% b[, 1])
+    a[!y] <- -a[y] %*% b[, -1]
+    check(map$a, t(a), 1e-10)
+    # the (true) moments of these scores
+    v_s <- drop(a %*% map$v %*% a)
+    cov_s <- sum(a * map$c)
+    check(map$attr$se[[1]][1, ], sqrt(v_s - 2 * cov_s + map$v_lv), 1e-08)
+    check(map$attr$rel[[1]][1, ], cov_s^2 / v_s / map$v_lv, 1e-08)
+    d2 <- map$attr$mdist[[1]][map$rows[1:2]] # (the scores differ by a[1])
+    check(abs(diff(sqrt(d2))) * sqrt(v_s), abs(a[1]), 1e-08)
+  }
+}

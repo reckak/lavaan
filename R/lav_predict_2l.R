@@ -23,6 +23,8 @@
 #    'veta', 'eeta', 'ey', and the loadings: 'lambda' and 'lambda_cov' (see
 #    lav_predict_ov_y()), 'lambda_star' and 'fixes' (see
 #    lav_predict_collapse()). All the latent variables, including the dummies
+# lavmodel: all the exogenous covariates are dummy ov.x's, see
+#    lav_predict_exo_dummies()
 #
 # returns a list with
 # - fs: the scores, one row per case (level = 1) or cluster (level = 2)
@@ -93,7 +95,11 @@ lav_predict_2l_group <- function(lavmodel = NULL, lavdata = NULL,
   if (transform) {
     out <- lav_predict_2l_transform(
       out = out, eeta = m$eeta, veta = m$veta, lambda = m$lambda,
-      y_lv_idx = y_lv_idx, bartlett = bartlett
+      y_lv_idx = y_lv_idx, bartlett = bartlett,
+      given_x = lav_predict_2l_lv_x(
+        lavmodel = lavmodel, lavdata = lavdata, implied = implied, y = y,
+        yc = yc, g = g, level = level, m = m
+      )
     )
   }
 
@@ -200,6 +206,11 @@ lav_predict_2l_ycomp <- function(y = NULL, lp = NULL, mp = NULL,
 # If the components are observed, S = Sigma, and these are the usual (single
 # level) coefficients (Z' Sigma^-1 Z)^-1 Z' Sigma^-1
 #
+# If a covariate of the case (level = 1) or the cluster (level = 2) itself is
+# missing: it is random, but its relation with the latent variables that are
+# scored is not used, see lav_predict_2l_x_missing() (as for single-level
+# models, see lav_predict_ml_fsc())
+#
 # arguments: see lav_predict_2l_group(). yc: the centered posterior means of the
 # components, post: the result of lav_predict_2l_post_cov()
 lav_predict_2l_ml <- function(lavmodel = NULL, lavdata = NULL, implied = NULL,
@@ -241,10 +252,23 @@ lav_predict_2l_ml <- function(lavmodel = NULL, lavdata = NULL, implied = NULL,
                           reorder = FALSE) > 0
   }
 
-  # units with the same matrices
+  # units with the same matrices, and the same missing covariates
+  x_miss <- !obs[, x$ov_idx, drop = FALSE]
   id <- (post$idx - 1) * length(x_post$cov) + x_post$idx
+  id <- lav_predict_row_id(cbind(id, x_miss))
   units <- split(seq_along(id), match(id, unique(id)))
   given_x <- vector("list", length(x_post$cov))
+
+  # Omega, and the matrix before the posterior means; if the moments that are
+  # used to compute the scores are not the true ones, Sigma is replaced by
+  # Sigma + delta (the information in the data does not change)
+  weights <- function(gx, omega, delta) {
+    if (is.null(delta)) {
+      return(list(omega = omega, pre = gx$sigma_inv))
+    }
+    tmp <- solve(diag(nrow(omega)) + omega %*% delta)
+    list(omega = tmp %*% omega, pre = tmp %*% gx$sigma_inv)
+  }
 
   fs <- matrix(as.numeric(NA), nrow(yc), nlv)
   var_list <- cov_list <- vector("list", length(units))
@@ -263,12 +287,7 @@ lav_predict_2l_ml <- function(lavmodel = NULL, lavdata = NULL, implied = NULL,
     keep <- gx$keep
     s <- gx$sigma - post$cov[[post$idx[rows[1L]]]][keep, keep, drop = FALSE]
     omega <- gx$sigma_inv %*% s %*% gx$sigma_inv
-    pre <- gx$sigma_inv
-    if (cut_flag) {
-      tmp <- solve(diag(nrow(omega)) + omega %*% gx$delta)
-      omega <- tmp %*% omega
-      pre <- tmp %*% pre
-    }
+    wt <- weights(gx, omega, gx$delta)
 
     # the coefficients
     fsc <- matrix(as.numeric(NA), nlv, length(keep))
@@ -281,11 +300,24 @@ lav_predict_2l_ml <- function(lavmodel = NULL, lavdata = NULL, implied = NULL,
       tcols <- layer$tcols[ok]
       cols <- intersect(layer$cols, tcols)
       if (length(cols) == 0L) next
+      gx_l <- gx
+      wt_l <- wt
+      if (any(x_miss[rows[1L], ])) {
+        # (the moments depend on the latent variables that are scored)
+        gx_l <- lav_predict_2l_given_x(
+          true = true, model = lav_predict_2l_x_missing(
+            mom = model, lambda = layer$lambda[, tcols, drop = FALSE],
+            tcols = tcols, x_idx = x$ov_idx, miss = x_miss[rows[1L], ]
+          ), x_idx = x$ov_idx, x_cov = x_post$cov[[k]], cut_flag = TRUE
+        )
+        wt_l <- weights(gx, omega, gx_l$delta)
+      }
       z <- layer$lambda[keep, tcols, drop = FALSE]
       if (gx$unknown_x) {
-        z <- z + lav_predict_2l_x_loadings(z, gx = gx, tcols = tcols)
+        z <- z + lav_predict_2l_x_loadings(z, gx = gx_l, tcols = tcols)
       }
-      tmp <- lav_predict_2l_solve_info(t(z) %*% omega %*% z) %*% t(z) %*% pre
+      tmp <- lav_predict_2l_solve_info(t(z) %*% wt_l$omega %*% z) %*% t(z) %*%
+        wt_l$pre
       fsc[cols, ] <- tmp[match(cols, tcols), , drop = FALSE]
     }
     # dummies: the component itself
@@ -453,6 +485,34 @@ lav_predict_2l_given_x <- function(true = NULL, model = NULL, x_idx = NULL,
   out
 }
 
+# ML scores: the moments that are used to compute the scores if some of the
+# covariates of the case (or the cluster) itself are missing ('miss'). They are
+# random, with their own distribution (given the other covariates), but they are
+# not related to the latent variables that are scored ('tcols', with loadings
+# 'lambda') otherwise: only their direct effects on the observed variables are
+# used. mom: see lav_predict_ml_moments()
+lav_predict_2l_x_missing <- function(mom = NULL, lambda = NULL, tcols = NULL,
+                                     x_idx = NULL, miss = NULL) {
+  sigma_x <- mom$sigma[x_idx, x_idx, drop = FALSE]
+  x_lv <- mom$cov[x_idx, tcols, drop = FALSE]
+  # the observed variables are: lambda eta + direct x + residuals
+  direct <- (mom$sigma[, x_idx, drop = FALSE] - lambda %*% t(x_lv)) %*%
+    lav_predict_2l_solve(sigma_x)
+  # the change of the covariances of x and eta
+  change <- matrix(0, length(x_idx), length(tcols))
+  change[miss, ] <- -x_lv[miss, , drop = FALSE]
+  if (!all(miss)) {
+    change[miss, ] <- change[miss, , drop = FALSE] +
+      sigma_x[miss, !miss, drop = FALSE] %*%
+      lav_predict_2l_solve(sigma_x[!miss, !miss, drop = FALSE]) %*%
+      x_lv[!miss, , drop = FALSE]
+  }
+  tmp <- direct %*% change %*% t(lambda)
+  mom$sigma <- mom$sigma + tmp + t(tmp)
+  mom$cov[, tcols] <- mom$cov[, tcols, drop = FALSE] + direct %*% change
+  mom
+}
+
 # if the components of the covariates are not known, they are related to the
 # latent variables that are scored, also given the data of the covariates. If
 # 'lambda' contains the loadings of these latent variables ('tcols'): the
@@ -496,30 +556,82 @@ lav_predict_2l_solve_info <- function(x = NULL) {
   }
 }
 
+# the distribution of the latent variables, given the data of the exogenous
+# covariates only. Returns
+# - x_lv_idx: the dummies of the covariates of this level
+# - dev: the conditional means (minus the model-implied means), one row per case
+#   or cluster
+# - var: the distinct covariance matrices of these conditional means, and
+# - idx: for every row of 'dev', the index of its matrix
+lav_predict_2l_lv_x <- function(lavmodel = NULL, lavdata = NULL, implied = NULL,
+                                y = NULL, yc = NULL, g = 1L, level = 1L,
+                                m = NULL) {
+  b <- lav_predict_block_idx(lavdata, g, level)
+  lp <- lavdata@Lp[[g]]
+  x_lv_idx <- lavmodel@ov.x.dummy.lv.idx[[b]]
+  x <- list(ov_idx = lavmodel@ov.x.dummy.ov.idx[[b]])
+  if (length(x_lv_idx) == 0L) {
+    nlv <- ncol(m$veta)
+    return(list(x_lv_idx = x_lv_idx, dev = matrix(0, nrow(yc), nlv),
+                var = list(matrix(0, nlv, nlv)), idx = rep(1L, nrow(yc))))
+  }
+  tmp <- lav_predict_2l_x_idx(lavmodel = lavmodel, lavdata = lavdata, g = g,
+                              level = level)
+  x$data_idx <- setdiff(
+    tmp$data_idx, lp$ov.idx[[level]][setdiff(tmp$ov_idx, x$ov_idx)]
+  )
+  x_post <- lav_predict_2l_x_post(
+    y = y, yc = yc, ey = m$ey, x = x, lp = lp, implied = implied, level = level
+  )
+  sigma_x <- m$veta[x_lv_idx, x_lv_idx, drop = FALSE]
+  slopes <- m$veta[, x_lv_idx, drop = FALSE] %*% lav_predict_2l_solve(sigma_x)
+  list(
+    x_lv_idx = x_lv_idx, dev = x_post$dev %*% t(slopes),
+    var = lapply(x_post$cov, function(v) {
+      slopes %*% (sigma_x - v) %*% t(slopes)
+    }),
+    idx = x_post$idx
+  )
+}
+
 # transform = TRUE: the scores have the model-implied covariance matrix 'veta'
-# for every cluster size and missing-data pattern
+# for every cluster size and missing-data pattern, and the model-implied
+# covariances with the covariates: as for single-level models, only the part of
+# the scores that does not depend on the covariates is transformed, see
+# lav_predict_transform_fsc()
 #
 # out: a list with the (untransformed) scores and their covariance matrices, see
-# lav_predict_2l_group(). The factors without indicators are the conditional
-# means given the other (transformed) scores, see lav_predict_tmat_empty()
+# lav_predict_2l_group(). given_x: see lav_predict_2l_lv_x(). The factors
+# without indicators are the conditional means given the other (transformed)
+# scores, see lav_predict_tmat_empty()
 lav_predict_2l_transform <- function(out = NULL, eeta = NULL, veta = NULL,
                                      lambda = NULL, y_lv_idx = NULL,
-                                     bartlett = FALSE) {
+                                     bartlett = FALSE, given_x = NULL) {
   nlv <- ncol(veta)
+  x_lv_idx <- given_x$x_lv_idx
   empty_flag <- colSums(lambda != 0) == 0
-  out$empty_lv <- setdiff(which(empty_flag), y_lv_idx)
-  dev <- out$fs - rep(eeta, each = nrow(out$fs))
+  out$empty_lv <- setdiff(which(empty_flag), c(y_lv_idx, x_lv_idx))
+  x_dev <- given_x$dev
+  dev <- out$fs - rep(eeta, each = nrow(out$fs)) - x_dev
   out$fs[] <- as.numeric(NA)
   out$fsm <- NULL
   out$partial <- 0L
-  units <- split(seq_along(out$idx), factor(out$idx, seq_along(out$var)))
+  # units with the same matrices
+  id <- (out$idx - 1) * length(given_x$var) + given_x$idx
+  units <- split(seq_along(id), match(id, unique(id)))
+  var_list <- cov_list <- vector("list", length(units))
+  idx <- integer(length(id))
   for (u in seq_along(units)) {
-    var_u <- out$var[[u]]
-    cov_u <- out$cov[[u]]
-    out$var[[u]] <- out$cov[[u]] <- matrix(as.numeric(NA), nlv, nlv)
-    sub <- which(!empty_flag & !is.na(diag(var_u)))
+    rows <- units[[u]]
+    idx[rows] <- u
+    var_x <- given_x$var[[given_x$idx[rows[1L]]]]
+    var_u <- out$var[[out$idx[rows[1L]]]] - var_x
+    cov_u <- out$cov[[out$idx[rows[1L]]]] - var_x
+    var_list[[u]] <- cov_list[[u]] <- matrix(as.numeric(NA), nlv, nlv)
+    sub <- setdiff(which(!empty_flag & !is.na(diag(var_u))), x_lv_idx)
     if (length(sub) == 0L) next
-    veta_sub <- veta[sub, sub, drop = FALSE]
+    veta_u <- veta - var_x
+    veta_sub <- veta_u[sub, sub, drop = FALSE]
     var_sub <- var_u[sub, sub, drop = FALSE]
     if (bartlett) {
       tmat <- lav_predict_tmat_det_cov(fs_cov = var_sub, veta = veta_sub)
@@ -533,17 +645,23 @@ lav_predict_2l_transform <- function(out = NULL, eeta = NULL, veta = NULL,
       tmat <- veta_sqrt %*% vec %*% (t(vec) / sqrt(eig$values[keep])) %*%
         veta_sqrt
       if (length(keep) < length(sub)) {
-        out$partial <- out$partial + length(units[[u]])
+        out$partial <- out$partial + length(rows)
       }
     }
     to <- c(sub, out$empty_lv)
-    tmat <- rbind(tmat, veta[out$empty_lv, sub, drop = FALSE] %*%
+    tmat <- rbind(tmat, veta_u[out$empty_lv, sub, drop = FALSE] %*%
                     lav_predict_solve(veta_sub) %*% tmat)
-    out$fs[units[[u]], to] <- dev[units[[u]], sub, drop = FALSE] %*% t(tmat)
-    out$var[[u]][to, to] <- tmat %*% var_sub %*% t(tmat)
-    out$cov[[u]][to, ] <- tmat %*% cov_u[sub, , drop = FALSE]
+    out$fs[rows, to] <- dev[rows, sub, drop = FALSE] %*% t(tmat) +
+      x_dev[rows, to, drop = FALSE]
+    var_list[[u]][to, to] <- tmat %*% var_sub %*% t(tmat) +
+      var_x[to, to, drop = FALSE]
+    cov_list[[u]][to, ] <- tmat %*% cov_u[sub, , drop = FALSE] +
+      var_x[to, , drop = FALSE]
   }
   out$fs <- out$fs + rep(eeta, each = nrow(out$fs))
+  out$var <- var_list
+  out$cov <- cov_list
+  out$idx <- idx
 
   out
 }

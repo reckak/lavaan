@@ -1461,11 +1461,25 @@ lav_inspect_sampstat <- function(object, h1 = TRUE,
 }
 
 
+# the names of the observed variables in the model matrices, for every block. If
+# conditional.x = TRUE: without the covariates; but in a two-level model, a
+# covariate that is part of both levels is treated as a dependent variable
+lav_inspect_ov_model <- function(lavmodel = NULL, lavpta = NULL) {
+  if (!lavmodel@conditional.x || !lavmodel@multilevel) {
+    return(lavpta$vnames$ov.model)
+  }
+  lambda_idx <- which(names(lavmodel@GLIST) == "lambda")
+  lapply(lavmodel@dimNames[lambda_idx], "[[", 1L)
+}
+
+
 lav_inspect_data <- function(object, add_labels = FALSE,
                                     drop_list_single_group = FALSE) {
 
   n_g <- object@Data@ngroups
-  if (object@Model@conditional.x) {
+  # (two-level models: the data always contain the covariates)
+  cond_x_flag <- object@Model@conditional.x && object@Data@nlevels == 1L
+  if (cond_x_flag) {
     return_value <- vector("list", length = n_g)
     for (g in 1:n_g) {
       return_value[[g]] <- cbind(object@Data@X[[g]],
@@ -1477,9 +1491,11 @@ lav_inspect_data <- function(object, add_labels = FALSE,
 
   if (add_labels) {
     for (g in 1:n_g) {
-      if (object@Model@conditional.x) {
+      if (cond_x_flag) {
         colnames(return_value[[g]]) <- c(object@Data@ov.names[[g]],
           object@Data@ov.names.x[[g]])
+      } else if (object@Data@nlevels > 1L) {
+        colnames(return_value[[g]]) <- object@Data@Lp[[g]]$ov.names
       } else {
         colnames(return_value[[g]]) <- object@Data@ov.names[[g]]
       }
@@ -2009,6 +2025,7 @@ lav_inspect_cov_all <- function(object, correlation_metric = FALSE,
 
   # nblocks
   nblocks <- length(return_value)
+  ov_model <- lav_inspect_ov_model(object@Model, object@pta)
 
   # cor + labels + class
   for (b in seq_len(nblocks)) {
@@ -2019,8 +2036,7 @@ lav_inspect_cov_all <- function(object, correlation_metric = FALSE,
     }
 
     if (add_labels) {
-      tmp_names <- c(object@pta$vnames$ov.model[[b]],
-        object@pta$vnames$lv[[b]])
+      tmp_names <- c(ov_model[[b]], object@pta$vnames$lv[[b]])
       colnames(return_value[[b]]) <- rownames(return_value[[b]]) <- tmp_names
     }
     if (add_class) {
@@ -2049,6 +2065,7 @@ lav_inspect_cov_ov <- function(object, correlation_metric = FALSE,
 
   # nblocks
   nblocks <- length(return_value)
+  ov_model <- lav_inspect_ov_model(object@Model, object@pta)
 
   # cor + labels + class
   for (b in seq_len(nblocks)) {
@@ -2060,7 +2077,7 @@ lav_inspect_cov_ov <- function(object, correlation_metric = FALSE,
 
     if (add_labels) {
       colnames(return_value[[b]]) <- rownames(return_value[[b]]) <-
-        object@pta$vnames$ov.model[[b]]
+        ov_model[[b]]
     }
     if (add_class) {
       class(return_value[[b]]) <- c("lavaan.matrix.symmetric", "matrix")
@@ -2090,11 +2107,12 @@ lav_inspect_mean_ov <- function(object,
 
   # make numeric
   return_value <- lapply(return_value, as.numeric)
+  ov_model <- lav_inspect_ov_model(object@Model, object@pta)
 
   # labels + class
   for (b in seq_len(nblocks)) {
     if (add_labels && length(return_value[[b]]) > 0L) {
-      names(return_value[[b]]) <- object@pta$vnames$ov.model[[b]]
+      names(return_value[[b]]) <- ov_model[[b]]
     }
     if (add_class) {
       class(return_value[[b]]) <- c("lavaan.vector", "numeric")
@@ -2276,6 +2294,7 @@ lav_inspect_theta <- function(object, correlation_metric = FALSE,
 
   # nblocks
   nblocks <- length(return_value)
+  ov_model <- lav_inspect_ov_model(object@Model, object@pta)
 
   # labels + class
   for (b in seq_len(nblocks)) {
@@ -2290,7 +2309,7 @@ lav_inspect_theta <- function(object, correlation_metric = FALSE,
 
     if (add_labels && length(return_value[[b]]) > 0L) {
       colnames(return_value[[b]]) <- rownames(return_value[[b]]) <-
-        object@pta$vnames$ov.model[[b]]
+        ov_model[[b]]
     }
 
     if (add_class) {
@@ -3382,14 +3401,20 @@ lav_inspect_delta_rownames <- function(
   # output is per group
   return_value <- vector("list", lavmodel@ngroups)
 
+  if (conditional_x && lavmodel@multilevel) {
+    ov_model <- lav_inspect_ov_model(lavmodel, lavpta)
+  }
+
   for (g in 1:nblocks) {
 
-    if (conditional_x) {
+    if (conditional_x && lavmodel@multilevel) {
+      ov_names <- ov_model[[g]]
+    } else if (conditional_x) {
       ov_names <- lavpta$vnames$ov.nox[[g]]
     } else {
       ov_names <- lavpta$vnames$ov[[g]]
     }
-    ov_names_x <- lavpta$vnames$ov.x[[g]]
+    ov_names_x <- setdiff(lavpta$vnames$ov.x[[g]], ov_names)
     nvar <- length(ov_names)
 
 
@@ -3436,11 +3461,11 @@ lav_inspect_delta_rownames <- function(
     if (conditional_x && lavmodel@nexo[g] > 0L) {
       names_pi <- apply(expand.grid(ov_names, ov_names_x), 1L,
         paste, collapse = "~")
-      # continuous single-level: the statistics are in
+      # continuous: the statistics are in
       # vecr(cbind(res.int, res.slopes)) order (all coefficients of y1,
       # then all coefficients of y2, ...), so the intercept labels are
       # interleaved with the slope labels
-      if (!categorical && !lavmodel@multilevel) {
+      if (!categorical) {
         if (lavmodel@meanstructure) {
           names_pi <- unlist(lapply(ov_names, function(v) {
             c(paste0(v, "~1"), paste(v, ov_names_x, sep = "~"))

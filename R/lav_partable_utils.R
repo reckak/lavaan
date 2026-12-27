@@ -165,6 +165,9 @@ lav_pt_ndat <- function(partable) {
     # correction for fixed.x?
     if (!conditional_x && fixed_x) {
       ov_names_x <- lav_pt_vnames(partable, "ov.x", block = b)
+      # two-level models: not if it is a dependent variable at another level
+      ov_names_x <- ov_names_x[ov_names_x %in% partable$lhs[
+        partable$block == b & partable$op == "~~" & partable$exo == 1L]]
       nvar_x <- length(ov_names_x)
       pstar_x <- nvar_x * (nvar_x + 1) / 2
       if (meanstructure) {

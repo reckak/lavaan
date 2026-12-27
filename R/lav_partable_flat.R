@@ -248,9 +248,9 @@ lav_pt_flat <- function(flat = NULL,
   #     (not if conditional.x: the covariates are conditioned out, so these
   #      covariances cannot be represented)
   if (auto_cov_x && !conditional_x &&
-      length(lv_names_x) > 0L && length(ov_names_x_block) > 0L) {
-    lhs <- c(lhs, rep(lv_names_x, each = length(ov_names_x_block)))
-    rhs <- c(rhs, rep(ov_names_x_block, times = length(lv_names_x)))
+      length(lv_names_x) > 0L && length(ov_names_x) > 0L) {
+    lhs <- c(lhs, rep(lv_names_x, each = length(ov_names_x)))
+    rhs <- c(rhs, rep(ov_names_x, times = length(lv_names_x)))
   }
 
   # c) `dependent` latent variables COVARIANCES (lv.y.idx + ov.y.lv.idx)
@@ -678,7 +678,7 @@ lav_pt_flat <- function(flat = NULL,
     # (only if auto.cov.x = TRUE)
     lv_cov_idx <- which(op == "~~" &
       lhs %in% lv_names_x &
-      rhs %in% c(lv_names_x, ov_names_x_block) &
+      rhs %in% c(lv_names_x, ov_names_x) &
       lhs != rhs &
       user == 0L)
     ustart[lv_cov_idx] <- 0.0
@@ -756,7 +756,8 @@ lav_pt_flat <- function(flat = NULL,
 
   # 5. handle exogenous `x' covariates
   # usually, ov.names.x.block == ov.names.x
-  # except if multilevel, where 'split' ov.x are treated as endogenous
+  # except if multilevel: without the ov.x that are endogenous at another level
+  # (conditional.x = TRUE: without the 'split' ov.x)
 
   # 5a conditional.x = FALSE
   if (!conditional_x && fixed_x && length(ov_names_x_block) > 0) {
