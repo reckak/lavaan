@@ -43,7 +43,9 @@ given the latent variables and the exogenous covariates; if it depends on
 another observed dependent variable, the predicted value of the latter is used
 (and for \code{type = "fy"}, the variance includes its residual variance).
 If the value of a covariate is missing, the predicted values that depend on it
-are \code{NA}. For two-level models, see the \code{level} argument.}
+are \code{NA}; the same holds if the score of a latent variable is \code{NA}
+(for example, with \code{method = "ML"}, if all its indicators are missing).
+For two-level models, see the \code{level} argument.}
 \item{method}{A character string. In the linear case (when the indicators are
 continuous), the possible options are \code{"regression"} or \code{"Bartlett"}.
 In the categorical case, the options are \code{"EBM"} for
@@ -72,7 +74,15 @@ computed from the collapsed measurement model (regressing the observed
 indicators of the lower-order factors on the higher-order factors), as in
 \code{\link{sam}}; for categorical data, this requires numerical integration
 over the lower-order factors. If all the indicators of a latent variable are
-missing for a case, its \code{"ML"} score is \code{NA}.}
+missing for a case, its \code{"ML"} score is \code{NA}. For two-level models,
+the \code{"ML"} (Bartlett) scores are the generalized least squares estimates
+of the latent variables of a cluster (\code{level = 2}) or a case
+(\code{level = 1}), based on all the observed values of the cluster: these
+latent variables are treated as unknown constants, and everything else (the
+residuals of both levels, and all the other latent variables) as random, given
+the covariates. These scores are not shrunken towards the mean, also for small
+clusters. A score is \code{NA} if there are no observed values for the
+indicators of the latent variable in this cluster or for this case.}
 \item{transform}{Logical. If \code{TRUE}, transform the factor scores (per
 group) so that their mean and variance-covariance matrix matches the
 model-implied mean and variance-covariance matrix. This may be useful if the
@@ -106,10 +116,13 @@ with observed indicators only, and the factor scores of the other factors
 are the model-implied conditional means given these (transformed) factor
 scores: their covariances with the other factors are restored, but their
 variance is smaller than the model-implied one (a warning is issued).
+For two-level models, the transformation matrix is computed for every cluster
+size (and missing data pattern): the scores have the model-implied
+variance-covariance matrix for every cluster size.
 Standard errors (\code{se}) and \code{acov} are available for the transformed
 factor scores (see \code{se}), and \code{fsm} returns the factor score matrix
-that includes the transformation. The resulting factor scores are often called
-correlation-preserving factor scores.}
+that includes the transformation (not for two-level models). The resulting
+factor scores are often called correlation-preserving factor scores.}
 \item{se}{Character. If \code{"none"}, no standard errors are computed.
 If \code{"standard"}, standard errors are computed (assuming the
 parameters of the measurement model are known). The standard errors are
@@ -124,11 +137,11 @@ usual \eqn{(\Lambda' \Theta^{-1} \Lambda)^{-1}}; for transformed scores
 standard errors are those of the transformed scores. These (naive) standard
 errors are the same for every observation with the same missing-data pattern
 (and so for every observation when the data are complete). For two-level
-models, the scores are based on the posterior means of the within (or between)
-components of the observed variables. The standard errors take the uncertainty
-about these components into account: they are different for clusters of
-different sizes (and for different missing-data patterns), and there is one row
-for every observation (\code{level = 1}) or cluster (\code{level = 2}).
+models, the standard errors take into account that the within and between
+components of the observed variables are not known: they are different for
+clusters of different sizes (and for different missing-data patterns), and
+there is one row for every observation (\code{level = 1}) or cluster
+(\code{level = 2}).
 For categorical
 data, where the factor scores
 are obtained by numerical optimization (\code{method = "EBM"} or
@@ -149,19 +162,34 @@ a list with one (nfactor x nfactor) matrix per observation, and for two-level
 models a list with one matrix per observation (\code{level = 1}) or per
 cluster (\code{level = 2}). For categorical data and \code{method = "ML"},
 the covariances between a higher-order factor and its lower-order factors are
-\code{NA}.}
+\code{NA}. If all the indicators of a latent variable are missing, so that its
+\code{"ML"} score is \code{NA}, its standard error, variance and covariances
+are \code{NA} too.}
 \item{label}{Logical. If TRUE, the columns in the output are labeled.}
 \item{fsm}{Logical. If TRUE, return the factor score matrix (the coefficient
            matrix \eqn{C} that maps the centered indicators onto the factor
            scores; including the transformation if \code{transform = TRUE})
-           as an attribute. Only for numeric data.}
+           as an attribute. Only for numeric data. For two-level models, the
+           coefficients depend on the size of the cluster; for
+           \code{method = "EBM"} (without \code{transform}), the matrix
+           contains the coefficients for the (centered) posterior means of the
+           within or between components of the observed variables. In the other
+           cases, no matrix is returned (with a warning).}
 \item{mdist}{Logical. If TRUE, the (squared)
 Mahalanobis distances of the factor scores (if \code{type = "lv"}) or
 the casewise residuals (if \code{type = "resid"}) are returned as an
-attribute. For two-level models, only \code{type = "lv"} is supported.
+attribute. The distances of the scores are based on the model-implied
+variance-covariance matrix of the scores, so their expected value is the number
+of latent variables. For two-level models, only \code{type = "lv"} is
+supported, and this matrix depends on the size of the cluster (and on the
+missing values).
 If the scores are linearly dependent (for example, if there are
 higher-order factors), the distances are computed in the space where they
-vary. If (some of) the data is ordered categorical, the distances
+vary. For continuous data with missing values, the variance-covariance matrix
+depends on the missing data pattern of the case. The distances of the residuals
+are based on the available residuals of each case, and \code{NA} if there are
+none; the distance of the scores is \code{NA} if one of the scores is
+\code{NA}. If (some of) the data is ordered categorical, the distances
 are generalized as in Mansolf and Reise (2017): the continuous distance is
 replaced by its expected value over the region of the (multivariate
 normally distributed) latent response vector that is consistent with the
@@ -174,8 +202,14 @@ integrated out. In this categorical setting, \code{type = "resid"} is
 allowed, and returns the expected casewise residuals of the latent
 responses (a by-product of the same Monte Carlo integration).}
 \item{rel}{Logical. Only used if \code{type = "lv"}. If TRUE,
-the factor reliabilities are returned as an attribute. (The squared
-values are often called the factor determinacies.)}
+the factor reliabilities (the squared correlations between the scores and the
+true values) are returned as an attribute. (The square roots of these
+values are often called the factor determinacies.) For two-level models, they
+depend on the size of the cluster and on the missing values: the attribute is a
+matrix (or a list of matrices, one per group) with one row for every observation
+(\code{level = 1}) or cluster (\code{level = 2}), as for \code{se}. For
+single-level models, they are the reliabilities of the scores of the complete
+cases.}
 \item{append_data}{Logical. Only used when \code{type = "lv"}. If TRUE,
 the original data (or the data provided
 in the newdata argument) is appended to the factor scores.}
@@ -190,8 +224,12 @@ only factor scores for latent variables defined at the second (between) level
 are computed. For two-level models with \code{missing = "ml"}, the
 posterior means of the cluster-level components and of the missing
 values (given all the observed data; computed as in the E-step of the
-EM algorithm) are used, so that the factor scores are the exact
-posterior means given all the observed data (new in 0.7-1).
+EM algorithm) are used, so that the (EBM) factor scores are the exact
+posterior means given all the observed data (new in 0.7-1). See \code{method}
+for the \code{"ML"} scores. If there are no latent variables at this level, the
+result is a matrix without columns. The results do not depend on
+\code{conditional_x}, and the predicted values and residuals always include the
+covariates.
 The predicted values (\code{type = "ov"} or \code{"yhat"}) are on the scale of
 the observed data. If \code{level = 1}, there is one row for every observation:
 the predicted value is the mean of the variable, plus the effects of the

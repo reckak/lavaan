@@ -153,7 +153,9 @@ lav_mvn_mi_loglik_samp <- function(yp = NULL,
       # positions of the observed x variables within the observed block
       obs_full <- which(var_idx_full)
       pos_in_obs <- match(x_idx[x_obs], obs_full)
-      if (yp[[p]]$freq > 1L) {
+      # (a single case: SY is 0; with sampling weights, freq is the sum of
+      # the weights, and not the number of cases)
+      if (is.matrix(yp[[p]]$SY)) {
         sy_x <- yp[[p]]$SY[pos_in_obs, pos_in_obs, drop = FALSE]
       } else {
         sy_x <- 0
