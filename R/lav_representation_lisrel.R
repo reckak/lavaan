@@ -1850,11 +1850,21 @@ lav_lisrel_residual_variances <- function(mlist = NULL,
   } else {
     diag(mlist$theta) <- 0.0
   }
+  # the (ordered) indicators of the composites: the variances in theta are the
+  # total variances, and they are needed for the variances of the composites
+  # (these are zero if there is only a single indicator)
+  if (!is.null(mlist$wmat)) {
+    comp_idx <- setdiff(which(rowSums(mlist$wmat != 0) > 0L), num_idx)
+    diag(mlist$theta)[comp_idx] <- target_all[comp_idx]
+  }
 
   sigma_hat <- lav_lisrel_sigma(mlist = mlist, delta = FALSE)
   diag_sigma <- diag(sigma_hat)
   # theta = DELTA^(-2) - diag( LAMBDA (I-B)^-1 PSI (I-B)^-T t(LAMBDA) )
   theta_diag <- target_all - diag_sigma
+  if (!is.null(mlist$wmat)) {
+    theta_diag[comp_idx] <- target_all[comp_idx]
+  }
   not_idx <- unique(c(num_idx, ov_y_dummy_ov_idx))
   if (length(not_idx) > 0L) {
     diag(mlist$theta)[-not_idx] <- theta_diag[-not_idx]
