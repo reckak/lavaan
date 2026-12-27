@@ -673,3 +673,63 @@ for (ordered in c(FALSE, TRUE)) {
           as.matrix(HS[items]) - ref, 1e-08)
   }
 }
+
+## 18. observed dependent variables -------------------------------------------
+
+# if an observed variable depends on a latent variable, it has a residual
+# covariance with the other dependent variables (added by default)
+# continuous data: E(eta | y) and V(eta | y)
+model <- "f1 =~ x1 + x2 + x3 \n f2 =~ x4 + x5 + x6 \n"
+models <- c(
+  covariance = paste(model, "f2 ~ f1 \n x9 ~ f1"),
+  chain = paste(model, "f2 ~ f1 \n x8 ~ f1 \n x9 ~ x8 + f1"),
+  mediator = paste(model, "x9 ~ f1 \n f2 ~ x9 + f1")
+)
+lv <- c("f1", "f2")
+for (model in models) {
+  fit <- sem(model, HS, meanstructure = TRUE)
+  est <- lavInspect(fit, "est")
+  ib_inv <- solve(diag(nrow(est$psi)) - est$beta)
+  veta <- ib_inv %*% est$psi %*% t(ib_inv)
+  dimnames(veta) <- dimnames(est$psi)
+  sigma <- unclass(fitted(fit)$cov)
+  cov_y_eta <- (est$lambda %*% veta)[rownames(sigma), lv]
+  weights <- t(solve(sigma, cov_y_eta))
+  y <- t(as.matrix(HS[rownames(sigma)])) - as.numeric(fitted(fit)$mean)
+  mu <- drop(ib_inv %*% est$alpha)
+  names(mu) <- rownames(veta)
+  s <- lavPredict(fit, se = "standard")
+  check(s, t(weights %*% y + mu[lv]), 1e-06)
+  check(attr(s, "se")[[1]][1, lv],
+        sqrt(diag(veta[lv, lv] - weights %*% cov_y_eta)), 1e-06)
+}
+# all these models are equivalent to a model where the observed dependent
+# variables are indicators of the latent variables
+items2 <- paste0("x", c(1:6, 8:9))
+dat[items2] <- lapply(HS[items2], function(x) {
+  findInterval(x, quantile(x, c(0.3, 0.7))) + 1L
+})
+models <- list(
+  c("f2 ~ f1 \n x9 ~ f1", "f1 =~ x9 \n f2 =~ x9 \n f2 ~ f1"),
+  c("f2 ~ f1 \n x8 ~ f1 \n x9 ~ x8 + f1 \n x8 + x9 ~~ 0*f2",
+    "f1 =~ x8 + x9 \n x8 ~~ x9 \n f2 ~ f1")
+)
+model <- "f1 =~ x1 + x2 + x3 \n f2 =~ x4 + x5 + x6 \n"
+for (ordered in c(FALSE, TRUE)) {
+  for (m in models) {
+    fits <- lapply(paste(model, m), function(model) {
+      if (ordered) {
+        suppressWarnings(sem(model, dat, ordered = items2, estimator = "ULS"))
+      } else {
+        sem(model, HS)
+      }
+    })
+    for (method in c("EBM", "ML", if (ordered) "EAP")) {
+      s <- lapply(fits, lavPredict, method = method, se = "standard")
+      ok <- is.finite(s[[2]])
+      stopifnot(identical(is.finite(s[[1]]), ok))
+      check(s[[1]][ok], s[[2]][ok], 1e-02)
+      check(attr(s[[1]], "se")[[1]], attr(s[[2]], "se")[[1]], 1e-02)
+    }
+  }
+}

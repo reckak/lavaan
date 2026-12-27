@@ -55,8 +55,11 @@ the Bartlett scores, and with categorical indicators \code{"regression"} and
 \code{"Bartlett"} select the EBM and ML approach respectively. If the model contains residual covariances, the
 indicators that are connected by them are treated jointly: their
 contribution to the likelihood is a (bivariate or multivariate) normal
-probability, computed by a deterministic GHK simulator for blocks of three
-or more ordered indicators. For higher-order factors (which have no observed
+probability, computed by a deterministic GHK simulator for of three
+or more ordered indicators. Observed dependent variables (for example
+\code{y} in \code{y ~ f}) are used as indicators of all the latent variables
+they are related to, including those they are related to by a residual
+covariance only. For higher-order factors (which have no observed
 indicators of their own), the \code{"Bartlett"} (and \code{"ML"}) scores are
 computed from the collapsed measurement model (regressing the observed
 indicators of the lower-order factors on the higher-order factors), as in
