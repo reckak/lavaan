@@ -611,3 +611,96 @@ lav_predict_mdist_2l <- function(fs = NULL, fs_cov = NULL, lavmodel = NULL,
     d2
   })
 }
+
+# two-level models with conditional.x = TRUE: rewrite the model matrices as if
+# conditional.x = FALSE. The covariates become (dummy) latent variables; their
+# means and (co)variances (mean.x and cov.x) are not free parameters, and the
+# scores are conditional on the covariates, so this does not change the model.
+# Returns the model, the model-implied moments, and the data object (with all
+# the variables in ov.names); the arguments are returned if there is nothing to
+# do
+lav_predict_2l_uncond <- function(lavmodel = NULL, lavdata = NULL,
+                                  lavimplied = NULL) {
+  if (lavdata@nlevels == 1L || !lavmodel@conditional.x) {
+    return(list(lavmodel = lavmodel, lavdata = lavdata,
+                lavimplied = lavimplied))
+  }
+  for (g in seq_len(lavdata@ngroups)) {
+    lavdata@ov.names[[g]] <- lavdata@Lp[[g]]$ov.names
+  }
+
+  # (these lists may be shorter if there are no dummies in the last blocks)
+  length(lavmodel@ov.y.dummy.lv.idx) <- lavmodel@nblocks
+  length(lavmodel@ov.y.dummy.ov.idx) <- lavmodel@nblocks
+  length(lavmodel@ov.x.dummy.lv.idx) <- lavmodel@nblocks
+  length(lavmodel@ov.x.dummy.ov.idx) <- lavmodel@nblocks
+
+  mm_idx <- lav_model_group_mm_indices(lavmodel@nmat)
+  glist <- dim_names <- list()
+  for (b in seq_len(lavmodel@nblocks)) {
+    g <- (b - 1L) %/% lavdata@nlevels + 1L
+    level <- (b - 1L) %% lavdata@nlevels + 1L
+    ov_names <- lavdata@ov.names[[g]][lavdata@Lp[[g]]$ov.idx[[level]]]
+    old <- lavmodel@GLIST[mm_idx[[b]]]
+    old_names <- lavmodel@dimNames[mm_idx[[b]]]
+    names(old_names) <- names(old)
+    lv_names <- old_names$lambda[[2]]
+    x_names <- character(0L)
+    if (!is.null(old$gamma)) {
+      x_names <- old_names$gamma[[2]]
+    }
+    nvar <- length(ov_names)
+    lv <- seq_along(lv_names)
+    x_lv <- length(lv_names) + seq_along(x_names)
+    nlv <- length(lv) + length(x_lv)
+    y_ov <- match(old_names$lambda[[1]], ov_names)
+    x_ov <- match(x_names, ov_names)
+
+    new <- list(
+      lambda = matrix(0, nvar, nlv), theta = matrix(0, nvar, nvar),
+      psi = matrix(0, nlv, nlv), beta = matrix(0, nlv, nlv),
+      nu = matrix(0, nvar, 1L), alpha = matrix(0, nlv, 1L)
+    )
+    new$lambda[y_ov, lv] <- old$lambda
+    new$lambda[cbind(x_ov, x_lv)] <- 1
+    new$theta[y_ov, y_ov] <- old$theta
+    new$psi[lv, lv] <- old$psi
+    new$nu[y_ov, ] <- old$nu
+    new$alpha[lv, ] <- old$alpha
+    if (!is.null(old$beta)) {
+      new$beta[lv, lv] <- old$beta
+    }
+    if (length(x_lv) > 0L) {
+      new$beta[lv, x_lv] <- old$gamma
+      new$psi[x_lv, x_lv] <- old$cov.x
+      new$alpha[x_lv, ] <- old$mean.x
+    }
+    glist <- c(glist, new)
+    all_lv <- c(lv_names, x_names)
+    dim_names <- c(dim_names, list(
+      list(ov_names, all_lv), list(ov_names, ov_names), list(all_lv, all_lv),
+      list(all_lv, all_lv), list(ov_names, "intercept"),
+      list(all_lv, "intercept")
+    ))
+
+    lavmodel@nmat[b] <- length(new)
+    lavmodel@nvar[b] <- nvar
+    # the dummies; if a covariate is part of both levels, it was treated as a
+    # dependent variable
+    y_lv <- as.integer(lavmodel@ov.y.dummy.lv.idx[[b]])
+    x_flag <- all_lv[y_lv] %in% lavdata@ov.names.x[[g]] &
+      rowSums(new$beta[y_lv, , drop = FALSE] != 0) == 0
+    x_lv <- c(y_lv[x_flag], x_lv)
+    y_lv <- y_lv[!x_flag]
+    lavmodel@ov.y.dummy.lv.idx[[b]] <- y_lv
+    lavmodel@ov.y.dummy.ov.idx[[b]] <- match(all_lv[y_lv], ov_names)
+    lavmodel@ov.x.dummy.lv.idx[[b]] <- x_lv
+    lavmodel@ov.x.dummy.ov.idx[[b]] <- match(all_lv[x_lv], ov_names)
+  }
+  lavmodel@GLIST <- glist
+  lavmodel@dimNames <- dim_names
+  lavmodel@conditional.x <- FALSE
+
+  list(lavmodel = lavmodel, lavdata = lavdata,
+       lavimplied = lav_model_implied(lavmodel))
+}

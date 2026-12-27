@@ -1392,6 +1392,43 @@ for (level in 1:2) {
   }
 }
 
+## 33. two levels: conditional.x = TRUE ---------------------------------------
+
+# the same as conditional.x = FALSE, for the same (given) parameters
+dat <- dat_2l
+dat$w <- rnorm(60)[dat$cl]
+items <- paste0("y", 1:4)
+model <- paste(
+  "level: 1 \n fw =~ 1*y1 + 0.8*y2 + 0.7*y3 \n fw ~ 0.5*x \n fw ~~ 1*fw
+   y4 ~ 0.6*fw + 0.3*x", paste(items, "~~ 0.8*", items, collapse = "\n"),
+  "level: 2 \n fb =~ 1*y1 + 0.8*y2 + 0.7*y3 \n fb ~ 0.4*w \n fb ~~ 0.5*fb
+   y4 ~ 0.7*fb", paste(items, "~~ 0.2*", items, collapse = "\n"),
+  paste(items, "~ 1*1", collapse = "\n"), sep = "\n"
+)
+fits <- lapply(c(FALSE, TRUE), function(conditional_x) {
+  suppressWarnings(sem(
+    model, dat, cluster = "cl", conditional.x = conditional_x, fixed.x = TRUE,
+    do.fit = FALSE
+  ))
+})
+for (level in 1:2) {
+  for (method in c("EBM", "ML")) {
+    s <- lapply(fits, lavPredict, level = level, method = method,
+                se = "standard", rel = TRUE, mdist = TRUE)
+    check(s[[2]], s[[1]], 1e-08)
+    for (a in c("se", "rel", "mdist")) {
+      check(attr(s[[2]], a)[[1]], attr(s[[1]], a)[[1]], 1e-08)
+    }
+    for (type in c("yhat", "resid")) {
+      s <- lapply(fits, lavPredict, level = level, method = method,
+                  type = type)
+      check(s[[2]][, colnames(s[[1]])], s[[1]], 1e-08)
+    }
+  }
+  check(lavPredict(fits[[2]], level = level, newdata = dat),
+        lavPredict(fits[[2]], level = level), 1e-10)
+}
+
 ## 34. two levels: no latent variables at level 2 -----------------------------
 
 fit <- sem_fast(paste(within, "\n level: 2 \n y1 ~~ y2 + y3 \n y2 ~~ y3"),

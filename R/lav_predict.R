@@ -215,6 +215,14 @@ lav_predict_internal <- function(lavmodel = NULL,
   # otherwise)
   lavmodel <- lav_model_delta_absorb(lavmodel)
 
+  # two-level models: always use the conditional.x = FALSE representation
+  tmp <- lav_predict_2l_uncond(
+    lavmodel = lavmodel, lavdata = lavdata, lavimplied = lavimplied
+  )
+  lavmodel <- tmp$lavmodel
+  lavdata <- tmp$lavdata
+  lavimplied <- tmp$lavimplied
+
   # type (case-insensitive; dots and underscores are interchangeable)
   type <- lav_keyword_canonical(type)
   lavpta <- lav_pt_attributes(lavpartable)
@@ -4476,10 +4484,14 @@ lav_predict_yhat <- function(lavobject = NULL, # for convience
                              delta = TRUE) {
   # full object?
   if (inherits(lavobject, "lavaan")) {
-    lavmodel <- lav_model_delta_absorb(lavobject@Model)
-    lavdata <- lavobject@Data
+    tmp <- lav_predict_2l_uncond(
+      lavmodel = lav_model_delta_absorb(lavobject@Model),
+      lavdata = lavobject@Data, lavimplied = lavobject@implied
+    )
+    lavmodel <- tmp$lavmodel
+    lavdata <- tmp$lavdata
     lavsamplestats <- lavobject@SampleStats
-    lavimplied <- lavobject@implied
+    lavimplied <- tmp$lavimplied
   } else {
     stopifnot(
       !is.null(lavmodel), !is.null(lavdata),
