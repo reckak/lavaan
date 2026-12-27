@@ -218,8 +218,10 @@ lav_predict_internal <- function(lavmodel = NULL,
   lavmodel <- lav_model_delta_absorb(lavmodel)
 
   # two-level models: always use the conditional.x = FALSE representation
+  lavpta <- lav_pt_attributes(lavpartable)
   tmp <- lav_predict_2l_uncond(
-    lavmodel = lavmodel, lavdata = lavdata, lavimplied = lavimplied
+    lavmodel = lavmodel, lavdata = lavdata, lavimplied = lavimplied,
+    lavpta = lavpta
   )
   lavmodel <- tmp$lavmodel
   lavdata <- tmp$lavdata
@@ -227,7 +229,6 @@ lav_predict_internal <- function(lavmodel = NULL,
 
   # type (case-insensitive; dots and underscores are interchangeable)
   type <- lav_keyword_canonical(type)
-  lavpta <- lav_pt_attributes(lavpartable)
   if (type %in% c("latent", "lv", "factor", "factor.score", "factorscore")) {
     type <- "lv"
   } else if (type %in% c("ov", "yhat")) {
@@ -5189,7 +5190,8 @@ lav_predict_yhat <- function(lavobject = NULL, # for convience
   if (inherits(lavobject, "lavaan")) {
     tmp <- lav_predict_2l_uncond(
       lavmodel = lav_model_delta_absorb(lavobject@Model),
-      lavdata = lavobject@Data, lavimplied = lavobject@implied
+      lavdata = lavobject@Data, lavimplied = lavobject@implied,
+      lavpta = lavobject@pta
     )
     lavmodel <- tmp$lavmodel
     lavdata <- tmp$lavdata

@@ -96,12 +96,11 @@ lav_lisrel <- function(lavpartable = NULL,
             block = seq_len(nblocks)[-g]
           )
         } else {
-          # TEST ME
           this_group <- ceiling(g / nlevels)
           blocks_within_group <- (this_group - 1L) * nlevels + seq_len(nlevels)
           other_block_names <- lav_pt_vnames(lavpartable,
             "ov",
-            block = blocks_within_group[-g]
+            block = blocks_within_group[blocks_within_group != g]
           )
         }
         if (length(ov_names_x) > 0L) {

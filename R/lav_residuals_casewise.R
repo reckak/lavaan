@@ -24,7 +24,7 @@ lav_residuals_casewise <- function(object, labels = labels) {
   if (labels) {
     lavdata <- lav_predict_2l_uncond(
       lavmodel = object@Model, lavdata = object@Data,
-      lavimplied = object@implied
+      lavimplied = object@implied, lavpta = object@pta
     )$lavdata
     out_1 <- unname(lav_predict_yhat_label(
       out = out_1, lavdata = lavdata, lavpta = object@pta
