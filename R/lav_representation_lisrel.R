@@ -811,7 +811,7 @@ lav_lisrel_eyetax <- function(mlist = NULL,
                               direct_x = FALSE) {
   # direct_x: add the direct effects of the eXo on the dummy ov.y (GAMMA,
   # conditional.x = TRUE only), and the effects of the dummy ov.y on each
-  # other? Not (yet) for estimator = "MML": the gradient ignores them
+  # other?
   mm_lambda <- mlist$lambda
   mm_beta <- mlist$beta
   if (!is.null(exo)) {
@@ -926,7 +926,7 @@ lav_lisrel_eyetax3 <- function(mlist = NULL,
   # direct_x: the expected values of the dummy ov.y, given the regular latent
   # variables AND the dummy ov.x (and also if there are no regular latent
   # variables)? If FALSE, their regressions on the dummy ov.x and on each other
-  # are ignored. Not (yet) for estimator = "MML": the gradient ignores them
+  # are ignored
   # use_wmat: include the implied loadings of the indicators of the composites?
   # If FALSE, their expected values are their means
   mm_lambda <- lav_lisrel_lambda(mlist = mlist, use_wmat = use_wmat)

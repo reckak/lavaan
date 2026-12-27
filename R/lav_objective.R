@@ -797,30 +797,13 @@ lav_model_objective_fml <- function(sigma_hat = NULL, # model-based var/cov/cor
   fx
 }
 
-lav_model_objective_mml <- function(lavmodel = NULL,
-                          mm_theta = NULL,
-                          th = NULL,
-                          glist = NULL,
-                          group = 1L,
-                          lavdata = NULL,
-                          sample_mean = NULL,
-                          sample_mean_x = NULL,
-                          lavcache = NULL) {
-  # compute case-wise likelihoods
-  lik <- lav_model_lik_mml(
-    lavmodel = lavmodel, mm_theta = mm_theta, th = th,
-    glist = glist, group = group, lavdata = lavdata,
-    sample_mean = sample_mean, sample_mean_x = sample_mean_x,
+lav_model_objective_mml <- function(lavmodel = NULL, glist = NULL, group = 1L,
+                                    lavdata = NULL, lavcache = NULL) {
+  # minus the (total) marginal loglikelihood
+  -sum(lav_model_mml_loglik(
+    lavmodel = lavmodel, glist = glist, group = group, lavdata = lavdata,
     lavcache = lavcache
-  )
-
-  # log + sum over observations
-  logl <- sum(log(lik))
-
-  # function value as returned to the minimizer
-  fx <- -logl
-
-  fx
+  ))
 }
 
 lav_model_objective_2l <- function(lavmodel = NULL,

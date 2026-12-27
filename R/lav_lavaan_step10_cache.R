@@ -366,6 +366,9 @@ lav_step10_cache <- function(slot_cache = NULL,
 
   # If estimator = MML, store Gauss-Hermite nodes/weights
   if (lavoptions$estimator == "MML") {
+    lav_mml_check(
+      lavmodel = lavmodel, lavpartable = lavpartable, lavdata = lavdata
+    )
     for (g in 1:lavdata@ngroups) {
       # count only the ones with non-normal indicators
       # nfac <- lavpta$nfac.nonnormal[[g]]
@@ -377,7 +380,6 @@ lav_step10_cache <- function(slot_cache = NULL,
           mean = 0, sd = 1,
           ndim = nfac
         )
-      # lavcache[[g]]$DD <- lav_model_grad_dd(lavmodel, group = g)
     }
   }
 

@@ -914,8 +914,10 @@ Estimation options:
       and test statistics are based on N. If \code{"default"}, it depends
       on the mimic option: if \code{mimic="lavaan"} or \code{mimic="Mplus"},
       normal likelihood is used; otherwise, Wishart likelihood is used.}
-    \item{\code{link}:}{Not used yet. This is just a placeholder until
-      the MML estimator is back.}
+    \item{\code{link}:}{Only used if \code{estimator = "MML"}: the model for
+      the ordered variables, given the latent variables. If \code{"probit"}
+      (the default), a probit model is used; if \code{"logit"}, a logit model
+      is used (the scale of the parameters is then different).}
     \item{\code{information}:}{If \code{"expected"}, the expected 
       information matrix is used (to compute the standard errors). If 
       \code{"observed"}, the observed information matrix is used. 

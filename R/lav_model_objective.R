@@ -164,8 +164,6 @@ lav_model_objective <- function(lavmodel = NULL,
       gw <- lav_model_gw(lavmodel = lavmodel, glist = glist)
     }
   } else if (estimator == "MML") {
-    th <- lav_model_th(lavmodel = lavmodel, glist = glist)
-    mm_theta <- lav_model_theta(lavmodel = lavmodel, glist = glist)
     gw <- lav_model_gw(lavmodel = lavmodel, glist = glist)
   }
 
@@ -407,14 +405,7 @@ lav_model_objective <- function(lavmodel = NULL,
     } else if (estimator == "MML") {
       # marginal maximum likelihood
       group_fx <- lav_model_objective_mml(
-        lavmodel = lavmodel,
-        glist = glist,
-        mm_theta = mm_theta[[g]],
-        th = th[[g]],
-        group = g,
-        lavdata = lavdata,
-        sample_mean = lavsamplestats@mean[[g]],
-        sample_mean_x = lavsamplestats@mean.x[[g]],
+        lavmodel = lavmodel, glist = glist, group = g, lavdata = lavdata,
         lavcache = lavcache
       )
     } else if (estimator == "REML") {
@@ -466,7 +457,7 @@ lav_model_objective <- function(lavmodel = NULL,
     # nobs <- unlist(GW) * lavsamplestats@ntotal
     #   nobs <- exp(unlist(GW))
     # } else {
-    if (estimator == "PML") {
+    if (estimator %in% c("PML", "MML")) {
       # no weighting needed! (since N_g is part of the logl per group)
       fx <- sum(fx_group)
   } else if (lavdata@nlevels > 1L &&
@@ -502,11 +493,12 @@ lav_model_objective <- function(lavmodel = NULL,
     obs_freq <- unlist(lavsamplestats@group.w) * lavsamplestats@ntotal
     est_freq <- exp(unlist(gw))
     fx_w <- -1 * sum(obs_freq * log(est_freq) - est_freq)
-    # divide by N (to be consistent with the rest of lavaan)
-    fx_w <- fx_w / lavsamplestats@ntotal
+    # divide by N (to be consistent with the rest of lavaan); not for MML
+    n_gw <- if (estimator == "MML") 1 else lavsamplestats@ntotal
+    fx_w <- fx_w / n_gw
 
     fx_sat <- sum(ifelse(obs_freq > 0, obs_freq * log(obs_freq), 0) - obs_freq)
-    fx_sat <- fx_sat / lavsamplestats@ntotal
+    fx_sat <- fx_sat / n_gw
 
     # saturated - poisson
     # fx.w <- sum(obs.freq * log(obs.freq/est.freq))
