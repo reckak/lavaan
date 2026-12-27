@@ -47,7 +47,8 @@ value given the score of the composite: the mean of the indicator, plus the
 slope of its regression on the composite times the (centered) score. For
 \code{type = "fy"}, the variance is the residual variance of this regression;
 if it is zero (a composite with a single indicator), there is no density, and
-the result is \code{NA}.
+the result is \code{NA} (or, for an ordered indicator, a probability of 0 or
+1).
 If the value of a covariate is missing, the predicted values that depend on it
 are \code{NA}; the same holds if the score of a latent variable is \code{NA}
 (for example, with \code{method = "ML"}, if all its indicators are missing).
@@ -85,7 +86,20 @@ computed from the collapsed measurement model (regressing the observed
 indicators of the lower-order factors on the higher-order factors), as in
 \code{\link{sam}}; for categorical data, this requires numerical integration
 over the lower-order factors. If all the indicators of a latent variable are
-missing for a case, its \code{"ML"} score is \code{NA}. For the \code{"ML"}
+missing for a case, its \code{"ML"} score is \code{NA}. A composite
+(\code{<~}) is a function of its indicators: if they are all numeric and
+observed, the scores are the weighted sums of the indicators, for all the
+methods. If some of the indicators are ordered, the composite is the weighted
+sum of their latent responses, which are only known to be between two
+thresholds. The scores are then based on the distribution of the composite given
+all the observed variables: the mode for \code{"EBM"}, and the mean for
+\code{"EAP"}. For \code{"ML"}, only the likelihood is used, and the scores can
+be infinite, as for factors; if the likelihood is constant between two
+thresholds (a composite with a single ordered indicator, without other
+information), the score is \code{NA}. For composites with four or more ordered
+indicators, the probabilities are computed by a deterministic simulator, with
+errors (of the scores) that are usually smaller than 0.01 standard deviations of
+the posterior distribution. For the \code{"ML"}
 (and \code{"Bartlett"}) scores, the latent variables are unknown constants: the
 effect of an observed dependent variable on a latent variable (for example
 \code{f ~ m}) only tells us how the latent variable is distributed, and is not
@@ -168,7 +182,13 @@ deviations of the latent scores (and \code{acov} returns the posterior
 covariance matrix), obtained from the same numerical integration as the
 scores; with \code{transform = TRUE}, the sampling covariance matrix of the
 transformed scores is obtained by the delta method (the transformation is
-linear in the scores). The result is an (nobs x nfactor) matrix per group.}
+linear in the scores). If a composite has only one or two ordered indicators,
+the posterior distribution is not a smooth function, and the mode is often
+at a point without a curvature: then, the standard error is \code{NA} (with a
+warning) for the \code{"EBM"} and \code{"ML"} scores of this composite, and of
+the latent variables that depend on it. In this case, use \code{method = "EAP"}.
+The standard error is also \code{NA} if the score of a composite is known.
+The result is an (nobs x nfactor) matrix per group.}
 \item{acov}{Similar to the \code{"se"} argument, but optionally returns the full
 sampling covariance matrix of the factor scores as an attribute. For
 continuous data this is a single matrix per group (or one matrix per missing
@@ -184,16 +204,21 @@ are \code{NA} too.}
 \item{fsm}{Logical. If TRUE, return the factor score matrix (the coefficient
            matrix \eqn{C} that maps the centered indicators onto the factor
            scores; including the transformation if \code{transform = TRUE})
-           as an attribute. Only for numeric data. For two-level models, the
+           as an attribute. Only for numeric data. If the model contains
+           composites, the matrix has a column for every observed variable.
+           For two-level models, the
            coefficients depend on the size of the cluster; for
            \code{method = "EBM"} (without \code{transform}), the matrix
            contains the coefficients for the (centered) posterior means of the
            within or between components of the observed variables. In the other
            cases, no matrix is returned (with a warning).}
 \item{mdist}{Logical. If TRUE, the (squared)
-Mahalanobis distances of the factor scores (if \code{type = "lv"}) or
+Mahalanobis distances of the factor scores (if \code{type = "lv"}), the
+predicted values (if \code{type = "yhat"}) or
 the casewise residuals (if \code{type = "resid"}) are returned as an
-attribute. The distances of the scores are based on the model-implied
+attribute; not available for \code{type = "fy"}. If the model only contains
+covariances, only \code{type = "resid"} is available. The distances of the
+scores are based on the model-implied
 variance-covariance matrix of the scores, so their expected value is the number
 of latent variables. For two-level models, only \code{type = "lv"} is
 supported, and this matrix depends on the size of the cluster (and on the
@@ -224,7 +249,10 @@ responses (a by-product of the same Monte Carlo integration).}
 \item{rel}{Logical. Only used if \code{type = "lv"}. If TRUE,
 the factor reliabilities (the squared correlations between the scores and the
 true values) are returned as an attribute. (The square roots of these
-values are often called the factor determinacies.) For two-level models, they
+values are often called the factor determinacies.) If there are exogenous
+covariates, the variances of the scores and the true values include the
+variance that is explained by these covariates (for all values of
+\code{conditional_x}). For two-level models, they
 depend on the size of the cluster and on the missing values: the attribute is a
 matrix (or a list of matrices, one per group) with one row for every observation
 (\code{level = 1}) or cluster (\code{level = 2}), as for \code{se}. For
@@ -294,7 +322,7 @@ score of a latent variable could go to both minus and plus infinity, it is
 \code{NA}. Note that this may depend on the sign of a very small
 cross-loading, and that finite ML scores can be very large. Use
 \code{method = "EBM"} or \code{"EAP"} if finite scores are needed for all
-cases.}
+cases. If the model contains composites, only \code{"newton"} is available.}
 \item{eta}{An optional matrix, vector or list, containing latent variable
   values. Used for computations when \code{type = "ov"},
   \code{"yhat"}, \code{"resid"} or \code{"fy"}; if not provided, the factor
@@ -378,8 +406,10 @@ The \code{predict()} function calls the \code{lavPredict()} function
 with its default options.
 
 If there are no latent variables in a single-level model, \code{type = "ov"}
-will simply return the values of the observed variables (unless
-\code{conditional_x = TRUE}). Note that this function
+will simply return the values of the observed variables that are part of a
+regression (unless \code{conditional_x = TRUE}). For the observed variables that
+are only part of a covariance, it returns the model-implied means. Note that
+this function
 can not be used to `predict' values of dependent variables, given the
 values of independent variables (in the regression sense). In other words,
 the regressions of the latent variables are completely ignored (for now).
