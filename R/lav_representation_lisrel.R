@@ -1004,7 +1004,10 @@ lav_lisrel_eyetax3 <- function(mlist = NULL,
       STATS = ey, FUN = "+"
     )
   } else {
-    eyetax <- eta
+    # no regular latent variables: the values of the dummies. The variables
+    # that are only part of a covariance are not dummies: use their means
+    eyetax <- matrix(ey, nrow(eta), length(ey), byrow = TRUE)
+    eyetax[, ov_y_dummy_ov_idx] <- eta[, ov_y_dummy_lv_idx]
   }
 
   # add the effects of the eXo variables (one by one: if a value is missing,
