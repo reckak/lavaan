@@ -875,3 +875,32 @@ stopifnot(min(ref) < -500, max(ref[ref < -40]) > -300)
 ok <- ref > log(.Machine$double.xmin)
 check(log(fy)[ok], ref[ok], 1e-06)
 stopifnot(all(fy[!ok] < 1e-307))
+
+## 25. sampling weights, missing values and a (fixed) covariate ---------------
+
+# with sampling weights, the 'size' of a missing-data pattern is the sum of
+# the weights: larger than 1 for a single case, or smaller than 1 for a few
+# cases
+dat <- HS[c("x1", "x2", "x3", "ageyr")]
+dat$w <- rep(c(0.8, 1.2), length.out = nrow(dat))
+dat[1:40, "x3"] <- NA
+one <- few <- dat
+one[2, "x1"] <- NA
+few[41:43, "x1"] <- NA
+few$w[41:43] <- 0.1
+for (dat in list(one, few)) {
+  fit <- sem("f =~ x1 + x2 + x3 \n f ~ ageyr", dat, missing = "ml",
+             sampling.weights = "w")
+  mu <- as.numeric(fitted(fit)$mean)
+  sigma <- unclass(fitted(fit)$cov)
+  logl <- function(idx) { # weighted loglikelihood of these variables
+    out <- apply(dat[colnames(sigma)], 1, function(y) {
+      i <- idx[!is.na(y[idx])]
+      z <- y[i] - mu[i]
+      s <- sigma[i, i, drop = FALSE]
+      -0.5 * (length(i) * log(2 * pi) + log(det(s)) + sum(z * solve(s, z)))
+    })
+    sum(out * dat$w) * nrow(dat) / sum(dat$w)
+  }
+  check(fitMeasures(fit, "logl"), logl(1:4) - logl(4), 1e-06)
+}
