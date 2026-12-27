@@ -733,3 +733,63 @@ for (ordered in c(FALSE, TRUE)) {
     }
   }
 }
+
+## 21. ML scores (numeric data): all the indicators of a factor are missing ---
+
+# a general factor and three specific factors
+items <- paste0("y", 1:9)
+lambda <- cbind(g = 0.7, s1 = rep(c(0.5, 0, 0), each = 3),
+                s2 = rep(c(0, 0.6, 0), each = 3),
+                s3 = rep(c(0, 0, 0.4), each = 3))
+lambda[c(2, 5, 9), "g"] <- c(0.5, 0.9, 0.6)
+lambda[c(3, 4, 8), c("s1", "s2", "s3")] <- diag(c(0.8, 0.3, 0.7))
+load <- function(k) {
+  i <- which(lambda[, k] != 0)
+  paste(k, "=~", paste0(lambda[i, k], "*", items[i], collapse = " + "))
+}
+model <- paste(c(sapply(colnames(lambda), load),
+                 paste0(items, " ~~ 0.4*", items), paste0(items, " ~ 0*1")),
+               collapse = "\n")
+set.seed(1)
+dat <- as.data.frame(tcrossprod(matrix(rnorm(40 * 4), 40), lambda) +
+                       sqrt(0.4) * matrix(rnorm(40 * 9), 40))
+names(dat) <- items
+dat[1:3, 1:3] <- NA
+dat[4, 4:9] <- NA
+dat[5, c(1, 7:9)] <- NA
+fit <- cfa(model, dat, std.lv = TRUE, orthogonal = TRUE, missing = "ml",
+           do.fit = FALSE)
+ref <- se <- matrix(as.numeric(NA), 40, 4)
+for (i in 1:40) {
+  obs <- !is.na(dat[i, ])
+  k <- colSums(lambda[obs, ] != 0) > 0
+  if (i == 4) k[] <- FALSE # g and s1: three items, see below
+  if (!any(k)) next
+  l <- lambda[obs, k]
+  v <- solve(crossprod(l) / 0.4)
+  ref[i, k] <- v %*% crossprod(l, as.numeric(dat[i, obs])) / 0.4
+  se[i, k] <- sqrt(diag(v))
+}
+s <- lavPredict(fit, method = "ML", se = "standard", acov = "standard")
+check(s[-4, ], ref[-4, ], 1e-08)
+check(attr(s, "se")[[1]][-4, ], se[-4, ], 1e-08)
+stopifnot(identical(unname(is.na(s[4, ])), c(FALSE, FALSE, TRUE, TRUE)))
+idx <- which(vapply(attr(s, "acov")[[1]], anyNA, logical(1)))
+stopifnot(length(idx) == 3L)
+for (acov in attr(s, "acov")[[1]][idx]) {
+  na <- is.na(diag(acov))
+  stopifnot(identical(unname(is.na(acov)), unname(outer(na, na, "|"))))
+}
+check(lavPredict(fit, newdata = dat[1:5, ], method = "ML"), s[1:5, ], 1e-08)
+s2 <- suppressWarnings(lavPredict(fit, method = "ML", transform = TRUE))
+stopifnot(identical(is.na(s2), is.na(s)))
+# a third-order factor: the loadings of the observed variables on 'b' are only
+# zero up to rounding errors for y1-y4
+model <- "h =~ 0.84*a + 2.73*b \n f3 =~ 1*y5 + 1*y6 \n f2 =~ 1*y3 + 1*y4
+  b =~ 1.85*f3 + 2.75*f4 \n f4 =~ 1*y7 + 1*y8 \n f1 =~ 1*y1 + 1*y2
+  a =~ 1.02*f1 + 1.3*f2"
+fit4 <- cfa(model, dat[6:40, 1:8], missing = "ml", do.fit = FALSE)
+dat[6, 5:8] <- NA
+s <- lavPredict(fit4, newdata = dat[6:7, 1:8], method = "ML")
+stopifnot(identical(colnames(s)[is.na(s[1, ])], c("f3", "b", "f4")),
+          !anyNA(s[2, ]))

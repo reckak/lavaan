@@ -142,7 +142,9 @@ a list with one (nfactor x nfactor) matrix per observation, and for two-level
 models a list with one matrix per observation (\code{level = 1}) or per
 cluster (\code{level = 2}). For categorical data and \code{method = "ML"},
 the covariances between a higher-order factor and its lower-order factors are
-\code{NA}.}
+\code{NA}. If all the indicators of a latent variable are missing, so that its
+\code{"ML"} score is \code{NA}, its standard error, variance and covariances
+are \code{NA} too.}
 \item{label}{Logical. If TRUE, the columns in the output are labeled.}
 \item{fsm}{Logical. If TRUE, return the factor score matrix (the coefficient
            matrix \eqn{C} that maps the centered indicators onto the factor

@@ -1484,11 +1484,20 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
           lambda_star = lambda_star_p, fixes = ho_fixes_g
         )
 
-        # detect all-zero rows of FSC before the transform below, because
-        # the transform mixes the rows of fsc and destroys them.
+        # factors without any observed indicator in this pattern: use the
+        # loadings to find them, because the corresponding rows of FSC are not
+        # always exactly zero (e.g., if there is also a general factor)
         zero_idx <- integer(0L)
         if (bartlett) {
-          zero_idx <- which(apply(fsc, 1L, function(x) all(x == 0)))
+          zero_col <- colSums(lambda != 0) == 0
+          if (!is.null(lambda_star_p)) {
+            # higher-order factors: indirect indicators (the collapsed
+            # loadings may contain rounding errors)
+            ho_idx <- unlist(lapply(ho_fixes_g, "[[", "cols"))
+            tmp <- abs(lambda_star_p[, ho_idx, drop = FALSE])
+            zero_col[ho_idx] <- colSums(tmp > 1e-12) == 0
+          }
+          zero_idx <- which(zero_col)
         }
 
         # transform? compute the transformation matrix for this pattern.
@@ -1536,12 +1545,10 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
           }
         }
 
-        # if FSC contains rows that are all-zero, replace by NA
-        #
-        # this happens eg if all the indicators of a single factor
-        # are missing; then this column in lambda only contains zeroes
-        # and therefore the corresponding row in FSC contains only
-        # zeroes, leading to factor score 0
+        # if all the indicators of a single factor are missing, this column
+        # in lambda only contains zeroes, and therefore the corresponding row
+        # in FSC contains only zeroes, leading to factor score 0: replace
+        # this row by NA
         #
         # showing 'NA' is better than getting 0
         #
@@ -1580,6 +1587,8 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
 
           # acov?
           if (acov == "standard") {
+            tmp[zero_idx, ] <- as.numeric(NA)
+            tmp[, zero_idx] <- as.numeric(NA)
             acov_g[[p]] <- tmp # for this pattern
           }
         }
