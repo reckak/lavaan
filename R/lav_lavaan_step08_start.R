@@ -2,7 +2,8 @@ lav_step08_start <- function(slot_model = NULL,
                                     lavoptions = NULL,
                                     lavpartable = NULL,
                                     lavsamplestats = NULL,
-                                    lavh1 = NULL) {
+                                    lavh1 = NULL,
+                                    ov_names_l = NULL) {
   # # # # # # # # # # #
   # #  8. lavstart # #
   # # # # # # # # # # #
@@ -102,7 +103,8 @@ lav_step08_start <- function(slot_model = NULL,
         reflect = FALSE,
         samplestats_flag = samplestats_flag,
         # order.lv.by  = lavoptions$rotation.args$order_lv_by,
-        order_lv_by = "none"
+        order_lv_by = "none",
+        ov_names_l = ov_names_l
       )
 
       # sanity check
