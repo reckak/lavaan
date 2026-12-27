@@ -812,6 +812,7 @@ lav_model_ey <- function(lavmodel = NULL, glist = NULL, lavsamplestats = NULL,
 
 # E(Y | ETA, x_i): conditional expectation (means) of observed variables
 # for a given value of x_i AND eta_i
+# (single-level models only: see lav_predict_yhat_2l() for two-level models)
 lav_model_yhat <- function(lavmodel = NULL, glist = NULL, lavsamplestats = NULL,
                            exo = NULL, nobs = NULL, eta = NULL,
                            duplicate = FALSE, delta = TRUE) {
@@ -852,6 +853,9 @@ lav_model_yhat <- function(lavmodel = NULL, glist = NULL, lavsamplestats = NULL,
         )
       } else {
         # unconditional case
+        # (no regular latent variables: return the observed values)
+        n_dummy <- length(lavmodel@ov.y.dummy.lv.idx[[g]]) +
+          length(lavmodel@ov.x.dummy.lv.idx[[g]])
         yhat[[g]] <- lav_lisrel_eyetax3(
           mlist = mlist,
           eta = eta[[g]],
@@ -861,7 +865,7 @@ lav_model_yhat <- function(lavmodel = NULL, glist = NULL, lavsamplestats = NULL,
           ov_x_dummy_ov_idx = lavmodel@ov.x.dummy.ov.idx[[g]],
           ov_y_dummy_lv_idx = lavmodel@ov.y.dummy.lv.idx[[g]],
           ov_x_dummy_lv_idx = lavmodel@ov.x.dummy.lv.idx[[g]],
-          delta = delta
+          delta = delta, direct_x = ncol(mlist$lambda) > n_dummy
         )
         # impute back ov.y values that are NOT indicators
       }
