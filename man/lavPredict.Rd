@@ -199,7 +199,12 @@ vary. For continuous data with missing values, the variance-covariance matrix
 depends on the missing data pattern of the case. The distances of the residuals
 are based on the available residuals of each case, and \code{NA} if there are
 none; the distance of the scores is \code{NA} if one of the scores is
-\code{NA}. If (some of) the data is ordered categorical, the distances
+\code{NA}. If there are no latent variables in a (single-level) model, the
+distances of the residuals are based on the dependent variables minus their
+expected values given the covariates (also if \code{conditional_x = FALSE},
+although \code{type = "resid"} then returns zeros, see Details): their
+expected value is the number of dependent variables. If (some of)
+the data is ordered categorical, the distances
 are generalized as in Mansolf and Reise (2017): the continuous distance is
 replaced by its expected value over the region of the (multivariate
 normally distributed) latent response vector that is consistent with the

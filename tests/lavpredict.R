@@ -1580,3 +1580,44 @@ up[y == 4 & !is.na(ref)] <- Inf
 low[y == 1 & !is.na(ref)] <- -Inf
 fy <- lavPredict(x$fit, newdata = dat, method = "ML", type = "fy")
 check(fy[, names(dat)], pnorm(up) - pnorm(low), 1e-10)
+
+## 39. mdist, type = "resid": no latent variables ------------------------------
+
+mdist_cat <- getFromNamespace("lav_predict_mdist_cat", "lavaan")
+model <- "x3 ~ x1 + x2 \n x4 ~ x3 + x1"
+dat <- HS
+dat$x3[1:3] <- NA
+dat$x4[3:5] <- NA
+dat$x2[6:8] <- NA # affects both dependent variables
+dat$x1[9] <- NA
+fits <- list(
+  sem_fast(model, HS, meanstructure = TRUE),
+  sem_fast(model, HS, conditional.x = TRUE, meanstructure = TRUE),
+  sem_fast(model, dat, missing = "ml.x", fixed.x = FALSE),
+  sem_fast(model, dat[-(6:9), ], missing = "ml", conditional.x = TRUE)
+)
+for (i in 1:4) {
+  est <- lavInspect(fits[[i]], "est")
+  slopes_x <- if (is.null(est$gamma)) est$beta else est$gamma
+  y <- c("x3", "x4")
+  x <- c("x1", "x2")
+  ib_inv <- solve(diag(2) - est$beta[y, y])
+  slopes <- ib_inv %*% slopes_x[y, x]
+  v <- ib_inv %*% est$psi[y, y] %*% t(ib_inv)
+  new <- list(HS, HS, dat, dat[-(6:9), ])[[i]]
+  r <- as.matrix(new[y]) - tcrossprod(as.matrix(new[x]), slopes) -
+    rep(drop(ib_inv %*% est$alpha[y, 1]), each = nrow(new))
+  ref <- apply(r, 1, function(r) {
+    o <- !is.na(r)
+    if (any(o)) sum(r[o] * solve(v[o, o], r[o])) else NA
+  })
+  for (method in c("EBM", "ML")) {
+    check(suppressWarnings(d2(fits[[i]], type = "resid", method = method)),
+          ref, 1e-08)
+  }
+  if (i < 3) {
+    stopifnot(abs(mean(ref) - 2) < 1e-04)
+    # the function for ordered variables (exact, if there are none)
+    check(mdist_cat(lavobject = fits[[i]], type = "resid")[[1]]$d2, ref, 1e-08)
+  }
+}

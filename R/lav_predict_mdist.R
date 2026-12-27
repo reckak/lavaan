@@ -136,6 +136,19 @@ lav_predict_mdist_cat <- function(lavobject = NULL, # for convenience
     if (length(lv_dummy_idx) > 0L) {
       reg_lv_idx <- reg_lv_idx[-lv_dummy_idx]
     }
+    veta_g <- veta[[g]]
+    if (type == "resid" && length(reg_lv_idx) == 0L) {
+      # no latent variables: the residuals of the dependent variables, given
+      # the covariates (see also lav_predict_mdist_path())
+      x_idx <- lavmodel@ov.x.dummy.ov.idx[[g]]
+      veta_g <- sigma_hat[[g]][x_idx, x_idx, drop = FALSE]
+      lambda_g <- matrix(0, p, length(x_idx))
+      if (length(x_idx) > 0L) {
+        lambda_g <- sigma_hat[[g]][, x_idx, drop = FALSE] %*%
+          lav_predict_solve(veta_g)
+        lambda_g[x_idx, ] <- diag(length(x_idx)) # no rounding errors
+      }
+    }
 
     # model-implied mean of y*: a single vector, or (if conditional.x)
     # an n x p matrix with case-specific conditional means
@@ -150,7 +163,7 @@ lav_predict_mdist_cat <- function(lavobject = NULL, # for convenience
 
     out[[g]] <- lav_predict_mdist_cat_group(
       x = data_obs[[g]], sigma = sigma_hat[[g]], mu = mu_g,
-      lambda = lambda_g, veta = veta[[g]],
+      lambda = lambda_g, veta = veta_g,
       th = th_hat[[g]], th_idx = lavmodel@th.idx[[g]],
       num_idx = lavmodel@num.idx[[g]], reg_lv_idx = reg_lv_idx,
       type = type, bartlett = bartlett, ndraws = ndraws
@@ -188,7 +201,9 @@ lav_predict_mdist_cat_group <- function(x = NULL, sigma = NULL, mu = NULL,
 
   # factor-score coefficient matrix (Bartlett or regression), mapping the
   # centered latent responses to (centered) factor scores
-  if (bartlett) {
+  if (nfac == 0L) {
+    fsc <- matrix(0, 0L, p)
+  } else if (bartlett) {
     fsc <- lav_predict_solve(t(lambda) %*% sigma_inv %*% lambda) %*%
       t(lambda) %*% sigma_inv
   } else {

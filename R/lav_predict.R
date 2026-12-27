@@ -825,8 +825,23 @@ lav_predict_internal <- function(lavmodel = NULL,
       } else {
         lavimplied$cov
       }
+      # no latent variables: the predicted values are the observed values, see
+      # lav_predict_mdist_path()
+      path_idx <- integer(0L)
+      if (type == "resid" && !lavmodel@conditional.x) {
+        path_idx <- which(vapply(seq_len(lavdata@ngroups), function(g) {
+          ncol(mm_lambda[[g]]) == length(lavmodel@ov.y.dummy.lv.idx[[g]]) +
+            length(lavmodel@ov.x.dummy.lv.idx[[g]])
+        }, logical(1L)))
+      }
       mdist_1 <- lapply(seq_len(lavdata@ngroups), function(g) {
         sigma <- implied_cov[[g]]
+        if (g %in% path_idx) {
+          return(lav_predict_mdist_path(
+            y = data_obs[[g]], mean_1 = ey[[g]], sigma = sigma,
+            x_idx = lavmodel@ov.x.dummy.ov.idx[[g]]
+          ))
+        }
         la <- mm_lambda[[g]]
         if (type == "resid") {
           ila <- diag(ncol(sigma)) - la %*% fsm_1[[g]]
@@ -887,7 +902,8 @@ lav_predict_internal <- function(lavmodel = NULL,
           var_x = if (lavmodel@conditional.x) {
             Map(function(s, v) s %*% v %*% t(s), lavimplied$res.slopes,
                 lavimplied$cov.x)
-          }
+          },
+          skip_idx = path_idx
         )
       }
     }
@@ -1379,7 +1395,7 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
 
     nfac <- ncol(veta_g)
     if (nfac == 0L) {
-      fs[[g]] <- matrix(0, lavdata@nobs[[g]], nfac)
+      fs[[g]] <- matrix(0, nrow(data_obs_g), nfac)
       next
     }
 
@@ -5483,6 +5499,43 @@ lav_predict_mdist_d2 <- function(dev = NULL, sigma = NULL) {
   drop((z * z) %*% (1 / eig$values[keep]))
 }
 
+# models without latent variables (conditional.x = FALSE): the (squared)
+# distances of the residuals of the dependent variables, given the covariates
+# ('x_idx'). They are based on the covariance matrix of (the available)
+# residuals, so the expected value is the number of dependent variables. A
+# residual is missing if the variable itself, or a covariate with an effect on
+# this variable, is missing
+lav_predict_mdist_path <- function(y = NULL, mean_1 = NULL, sigma = NULL,
+                                   x_idx = integer(0L)) {
+  dev <- t(t(unname(y)) - drop(mean_1))
+  y_idx <- setdiff(seq_len(ncol(dev)), x_idx)
+  resid <- dev[, y_idx, drop = FALSE]
+  omega <- sigma[y_idx, y_idx, drop = FALSE]
+  if (length(x_idx) > 0L) {
+    sigma_yx <- sigma[y_idx, x_idx, drop = FALSE]
+    slopes <- sigma_yx %*% lav_predict_solve(sigma[x_idx, x_idx, drop = FALSE])
+    sd_x <- sqrt(diag(sigma)[x_idx])
+    # (no rounding errors)
+    slopes[abs(slopes) * rep(sd_x, each = length(y_idx)) <
+             1e-10 * sqrt(diag(omega))] <- 0
+    resid <- resid -
+      lav_lisrel_eta_slopes(dev[, x_idx, drop = FALSE], slopes)
+    omega <- omega - slopes %*% t(sigma_yx)
+  }
+
+  d2 <- rep(as.numeric(NA), nrow(dev))
+  id <- lav_predict_row_id(is.na(resid) + 0)
+  for (rows in split(seq_along(id), match(id, unique(id)))) {
+    ok <- which(!is.na(resid[rows[1L], ]))
+    if (length(ok) > 0L) {
+      d2[rows] <- lav_predict_mdist_d2(
+        resid[rows, ok, drop = FALSE], omega[ok, ok, drop = FALSE]
+      )
+    }
+  }
+  d2
+}
+
 # continuous data: the (squared) distances of the cases with missing values.
 # The factor scores, the predicted values, and the residuals of the observed
 # variables are a linear function of the (centered) observed values:
@@ -5498,7 +5551,8 @@ lav_predict_mdist_d2 <- function(dev = NULL, sigma = NULL) {
 # cases with missing values are replaced
 # pred: the scores, the predicted values or the residuals; mean_1: their means
 # (not for type = "resid"); var_x: the variance of their conditional means
-# given the covariates (conditional.x = TRUE only)
+# given the covariates (conditional.x = TRUE only); skip_idx: the groups that
+# are not changed
 lav_predict_mdist_mi <- function(mdist = NULL, type = "resid", pred = NULL,
                                  lavmodel = NULL, lavdata = NULL,
                                  lavsamplestats = NULL,
@@ -5506,7 +5560,8 @@ lav_predict_mdist_mi <- function(mdist = NULL, type = "resid", pred = NULL,
                                  data_obs = NULL, exo = NULL,
                                  method = "EBM", transform = FALSE,
                                  sigma = NULL, slopes = NULL,
-                                 mean_1 = NULL, var_x = NULL) {
+                                 mean_1 = NULL, var_x = NULL,
+                                 skip_idx = integer(0L)) {
   groups <- seq_len(lavdata@ngroups)
   # the missing-data patterns
   mp <- lapply(groups, function(g) {
@@ -5556,7 +5611,7 @@ lav_predict_mdist_mi <- function(mdist = NULL, type = "resid", pred = NULL,
     )
   }
 
-  for (g in groups) {
+  for (g in setdiff(groups, skip_idx)) {
     nvar <- ncol(data_obs[[g]])
     sd1 <- sqrt(diag(sigma[[g]]))
     cor1 <- sigma[[g]] / tcrossprod(sd1)
