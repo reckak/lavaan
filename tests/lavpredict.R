@@ -2994,7 +2994,7 @@ cluster_map <- function(fit, level, n, miss, x_b = character(0L), ...) {
   colnames(a) <- id[obs]
   list(a = a, v = v[obs, obs], c = cov_lv[obs, , drop = FALSE], v_lv = v_lv,
        var = rep(vars, each = n)[obs], id = id[obs],
-       attr = attributes(s))
+       rows = rows, attr = attributes(s))
 }
 # (given parameters)
 fit <- sem_fast("level: 1 \n fw =~ 1*y1 + 0.9*y2 + 1.1*y3 \n fw ~ 0.5*x + 0.3*z
@@ -3064,8 +3064,8 @@ for (fit in fits) {
       check(inspect("cov.ov")[[b]][dep, dep], v_y, 1e-10)
       check(inspect("cov.all")[[b]][dep, dep], v_y, 1e-10)
       slopes <- a %*% e$gamma[c(lv, "x"), x]
-      check(inspect("mean.lv")[[b]][lv],
-            (a %*% e$alpha[c(lv, "x"), 1] + slopes %*% e$mean.x[x, 1])[1], 1e-10)
+      mean_lv <- a %*% e$alpha[c(lv, "x"), 1] + slopes %*% e$mean.x[x, 1]
+      check(inspect("mean.lv")[[b]][lv], mean_lv[1], 1e-10)
       # the derivatives of the slopes, with respect to the effect of z (or w, v)
       # on the factor
       name <- paste0(lv, "~", x)
@@ -3073,5 +3073,67 @@ for (fit in fits) {
       d <- delta[[g]][paste0(dep, "~", x), paste0(name, suffix)]
       check(d, c(e$lambda[dep[1:3], lv], 0), 1e-10)
     }
+  }
+}
+
+## 69. two levels, ML scores: missing covariates ------------------------------
+
+# as for single-level models (see section 64): the latent variables of the case
+# (or the cluster) itself are constants, and if one of its covariates is
+# missing, the relation of this covariate with these latent variables is not
+# used. Everything else is random: generalized least squares, for the whole
+# cluster (given parameters; x is part of both levels)
+dat <- dat_x
+dat$y4 <- dat$y1 + dat$x
+dat$x[1:30] <- dat$w[dat$j == 9] <- NA
+fit <- sem_fast("level: 1 \n fw =~ 1*y1 + 0.9*y2 + 1.1*y3 \n fw ~ 0.8*x + 0.3*z
+                 fw ~~ 0.9*fw \n y4 ~ 0.7*fw + 0.6*x \n y1 ~~ 0.6*y1
+                 y2 ~~ 0.7*y2 \n y3 ~~ 0.8*y3 \n y4 ~~ 0.5*y4
+                 x ~~ 1.4*x + 0.6*z \n z ~~ 1*z \n z ~ 4*1
+                 level: 2 \n fb =~ 1*y1 + 1.1*y2 + 0.8*y3 \n fb ~ 0.5*w + 0.4*x
+                 fb ~~ 0.4*fb \n y4 ~ 0.9*fb + 0.4*w \n y1 ~~ 0.1*y1
+                 y2 ~~ 0.2*y2 \n y3 ~~ 0.1*y3 \n y4 ~~ 0.2*y4
+                 x ~~ 1*x + 0.5*w \n w ~~ 1.2*w \n x ~ 3*1 \n w ~ 5*1",
+                dat, cluster = "j", missing = "ml", do.fit = FALSE)
+vars <- c("y1", "y2", "y3", "y4", "x", "z", "w")
+loadings <- list(c(1, 0.9, 1.1, 0.7), c(1, 1.1, 0.8, 0.9))
+# the direct effect on y4 of the missing covariate, times its covariance with
+# the latent variable given the other covariate
+extra <- c(0.6 * 0.8 * (1.4 - 0.6^2), 0.4 * 0.5 * (1.2 - 0.5^2))
+none <- matrix(FALSE, 3, 7, dimnames = list(NULL, vars))
+own <- replace(none, cbind(c(1, 1, 2), c(5, 2, 5)), TRUE) # x, y2, x of case 2
+other <- replace(none, cbind(c(2, 3), c(5, 5)), TRUE)
+no_w <- replace(own, cbind(1:3, 7), TRUE)
+for (level in 1:2) {
+  for (miss in list(none, own, other, no_w)) {
+    map <- cluster_map(fit, level, 3, miss, x_b = "w", method = "ML",
+                       se = "standard", rel = TRUE, mdist = TRUE)
+    # without the relation of the missing covariate with the latent variable
+    v <- map$v
+    cov_lv <- map$c
+    if (level == 1 && miss[1, "x"] || level == 2 && miss[1, "w"]) {
+      l <- loadings[[level]][match(map$var, vars)]
+      l[is.na(l)] <- 0
+      if (level == 1) l[!grepl(" 1$", map$id)] <- 0
+      y4 <- l * (map$var == "y4") / loadings[[level]][4]
+      v <- v - extra[level] * (l %*% t(y4) + y4 %*% t(l))
+      cov_lv <- cov_lv - extra[level] * y4
+    }
+    # the regression of y on the latent variable and the observed covariates
+    y <- grepl("y", map$var)
+    v_x <- rbind(c(map$v_lv, cov_lv[!y]), cbind(cov_lv[!y], v[!y, !y]))
+    b <- cbind(cov_lv[y], v[y, !y]) %*% solve(v_x)
+    w_y <- solve(v[y, y] - b %*% v_x %*% t(b))
+    a <- numeric(length(y))
+    a[y] <- t(b[, 1]) %*% w_y / drop(t(b[, 1]) %*% w_y %*% b[, 1])
+    a[!y] <- -a[y] %*% b[, -1]
+    check(map$a, t(a), 1e-10)
+    # the (true) moments of these scores
+    v_s <- drop(a %*% map$v %*% a)
+    cov_s <- sum(a * map$c)
+    check(map$attr$se[[1]][1, ], sqrt(v_s - 2 * cov_s + map$v_lv), 1e-08)
+    check(map$attr$rel[[1]][1, ], cov_s^2 / v_s / map$v_lv, 1e-08)
+    d2 <- map$attr$mdist[[1]][map$rows[1:2]] # (the scores differ by a[1])
+    check(abs(diff(sqrt(d2))) * sqrt(v_s), abs(a[1]), 1e-08)
   }
 }

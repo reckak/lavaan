@@ -103,8 +103,8 @@ the posterior distribution. For the \code{"ML"}
 (and \code{"Bartlett"}) scores, the latent variables are unknown constants: the
 effect of an observed dependent variable on a latent variable (for example
 \code{f ~ m}) only tells us how the latent variable is distributed, and is not
-used. For the same reason, if the value of a covariate is missing (single-level
-models with continuous data and \code{missing = "ml"}), its distribution given
+used. For the same reason, if the value of a covariate is missing (continuous
+data and \code{missing = "ml"}), its distribution given
 the other covariates of the case is used, but not its relation with the latent
 variables. For two-level models,
 the \code{"ML"} (Bartlett) scores are the generalized least squares estimates
@@ -112,9 +112,12 @@ of the latent variables of a cluster (\code{level = 2}) or a case
 (\code{level = 1}), based on all the observed values of the cluster: these
 latent variables are treated as unknown constants, and everything else (the
 residuals of both levels, and all the other latent variables) as random, given
-the covariates. These scores are not shrunken towards the mean, also for small
-clusters. A score is \code{NA} if there are no observed values for the
-indicators of the latent variable in this cluster or for this case.}
+the covariates. If a covariate of the case (\code{level = 1}) or the cluster
+(\code{level = 2}) itself is missing, its relation with these latent variables
+is not used; the missing covariates of the other cases of the cluster are
+random, with all their relations. These scores are not shrunken towards the
+mean, also for small clusters. A score is \code{NA} if there are no observed
+values for the indicators of the latent variable in this cluster or for this case.}
 \item{transform}{Logical. If \code{TRUE}, transform the factor scores (per
 group) so that their mean and variance-covariance matrix matches the
 model-implied mean and variance-covariance matrix. This may be useful if the
