@@ -442,7 +442,8 @@ lav_model_h1_info_ed <- function(what = "expected",
     # conditional.x: unconditional -> conditional statistic space
     if (lavmodel@conditional.x) {
       a1 <- lav_model_h1_info_uncond2cond(
-        info = a1, lavimplied = lavimplied, lavmodel = lavmodel
+        info = a1, lavimplied = lavimplied, lavmodel = lavmodel,
+        lavsamplestats = lavsamplestats, lavdata = lavdata
       )
     }
   } else {
@@ -707,7 +708,10 @@ lav_model_h1_info_firstorder <- function(lavobject = NULL,
           res_int_w = res_int_w, res_pi_w = res_pi_w,
           res_int_b = res_int_b, res_pi_b = res_pi_b
         )
-        b1[[g]] <- b1[[g]][perm, perm, drop = FALSE]
+        b1[[g]] <- lav_model_h1_info_condx_zero(
+          info = b1[[g]][perm, perm, drop = FALSE], lavmodel = lavmodel,
+          lavsamplestats = lavsamplestats, lavdata = lavdata, g = g
+        )
       } else {
         # note: if conditional.x, the (unconditional) unstructured b1
         # is transformed to the conditional statistic space below
@@ -748,6 +752,7 @@ lav_model_h1_info_firstorder <- function(lavobject = NULL,
           }
           b1[g] <- lav_model_h1_info_uncond2cond(
             info = b1[g], lavimplied = lavimplied, lavmodel = lavmodel,
+            lavsamplestats = lavsamplestats, lavdata = lavdata,
             g = g, ngroups = lavdata@ngroups
           )
         }
@@ -1041,15 +1046,60 @@ lav_model_h1_acov <- function(lavobject = NULL,
 # - lavimplied: the (conditional) model-implied statistics
 lav_model_h1_info_uncond2cond <- function(info = NULL, lavimplied = NULL,
                                           lavmodel = NULL,
+                                          lavsamplestats = NULL,
+                                          lavdata = NULL,
                                           g = NULL, ngroups = length(info)) {
   jac <- lav_model_implied_cond2uncond_jac(
     lavimplied = lavimplied, ngroups = ngroups, lavmodel = lavmodel
   )
+  groups <- seq_len(ngroups)
   if (!is.null(g)) {
-    jac <- jac[g]
+    groups <- g
   }
   for (i in seq_along(info)) {
-    info[[i]] <- crossprod(jac[[i]], info[[i]] %*% jac[[i]])
+    jac_g <- jac[[groups[i]]]
+    info[[i]] <- lav_model_h1_info_condx_zero(
+      info = crossprod(jac_g, info[[i]] %*% jac_g), lavmodel = lavmodel,
+      lavsamplestats = lavsamplestats, lavdata = lavdata, g = groups[i]
+    )
   }
+  info
+}
+
+# two-level + conditional.x: the conditional statistics that are not
+# parameters of the saturated model have zero rows/columns in the information
+# matrix of a group (just like the corresponding moments if conditional.x =
+# FALSE):
+# - the within-level intercepts of the variables that are shared by both
+#   levels: only the sum of the two intercepts is identified; it is
+#   represented by the between-level intercept (see lav_model_delta)
+# - the coefficients and the residual (co)variances of the covariates that
+#   are part of both levels: they are fixed, although these covariates are
+#   treated as dependent variables
+lav_model_h1_info_condx_zero <- function(info = NULL, lavmodel = NULL,
+                                         lavsamplestats = NULL,
+                                         lavdata = NULL, g = 1L) {
+  blocks <- (g - 1L) * 2L + 1:2
+  ny <- lavmodel@nvar[blocks]
+  ncoef <- 1L + lavmodel@nexo[blocks]
+  pstar <- ny * (ny + 1L) / 2L
+  nstat <- ny * ncoef + pstar
+  zero_idx <- lav_model_delta_fold_idx(
+    lavmodel = lavmodel, g = g, nrow_w = nstat[1L], nrow_b = nstat[2L]
+  )$w_idx
+  offset <- c(0L, nstat[1L])
+  for (l in 1:2) {
+    x_idx <- which(
+      lavdata@Lp[[g]]$ov.y.idx[[l]] %in% lavsamplestats@x.idx[[g]]
+    )
+    beta_idx <- matrix(seq_len(ny[l] * ncoef[l]), ny[l], ncoef[l], byrow = TRUE)
+    cov_idx <- ny[l] * ncoef[l] + lav_mat_vech_rev(seq_len(pstar[l]))
+    zero_idx <- c(
+      zero_idx, offset[l] + beta_idx[x_idx, ], offset[l] + cov_idx[x_idx, x_idx]
+    )
+  }
+  info[zero_idx, ] <- 0
+  info[, zero_idx] <- 0
+
   info
 }

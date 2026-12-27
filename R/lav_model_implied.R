@@ -239,13 +239,7 @@ lav_model_delta_cond2uncond <- function(delta = NULL, lavimplied = NULL,
 # conditional statistic space (the space of the conditional.x Delta)
 #
 # two-level models (lavmodel provided): J follows the mean folding
-# convention (see lav_model_delta_cond2uncond); in addition, the columns
-# of the within-level intercepts of the variables that are shared by both
-# levels are set to zero: only the sum of the within-level and the
-# between-level intercept is identified, and this sum is represented by
-# the between-level intercept (so that the rows/columns of these
-# within-level intercepts are zero in t(J) %*% A %*% J, just like the
-# within-level means in the unconditional case)
+# convention (see lav_model_delta_cond2uncond)
 lav_model_implied_cond2uncond_jac <- function(lavimplied = NULL,
                                               ngroups = 1L,
                                               lavmodel = NULL) {
@@ -265,30 +259,9 @@ lav_model_implied_cond2uncond_jac <- function(lavimplied = NULL,
     }
     delta[[g]] <- diag(n_cond)
   }
-  jac <- lav_model_delta_cond2uncond(
+  lav_model_delta_cond2uncond(
     delta = delta, lavimplied = lavimplied, lavmodel = lavmodel
   )
-
-  # two-level: zero columns for the within-level intercepts of the shared
-  # variables
-  if (!is.null(lavmodel) && blocks_per_group == 2L) {
-    for (g in seq_len(ngroups)) {
-      fold <- lav_model_delta_fold_idx(
-        lavmodel = lavmodel, g = g, cond2uncond = TRUE
-      )
-      if (length(fold$w_idx) > 0L) {
-        # within block: vecr(cbind(res.int, res.slopes)) comes first
-        nx <- NCOL(lavimplied$res.slopes[[(g - 1L) * 2L + 1L]])
-        if (is.null(lavimplied$res.slopes[[(g - 1L) * 2L + 1L]])) {
-          nx <- 0L
-        }
-        int_idx <- (fold$w_idx - 1L) * (1L + nx) + 1L
-        jac[[g]][, int_idx] <- 0
-      }
-    }
-  }
-
-  jac
 }
 
 # convert unconditional moments (mean, cov; variables ordered as [y, x],
