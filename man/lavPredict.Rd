@@ -43,7 +43,9 @@ given the latent variables and the exogenous covariates; if it depends on
 another observed dependent variable, the predicted value of the latter is used
 (and for \code{type = "fy"}, the variance includes its residual variance).
 If the value of a covariate is missing, the predicted values that depend on it
-are \code{NA}. For two-level models, see the \code{level} argument.}
+are \code{NA}; the same holds if the score of a latent variable is \code{NA}
+(for example, with \code{method = "ML"}, if all its indicators are missing).
+For two-level models, see the \code{level} argument.}
 \item{method}{A character string. In the linear case (when the indicators are
 continuous), the possible options are \code{"regression"} or \code{"Bartlett"}.
 In the categorical case, the options are \code{"EBM"} for
@@ -148,7 +150,9 @@ a list with one (nfactor x nfactor) matrix per observation, and for two-level
 models a list with one matrix per observation (\code{level = 1}) or per
 cluster (\code{level = 2}). For categorical data and \code{method = "ML"},
 the covariances between a higher-order factor and its lower-order factors are
-\code{NA}.}
+\code{NA}. If all the indicators of a latent variable are missing, so that its
+\code{"ML"} score is \code{NA}, its standard error, variance and covariances
+are \code{NA} too.}
 \item{label}{Logical. If TRUE, the columns in the output are labeled.}
 \item{fsm}{Logical. If TRUE, return the factor score matrix (the coefficient
            matrix \eqn{C} that maps the centered indicators onto the factor
@@ -160,7 +164,9 @@ the casewise residuals (if \code{type = "resid"}) are returned as an
 attribute. For two-level models, only \code{type = "lv"} is supported.
 If the scores are linearly dependent (for example, if there are
 higher-order factors), the distances are computed in the space where they
-vary. If (some of) the data is ordered categorical, the distances
+vary. For continuous data with missing values, the distances of the residuals
+are based on the available residuals of each case, and \code{NA} if there are
+none. If (some of) the data is ordered categorical, the distances
 are generalized as in Mansolf and Reise (2017): the continuous distance is
 replaced by its expected value over the region of the (multivariate
 normally distributed) latent response vector that is consistent with the
