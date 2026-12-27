@@ -859,3 +859,19 @@ for (lambda in c(0.7, 0.97)) {
   ref <- apply(pat, 1, mdist_exact, lambda = lambda)
   check(attr(s, "mdist")[[1]], ref, 0.03)
 }
+
+## 24. type = "fy": very small probabilities ----------------------------------
+
+# (the last fit of section 23: the loadings are 0.97)
+eta <- c(-9, -3, 0, 2, 9)
+y <- matrix(rep_len(1:4, 5 * 8), 5, 8, byrow = TRUE,
+            dimnames = list(NULL, items))
+fy <- lavPredict(fit, newdata = as.data.frame(y), type = "fy",
+                 eta = matrix(eta))
+a <- (c(-Inf, t4)[y] - 0.97 * eta) / sqrt(1 - 0.97^2)
+b <- (c(t4, Inf)[y] - 0.97 * eta) / sqrt(1 - 0.97^2)
+ref <- log_interval(a, b)
+stopifnot(min(ref) < -500, max(ref[ref < -40]) > -300)
+ok <- ref > log(.Machine$double.xmin)
+check(log(fy)[ok], ref[ok], 1e-06)
+stopifnot(all(fy[!ok] < 1e-307))

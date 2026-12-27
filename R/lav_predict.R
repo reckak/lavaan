@@ -4812,15 +4812,23 @@ lav_predict_fy_internal <- function(x = NULL, yhat = NULL,
       }
     }
 
-    # underflow
-    idx <- which(fy < .Machine$double.eps)
-    if (length(idx) > 0L) {
-      fy[idx] <- .Machine$double.eps
-    }
-
-    # log?
     if (log_1) {
+      # underflow (used by estimator MML)
+      idx <- which(fy < .Machine$double.eps)
+      if (length(idx) > 0L) {
+        fy[idx] <- .Machine$double.eps
+      }
       fy <- log(fy)
+    } else {
+      # small probabilities: if the interval is in the upper tail, the
+      # difference has lost its accuracy; use the upper tail probabilities
+      cdf <- if (link == "probit") pnorm else plogis
+      idx <- which(fy < sqrt(.Machine$double.eps), arr.ind = TRUE)
+      zl <- (th_y_1[idx[, 2L]] - yhat_v[idx[, 1L]]) / theta_v
+      zu <- (th_y_1[idx[, 2L] + 1L] - yhat_v[idx[, 1L]]) / theta_v
+      up <- which(zl > 0)
+      fy[idx[up, , drop = FALSE]] <- cdf(zl[up], lower.tail = FALSE) -
+        cdf(zu[up], lower.tail = FALSE)
     }
 
     # case-wise expansion/selection
