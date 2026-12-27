@@ -427,61 +427,52 @@ lav_model_pt  <- function(
         zero_var_names <- flat_block$lhs[var_idx[zero_flag]]
       }
 
-      # new in 0.6-8: if multilevel, use 'global' ov.names.x
-      if (fixed_x && block_lhs == "level") {
-        tmp_ov_names_x <- lav_pt_vnames(flat, "ov.x") # global
-        ov_names_x_block <- lav_pt_vnames(flat_block, "ov.x")
-        if (length(ov_names_x_block) > 0L) {
-          idx <- which(!ov_names_x_block %in% tmp_ov_names_x)
-          if (length(idx) > 0L) {
-            # warn!
-            lav_msg_warn(gettextf(
-              "the variable(s) [%s] are exogenous at one level, but endogenous
-              at another level. These variables will be treated as endogenous,
-              and their variances/intercepts will be freely estimated.
-              To remove this warning, use fixed_x = FALSE.",
-              lav_msg_view(ov_names_x_block[idx], "none")))
-            ov_names_x_block <- ov_names_x_block[-idx]
-          }
+      # multilevel: a covariate of this block may be part of the other level(s)
+      # (of the same group) too
+      if ((fixed_x || conditional_x) && block_lhs == "level") {
+        level_b <- which(tmp_blocks_lhs == "level")
+        other_blocks <- Filter(function(k) {
+          k != block &&
+            identical(block_info[[k]]$rhs[-level_b], tmp_block_rhs[-level_b])
+        }, seq_len(nblocks))
+        other_vnames <- function(type) {
+          unlist(lapply(other_blocks, function(k) {
+            flat_k <- flat[block_info[[k]]$idx, ]
+            flat_k$block <- NULL
+            lav_pt_vnames(flat_k, type)
+          }))
         }
-      } else {
-        ov_names_x_block <- NULL
-      }
-
-      # new in 0.6-12: if multilevel and conditional.x, make sure
-      # that 'split' exogenous covariates become 'y' variables
-      if (conditional_x && block_lhs == "level") {
-        if (ngroups == 1L) {
-          other_blocks <- seq_len(nblocks)[-block]
-        } else {
-          nlevels_pt <- nblocks %/% ngroups
-          this_group <- ceiling(block / nlevels_pt)
-          blocks_within_group <- (this_group - 1L) * nlevels_pt +
-            seq_len(nlevels_pt)
-          other_blocks <- blocks_within_group[blocks_within_group != block]
-        }
-        other_block_names <- lav_pt_vnames(flat, "ov", block = other_blocks)
+        other_block_names <- other_vnames("ov")
         ov_names_x_block <- lav_pt_vnames(flat_block, "ov.x")
         # a covariate here, but a dependent variable at another level: its
         # moments cannot be fixed, and it cannot be part of the covariates
-        idx <- which(ov_names_x_block %in% other_block_names &
-          !ov_names_x_block %in%
-            lav_pt_vnames(flat, "ov.x", block = other_blocks))
-        if (length(idx) > 0L) {
+        endo_flag <- ov_names_x_block %in% other_block_names &
+          !ov_names_x_block %in% other_vnames("ov.x")
+        if (any(endo_flag) && conditional_x) {
           lav_msg_stop(gettextf(
             "Variable(s) that are exogenous at one level, but endogenous at
             another level, are not supported when %1$s: %2$s. Please regress
             them on (at least one of) the covariates at each level, or use
             %3$s and %4$s.", "conditional_x = TRUE",
-            lav_msg_view(ov_names_x_block[idx], "none"),
+            lav_msg_view(ov_names_x_block[endo_flag], "none"),
             "conditional_x = FALSE", "fixed_x = FALSE"))
+        } else if (any(endo_flag)) {
+          # warn!
+          lav_msg_warn(gettextf(
+            "the variable(s) [%s] are exogenous at one level, but endogenous
+            at another level. These variables will be treated as endogenous,
+            and their variances/intercepts will be freely estimated.
+            To remove this warning, use fixed_x = FALSE.",
+            lav_msg_view(ov_names_x_block[endo_flag], "none")))
         }
-        if (length(ov_names_x_block) > 0L) {
-          idx <- which(ov_names_x_block %in% other_block_names)
-          if (length(idx) > 0L) {
-            ov_names_x_block <- ov_names_x_block[-idx]
-          }
+        # new in 0.6-12: if conditional.x, make sure that 'split' exogenous
+        # covariates become 'y' variables
+        y_flag <- if (conditional_x) {
+          ov_names_x_block %in% other_block_names
+        } else {
+          endo_flag
         }
+        ov_names_x_block <- ov_names_x_block[!y_flag]
       } else {
         ov_names_x_block <- NULL
       }

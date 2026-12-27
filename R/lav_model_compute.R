@@ -578,7 +578,12 @@ lav_model_eeta <- function(lavmodel = NULL, glist = NULL, lavsamplestats = NULL,
 
     if (representation == "LISREL") {
       eeta_g <- lav_lisrel_eeta(mlist,
-        mean_x = lavsamplestats@mean.x[[g]],
+        # (two-level models: the sample statistics are per group)
+        mean_x = if (lavmodel@multilevel) {
+          mlist$mean.x
+        } else {
+          lavsamplestats@mean.x[[g]]
+        },
         sample_mean = lavsamplestats@mean[[g]],
         ov_y_dummy_lv_idx = lavmodel@ov.y.dummy.lv.idx[[g]],
         ov_x_dummy_lv_idx = lavmodel@ov.x.dummy.lv.idx[[g]],
