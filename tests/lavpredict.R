@@ -2839,6 +2839,14 @@ stopifnot(identical(pt$free[pt$lhs == "x" & pt$rhs == "x" & pt$op == "~~"] > 0,
 x_names <- Map(function(names, idx) sort(names[idx]), fit@Data@ov.names,
                fit@SampleStats@x.idx)
 stopifnot(identical(unname(x_names), list(c("w", "z"), c("w", "x", "z"))))
+# (x is not a covariate: a case is not removed if x is missing)
+model <- model_x("x", "x \n x ~ w")
+dat_na <- dat
+dat_na$x[1:5] <- NA
+fit <- suppressWarnings(sem(paste("group: a \n", model, "group: b \n", model),
+                            dat_na, cluster = "j", group = "g", missing = "ml",
+                            do.fit = FALSE))
+stopifnot(lavInspect(fit, "ntotal") == nrow(dat))
 # the chi-square of one level, if a variable comes after the covariates
 fit <- suppressWarnings(sem(paste(model_x("z", "w"), "yb ~~ yb"), dat,
                             cluster = "j"))
