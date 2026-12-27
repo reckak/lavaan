@@ -271,6 +271,20 @@ lav_predict_internal <- function(lavmodel = NULL,
       (unless mdist = TRUE)"))
   }
 
+  if (mdist && !type %in% c("lv", "yhat", "resid")) {
+    lav_msg_stop(gettextf(
+      "%1$s is only available if type is one of: %2$s.",
+      "mdist = TRUE", "lv resid yhat"))
+  }
+  # (if there are only covariances, there are no dummies either)
+  if (mdist && type != "resid" && lavdata@nlevels == 1L &&
+      any(vapply(lavmodel@GLIST[names(lavmodel@GLIST) == "lambda"], ncol,
+                 integer(1L)) == 0L)) {
+    lav_msg_stop(gettextf(
+      "if there are no latent variables in the model, %1$s is only available
+      if %2$s.", "mdist = TRUE", "type = \"resid\""))
+  }
+
   # append_data? check level
   if (append_data && level > 1L) {
     lav_msg_warn(gettext("append_data not available if level > 1L"))
