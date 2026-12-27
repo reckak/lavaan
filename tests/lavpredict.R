@@ -642,3 +642,34 @@ fit <- suppressWarnings(cfa(paste(within, "\n", between), dat,
                             estimator = "WLSMV"))
 stopifnot(grepl("two-level models with ordered",
                 message_of(lavPredict(fit, level = 2))))
+
+## 17. type = "yhat": regressions among the latent variables ------------------
+
+# given the latent variables, the predicted values do not depend on these
+# regressions (also if there is an observed dependent variable)
+model <- "f1 =~ x1 + x2 + x3 \n f2 =~ x4 + x5 + x6 \n f2 ~ f1 \n x9 ~ f2"
+items <- paste0("x", c(1:6, 9))
+dat <- HS
+dat[items] <- lapply(HS[items], function(x) {
+  findInterval(x, quantile(x, c(0.3, 0.7))) + 1L
+})
+for (ordered in c(FALSE, TRUE)) {
+  if (ordered) {
+    fit <- suppressWarnings(sem(model, dat, ordered = items))
+  } else {
+    fit <- sem(model, HS, meanstructure = TRUE)
+  }
+  est <- lavInspect(fit, "est")
+  s <- lavPredict(fit)
+  yhat <- lavPredict(fit, type = "yhat")
+  slopes <- est$lambda[items, 1:2]
+  slopes["x9", ] <- est$beta["x9", 1:2]
+  nu <- est$nu[items, 1] + c(rep(0, 6), est$alpha["x9", 1])
+  delta <- if (ordered) est$delta[items, 1] else rep(1, 7)
+  ref <- t((tcrossprod(slopes, s) + nu) * delta)
+  check(yhat[, items], ref, 1e-08)
+  if (!ordered) {
+    check(lavPredict(fit, type = "resid")[, items],
+          as.matrix(HS[items]) - ref, 1e-08)
+  }
+}

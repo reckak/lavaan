@@ -913,8 +913,12 @@ lav_lisrel_eyetax3 <- function(mlist = NULL,
     # only keep those columns of BETA that correspond to the
     # the `regular' latent variables
     # (ie. ignore the structural part altogether)
+    # and only the rows of the dummy ov.y's: the values of the `regular'
+    # latent variables are given, so the regressions among them should not
+    # be used (again)
     mlist2 <- mlist
     mlist2$beta[, dummy_idx] <- 0
+    mlist2$beta[nondummy_idx, ] <- 0
     ib_inv <- lav_lisrel_ibinv(mlist = mlist2)
     lambda__ib_inv <- mm_lambda %*% ib_inv
   }
