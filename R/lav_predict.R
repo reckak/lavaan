@@ -447,7 +447,8 @@ lav_predict_internal <- function(lavmodel = NULL,
         "mdist with categorical data is not available if level > 1L"))
     }
     mdist_cat <- lav_predict_mdist_cat(
-      lavmodel = lavmodel, lavdata = lavdata, lavimplied = lavimplied,
+      lavmodel = lavmodel, lavdata = lavdata,
+      lavsamplestats = lavsamplestats, lavimplied = lavimplied,
       lavpta = lavpta, data_obs = data_obs, exo = exo,
       type = type, method = method, ndraws = mdist_draws
     )
