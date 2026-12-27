@@ -15,8 +15,9 @@
 # recursive lavaan() call, and the solution is mapped back to the
 # original metric through the per-parameter monomials of the
 # equivariance map (loadings scale by c_ov / c_lv, variances by
-# c_lhs * c_rhs, regressions by c_lhs / c_rhs, intercepts by c_lhs,
-# where a latent variable inherits the scale of its marker indicator).
+# c_lhs * c_rhs, regressions and the weights of the composites by
+# c_lhs / c_rhs, intercepts by c_lhs, where a latent variable inherits the
+# scale of its marker indicator).
 # Fixed nonzero parameter values and user starting values are
 # transformed on the way in and back on the way out, so the fitted
 # model is exactly the user's model -- the rescaling is a pure change
@@ -78,8 +79,8 @@ lav_rescale_prep <- function(lavoptions = NULL, lavdata = NULL,
     # correlation structures have their own scale handling
     return(NULL)
   }
-  if (lavmodel@composites || any(lavpartable$op == "<~")) {
-    return(skip(gettext("composites")))
+  if (!lavmodel@composites && any(lavpartable$op == "<~")) {
+    return(skip(gettext("composites = FALSE")))
   }
   if (!is.null(lavpartable$efa) && any(nchar(lavpartable$efa) > 0L)) {
     return(skip(gettext("efa blocks")))
@@ -173,12 +174,12 @@ lav_rescale_mono <- function(lavpartable = NULL, cj = NULL) {
   for (g in group_values) {
     g_rows <- which(group == g)
     lv_names <- unique(lavpartable$lhs[g_rows][
-      lavpartable$op[g_rows] == "=~"])
-    # resolve the latent scale factors: a latent variable inherits the
-    # scale of its marker (the first fixed nonzero loading); latent
-    # variables without a marker (std.lv, or variance-anchored) keep
-    # scale 1 -- any choice is valid, the map transforms all fixed
-    # values consistently
+      lavpartable$op[g_rows] %in% c("=~", "<~")])
+    # resolve the latent scale factors: a latent variable (or a composite)
+    # inherits the scale of its marker (the first fixed nonzero loading or
+    # weight); latent variables without a marker (std.lv, or
+    # variance-anchored) keep scale 1 -- any choice is valid, the map
+    # transforms all fixed values consistently
     s_lv <- setNames(rep(NA_real_, length(lv_names)), lv_names)
     scale_of <- function(v) {
       if (v %in% names(cj)) {
@@ -193,7 +194,7 @@ lav_rescale_mono <- function(lavpartable = NULL, cj = NULL) {
       for (rep_i in 1:5) {
         for (l in lv_names) {
           if (!is.na(s_lv[[l]])) next
-          m_idx <- which(group == g & lavpartable$op == "=~" &
+          m_idx <- which(group == g & lavpartable$op %in% c("=~", "<~") &
             lavpartable$lhs == l & lavpartable$free == 0L &
             !is.na(lavpartable$ustart) & lavpartable$ustart != 0)
           if (length(m_idx) == 0L) {
@@ -213,7 +214,7 @@ lav_rescale_mono <- function(lavpartable = NULL, cj = NULL) {
       if (op == "=~") {
         mono[i] <- scale_of(lavpartable$rhs[i]) /
           scale_of(lavpartable$lhs[i])
-      } else if (op == "~") {
+      } else if (op %in% c("~", "<~")) {
         mono[i] <- scale_of(lavpartable$lhs[i]) /
           scale_of(lavpartable$rhs[i])
       } else if (op == "~~") {
@@ -342,6 +343,25 @@ lav_rescale_pt <- function(lavpartable = NULL, mono = NULL) {
   pt
 }
 
+# replace the fixed parameter values that are not in the model syntax (they are
+# sample statistics) by the values in 'est' (one value for every row of
+# lavpartable); returns NULL if this is not possible
+lav_rescale_fixed <- function(lavmodel = NULL, lavpartable = NULL,
+                              est = NULL) {
+  if (length(est) != length(lavpartable$lhs)) {
+    return(NULL)
+  }
+  fixed_id <- lavpartable$id[lavpartable$free == 0L &
+    is.na(lavpartable$ustart) & lavpartable$op %in% c("~~", "~1") &
+    is.finite(est)]
+  for (mm in seq_along(lavmodel@GLIST)) {
+    idx <- which(lavmodel@x.user.idx[[mm]] %in% fixed_id)
+    lavmodel@GLIST[[mm]][lavmodel@m.user.idx[[mm]][idx]] <-
+      est[match(lavmodel@x.user.idx[[mm]][idx], lavpartable$id)]
+  }
+  lavmodel
+}
+
 # run the rescaled inner fit; returns the back-transformed 'x' vector
 # (with the attributes lav_model_est() would set), or NULL on failure
 lav_rescale_estimate <- function(lavdata = NULL, lavmodel = NULL,
@@ -409,6 +429,19 @@ lav_rescale_estimate <- function(lavdata = NULL, lavmodel = NULL,
   }
   x <- as.numeric(x_in) * mono[free_rows]
 
+  # missing data: the fixed (co)variances and means of the covariates and of
+  # the indicators of the composites are h1 estimates; the outer (raw-metric)
+  # saturated EM is unreliable, so use those of the inner fit
+  if (lavoptions$missing != "listwise") {
+    lavmodel <- lav_rescale_fixed(
+      lavmodel = lavmodel, lavpartable = lavpartable,
+      est = fit_in@ParTable$est * mono
+    )
+    if (is.null(lavmodel)) {
+      return(NULL)
+    }
+  }
+
   # the objective value in the ORIGINAL metric (for ML this equals the
   # scaled value exactly; for the *LS family the weight matrices differ
   # by the corresponding congruence, so the value is also invariant)
@@ -433,6 +466,9 @@ lav_rescale_estimate <- function(lavdata = NULL, lavmodel = NULL,
   attr(x, "dx") <- numeric(0L)
   attr(x, "fx") <- fx
   attr(x, "rescale_cj") <- cj
+  if (lavoptions$missing != "listwise") {
+    attr(x, "rescale_glist") <- lavmodel@GLIST
+  }
 
   # non-plain-ML: hand the (exactly back-transformed) vcov and the
   # (invariant) test statistics of the inner fit to the outer pipeline

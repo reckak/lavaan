@@ -310,8 +310,8 @@ Data options:
       forces the rescaling; \code{FALSE} (or \code{"none"}) disables
       it. The rescaling is skipped (with a warning if forced) for
       settings it does not support: summary-statistics input,
-      multilevel or categorical data, composites, EFA blocks, product
-      terms, estimator ULS, inequality constraints, and equality
+      multilevel or categorical data, composites if
+      \code{composites = FALSE}, EFA blocks, product terms, estimator ULS, inequality constraints, and equality
       constraints that tie parameters with different scaling factors
       (e.g., equal loadings across indicators with very different
       variances -- such constraints would not survive a change of

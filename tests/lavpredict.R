@@ -2221,3 +2221,306 @@ for (type in c("lv", "yhat")) {
 y <- as.matrix(HS[c("x1", "x2", "x3")])
 check(attr(lavPredict(fit, type = "resid", mdist = TRUE), "mdist")[[1]],
       mahalanobis(y, colMeans(y), lavInspect(fit, "cov.ov")), 1e-04)
+
+## 50. mdist, type = "yhat": no latent variables ------------------------------
+
+# the predicted values are the observed values of the variables in the
+# regressions (conditional.x = TRUE: their expected values given the covariates)
+fit <- sem_fast("x4 ~ x3 \n x3 ~ x1 \n x5 ~~ x6", HS)
+v <- c("x4", "x3", "x1")
+ref <- mahalanobis(HS[v], colMeans(HS[v]), lavInspect(fit, "cov.ov")[v, v])
+check(d2(fit, type = "yhat"), ref, 1e-06)
+check(d2(fit, type = "yhat", method = "ML"), ref, 1e-06)
+fit <- sem_fast("x4 ~ x3 \n x3 ~ x1", HS, conditional.x = TRUE)
+check(d2(fit, type = "yhat"), scale(HS$x1)^2 * 301 / 300, 1e-06)
+dat <- HS
+dat$x4[1:9] <- NA
+fit <- sem_fast("x4 ~ x3 \n x3 ~ x1", dat, missing = "ml", group = "school",
+                fixed.x = FALSE)
+im <- fitted(fit)
+ref <- unlist(lapply(names(im), function(g) {
+  y <- as.matrix(dat[dat$school == g, v])
+  dev <- t(y) - im[[g]]$mean[v]
+  apply(dev, 2, function(e) {
+    o <- !is.na(e)
+    sum(e[o] * solve(im[[g]]$cov[v, v][o, o], e[o]))
+  })
+}))
+check(d2(fit, type = "yhat"), ref, 1e-06)
+
+## 51. mdist: ordered data and conditional.x = TRUE ---------------------------
+
+dat <- HS
+dat$x4 <- findInterval(HS$x4, quantile(HS$x4, c(0.3, 0.7))) + 1L
+x <- scale(HS[c("x1", "x2")], scale = FALSE)
+d_x <- rowSums((x %*% solve(crossprod(x) / 301)) * x)
+fits <- lapply(c(TRUE, FALSE), function(cond_x) {
+  sem_fast("x4 ~ x1 + x2", dat, ordered = "x4", conditional.x = cond_x)
+})
+# no latent variables: no scores
+for (fit in fits) check(d2(fit), numeric(301), 1e-10)
+# the predicted values are the covariates, and a function of the covariates
+# (here, the covariance matrix of the covariates is divided by n - 1)
+check(d2(fits[[1]], type = "yhat"), d_x * 300 / 301, 1e-06)
+# conditional.x = FALSE: also the residual, a truncated normal variable
+est <- lavInspect(fits[[2]], "est")
+slopes <- est$beta["x4", c("x1", "x2")]
+cuts <- c(-Inf, est$tau[, 1], Inf)
+mean_y <- drop(as.matrix(HS[c("x1", "x2")]) %*% slopes) + est$alpha["x4", 1]
+sd_y <- sqrt(est$psi["x4", "x4"])
+a <- (cuts[dat$x4] - mean_y) / sd_y
+b <- (cuts[dat$x4 + 1] - mean_y) / sd_y
+part <- function(z) ifelse(is.finite(z), z * dnorm(z), 0)
+e2 <- 1 + (part(a) - part(b)) / (pnorm(b) - pnorm(a))
+set.seed(1)
+check(d2(fits[[2]], type = "yhat"), d_x + e2, 0.25)
+# one factor (numeric data: exact), including the variance that is explained by
+# the covariate
+fit <- sem_fast("f =~ x1 + x2 + x3 \n f ~ grade", HS[!is.na(HS$grade), ],
+                conditional.x = TRUE)
+est <- lavInspect(fit, "est")
+y <- as.matrix(HS[!is.na(HS$grade), c("x1", "x2", "x3")])
+x <- HS$grade[!is.na(HS$grade)]
+l <- est$lambda[, "f"]
+slope <- est$gamma["f", "grade"]
+v_y <- est$psi["f", "f"] * tcrossprod(l) + diag(diag(est$theta))
+w <- drop(solve(v_y, l)) * est$psi["f", "f"]
+dev <- slope * (x - mean(x)) +
+  drop(w %*% (t(y) - est$nu[, 1] - outer(l, slope * x)))
+v_x <- mean((x - mean(x))^2)
+ref <- dev^2 / (slope^2 * v_x + sum(w * (v_y %*% w)))
+for (o in c(1, 2)) {
+  d <- if (o == 1) d2(fit) else mdist_cat(lavobject = fit, type = "lv",
+                                          method = "EBM")[[1]]$d2
+  check(d, ref, 1e-06)
+}
+
+## 52. mdist, type = "resid": the scale of the variables ----------------------
+
+# the distance of the observed variables, minus the distance of the ML scores
+ref_resid <- function(y, mu, sigma, l) {
+  apply(t(y) - mu, 2, function(e) {
+    o <- !is.na(e)
+    s_inv <- solve(sigma[o, o])
+    l <- l[o, colSums(l[o, , drop = FALSE] != 0) > 0, drop = FALSE]
+    z <- t(l) %*% s_inv %*% e[o]
+    sum(e[o] * s_inv %*% e[o]) - sum(z * solve(t(l) %*% s_inv %*% l, z))
+  })
+}
+items <- paste0("x", 1:6)
+dat <- HS
+dat$x1[1:9] <- NA
+dat[5:20, c("x5", "x6")] <- NA
+for (units in c(1, 30)) {
+  new <- dat
+  new$x1 <- units * dat$x1
+  fit <- cfa("f1 =~ x2 + x1 + x3 \n f2 =~ x4 + x5 + x6", new, missing = "ml",
+             se = "none", test = "none", baseline = FALSE)
+  est <- lavInspect(fit, "est")
+  im <- fitted(fit)
+  d <- ref_resid(as.matrix(new[items]), im$mean[items], im$cov[items, items],
+                 est$lambda[items, ])
+  for (method in c("EBM", "ML")) {
+    check(d2(fit, type = "resid", method = method), d, 1e-06)
+  }
+  # with a covariate
+  new <- HS
+  new$x1 <- units * HS$x1
+  v <- c("x1", "x2", "x3", "x4")
+  for (cond_x in c(FALSE, TRUE)) {
+    fit <- sem_fast("f =~ x2 + x1 + x3 \n f ~ x4", new, conditional.x = cond_x)
+    l <- lavInspect(fit, "est")$lambda[v[1:3], "f"]
+    fit <- sem_fast("f =~ x2 + x1 + x3 \n f ~ x4", new)
+    s <- lavInspect(fit, "cov.ov")[v, v]
+    # given the covariate
+    b <- s[1:3, 4] / s[4, 4]
+    y <- scale(new[v], scale = FALSE)
+    d <- ref_resid(y[, 1:3] - outer(y[, 4], b), 0, s[1:3, 1:3] -
+                     tcrossprod(b) * s[4, 4], cbind(l))
+    stopifnot(abs(mean(d) - 2) < 0.01)
+    check(d2(fit, type = "resid"), d, 1e-04)
+  }
+}
+
+## 53. fsm = TRUE: scores - mean = fsm (y - mean) -----------------------------
+
+for (model in c("f =~ x1 + x2 + x3 \n x4 ~ f + x5",
+                "f =~ x1 + x2 + x3 \n f ~ x4",
+                "f =~ x1 + x2 + x3 \n g =~ x7 + x8 + x9 \n g ~ x4 \n x4 ~ f")) {
+  for (cond_x in c(FALSE, TRUE)) {
+    fit <- sem_fast(model, HS, meanstructure = TRUE,
+                    conditional.x = cond_x && !grepl("g", model))
+    for (method in c("EBM", "ML")) {
+      s <- lavPredict(fit, method = method, fsm = TRUE)
+      fsm <- attr(s, "fsm")[[1]]
+      stopifnot(setequal(colnames(fsm), lavNames(fit, "ov")))
+      s_y <- fsm %*% (t(HS[colnames(fsm)]) - colMeans(HS[colnames(fsm)]))
+      check(scale(s, scale = FALSE), scale(t(s_y), scale = FALSE), 1e-08)
+      check(colMeans(s) - rowMeans(s_y), colMeans(s), 1e-08)
+    }
+  }
+}
+# only indicators: the regression coefficients of the factors
+fit <- sem_fast("f =~ x3 + x1 + x2", HS)
+l <- lavInspect(fit, "est")$lambda
+check(attr(lavPredict(fit, fsm = TRUE), "fsm")[[1]][, rownames(l)],
+      lavInspect(fit, "cov.lv")[1] *
+        solve(lavInspect(fit, "cov.ov")[rownames(l), rownames(l)], l), 1e-08)
+
+## 54. standard errors: indicators with a small variance ----------------------
+
+dat <- HS
+items <- c("x1", "x2", "x3")
+dat[items] <- 1e-04 * HS[items]
+for (model in c("f =~ x1 + x2 + x3", "f =~ x1 + x2 + x3 \n x1 ~~ 0*x1")) {
+  se <- lapply(list(HS, dat), function(x) {
+    fit <- suppressMessages(sem_fast(model, x))
+    attr(lavPredict(fit, se = "standard"), "se")[[1]]
+  })
+  stopifnot(identical(is.na(se[[1]][1]), grepl("~~", model)))
+  check(1e+04 * se[[2]], se[[1]], 1e-05)
+}
+
+## 55. covariates with a variance in the model syntax -------------------------
+
+# a covariate has its observed value, as if the variance is not in the syntax
+model <- "f =~ x1 + x2 + x3 \n f ~ x4 \n x7 ~ f + x4 \n x8 ~ x7"
+fit <- sem_fast(paste(model, "\n x4 ~~ x4"), HS, meanstructure = TRUE)
+fit2 <- sem_fast(model, HS, meanstructure = TRUE)
+est <- lavInspect(fit, "est")
+s <- lavPredict(fit)[, 1]
+yhat7 <- est$alpha["x7", 1] + est$beta["x7", "f"] * s +
+  est$beta["x7", "x4"] * HS$x4
+yhat <- cbind(x1 = est$nu["x1", 1] + s, x4 = HS$x4, x7 = yhat7,
+              x8 = est$alpha["x8", 1] + est$beta["x8", "x7"] * yhat7)
+v <- colnames(yhat)
+check(lavPredict(fit, type = "yhat")[, v], yhat, 1e-08)
+check(lavPredict(fit, type = "resid")[, v], as.matrix(HS[v]) - yhat, 1e-08)
+check(lavPredict(fit, type = "yhat", eta = cbind(s))[, v], yhat, 1e-08)
+check(lavPredict(fit, type = "fy")[, "x7"],
+      dnorm(HS$x7, yhat7, sqrt(est$psi["x7", "x7"])), 1e-08)
+for (type in c("yhat", "resid")) {
+  check(d2(fit, type = type), d2(fit2, type = type), 1e-04)
+}
+# a dependent variable, although the effect is zero
+fit <- sem_fast("f =~ x1 + x2 + x3 \n f ~ x4 \n x4 ~ 0*x5", HS)
+check(lavPredict(fit, type = "yhat")[, "x4"], rep(mean(HS$x4), 301), 1e-04)
+# two levels
+model <- "level: 1 \n fw =~ y1 + y2 + y3 \n fw ~ x1 \n x1 ~~ x1
+          level: 2 \n fb =~ y1 + y2 + y3 \n fb ~ w1 \n w1 ~~ w1"
+fit <- sem_fast(model, Demo.twolevel, cluster = "cluster")
+check(lavPredict(fit, type = "yhat")[, c("x1", "w1")],
+      as.matrix(Demo.twolevel[c("x1", "w1")]), 1e-08)
+
+## 56. needless warnings ------------------------------------------------------
+
+old <- options(warn = 2)
+fit <- sem("c1 <~ x1 + x2 + x3 \n x4 ~ c1", HS)
+stopifnot(identical(colnames(lavPredict(fit)), "c1"))
+fit <- sem("f =~ x1 + x2 + x3 \n x4 ~ f", HS)
+for (method in c("EBM", "ML")) {
+  s <- lavPredict(fit, method = method, transform = TRUE, fsm = TRUE)
+  # the scores have the model-implied variance
+  fsm <- attr(s, "fsm")[[1]]
+  check(fsm %*% lavInspect(fit, "cov.ov")[colnames(fsm), colnames(fsm)] %*%
+          t(fsm), lavInspect(fit, "cov.lv"), 1e-08)
+}
+options(old)
+
+## 57. two levels: composites at level 2 --------------------------------------
+
+# a composite with one outcome: the same as a regression on its indicators
+level1 <- "level: 1 \n fw =~ y1 + y2 + y3 \n fw ~ x1 \n level: 2 \n"
+fits <- lapply(c("c1 <~ w1 + w2 \n fb =~ y1 + y2 + y3 \n fb ~ c1",
+                 "fb =~ y1 + y2 + y3 \n fb ~ w1 + w2"), function(level2) {
+  sem(paste(level1, level2), Demo.twolevel, cluster = "cluster",
+      fixed.x = FALSE, se = "none", test = "none", baseline = FALSE)
+})
+stopifnot(abs(logLik(fits[[1]]) - logLik(fits[[2]])) < 1e-04)
+s <- lapply(fits, lavPredict, level = 2L)
+check(s[[1]][, "fb"], s[[2]][, "fb"], 1e-03)
+check(lavPredict(fits[[1]]), lavPredict(fits[[2]]), 1e-03)
+weight <- coef(fits[[1]])["c1<~w2.l2"]
+dat <- Demo.twolevel[!duplicated(Demo.twolevel$cluster), ]
+check(s[[1]][, "c1"], dat$w1 + weight * dat$w2, 1e-08)
+check(coef(fits[[2]])[c("fb~w1.l2", "fb~w2.l2")],
+      coef(fits[[1]])["fb~c1.l2"] * c(1, weight), 1e-04)
+
+## 58. composites with badly scaled indicators --------------------------------
+
+model <- "c1 <~ x1 + x2 + x3 \n x4 ~ c1 \n x5 ~ c1 \n x6 ~ c1"
+fit_units <- function(units, dat = HS, ...) {
+  for (j in 1:3) dat[[paste0("x", j)]] <- units[j] * dat[[paste0("x", j)]]
+  suppressMessages(suppressWarnings(
+    sem(model, dat, meanstructure = TRUE, baseline = FALSE, ...)
+  ))
+}
+fit <- fit_units(c(1, 1, 1))
+for (units in list(rep(1e+06, 3), rep(1e-05, 3), c(1e+05, 1e-03, 2e+06))) {
+  fit2 <- fit_units(units)
+  stopifnot(lavInspect(fit2, "converged"),
+            abs(fitMeasures(fit2, "chisq") - fitMeasures(fit, "chisq")) < 1e-04)
+  scales <- c(units[1] / units[2:3], rep(1 / units[1], 3))
+  par <- c("c1<~x2", "c1<~x3", "x4~c1", "x5~c1", "x6~c1")
+  check(coef(fit2)[par] / scales, coef(fit)[par], 1e-04)
+  check(sqrt(diag(vcov(fit2)))[par] / scales, sqrt(diag(vcov(fit)))[par], 1e-04)
+}
+# missing values: the fixed covariances of the indicators
+dat <- HS
+dat$x4[1:20] <- NA
+units <- c(1e+05, 1e-03, 2e+06)
+s <- fitted(fit_units(units, dat, missing = "ml"))$cov
+items <- c("x1", "x2", "x3")
+check(s[items, items] / tcrossprod(units), cov.wt(HS[items], method = "ML")$cov,
+      1e-04)
+
+## 59. two levels, conditional.x = TRUE: covariates at both levels ------------
+
+# the same results as for conditional.x = FALSE, for every order of the
+# covariates
+set.seed(12)
+size <- rep(c(5, 8, 11), 30)
+j <- rep(seq_along(size), size)
+n <- length(j)
+w <- rnorm(90, 5)
+v <- rnorm(90, -3)
+x_b <- 3 + 0.5 * (w - 5) + rnorm(90)
+z <- rnorm(n, 4)
+x_w <- 0.6 * (z - 4) + rnorm(n)
+f_b <- 0.5 * x_b + 0.4 * w + rnorm(90, 0, 0.6)
+f_w <- 0.5 * x_w + 0.3 * z + rnorm(n)
+dat <- data.frame(j, w = w[j], v = v[j], z, x = x_b[j] + x_w,
+                  x2 = rnorm(90, 2)[j] + 0.3 * x_w + rnorm(n),
+                  yb = (f_b + rnorm(90))[j], g = c("a", "b")[1 + j %% 2])
+for (i in 1:3) {
+  dat[[paste0("y", i)]] <- (f_b + rnorm(90, 0, 0.3))[j] + f_w + rnorm(n, 0, 0.8)
+}
+model <- function(level1, level2) {
+  paste("level: 1 \n fw =~ y1 + y2 + y3 \n fw ~", level1,
+        "\n level: 2 \n fb =~ y1 + y2 + y3 \n fb ~", level2, "\n")
+}
+two_groups <- paste("group: a \n", model("z + x", "w + x"),
+                    "group: b \n", model("x + z", "x + v"))
+models <- list(
+  model("x + z", "x"), model("x", "w + x"),
+  paste(model("z + x2 + x", "w + x + v + x2"), "yb ~ fb + w + x"), two_groups
+)
+for (m in models) {
+  fits <- lapply(c(FALSE, TRUE), function(cond_x) {
+    suppressWarnings(sem(m, dat, cluster = "j", conditional.x = cond_x,
+                         group = if (identical(m, two_groups)) "g",
+                         se = "none", test = "none", baseline = FALSE))
+  })
+  stopifnot(abs(logLik(fits[[1]]) - logLik(fits[[2]])) < 1e-04)
+  par <- names(coef(fits[[1]]))
+  check(coef(fits[[2]])[par], coef(fits[[1]]), 2e-03)
+  for (level in 1:2) {
+    for (type in c("lv", "yhat")) {
+      s <- lapply(fits, lavPredict, level = level, type = type, method = "ML",
+                  drop_list_single_group = FALSE)
+      for (g in seq_along(s[[1]])) {
+        check(s[[2]][[g]][, colnames(s[[1]][[g]])], s[[1]][[g]], 5e-03)
+      }
+    }
+  }
+}

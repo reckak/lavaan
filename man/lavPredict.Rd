@@ -165,7 +165,8 @@ usual \eqn{(\Lambda' \Theta^{-1} \Lambda)^{-1}}; for transformed scores
 (\code{transform = TRUE}), \eqn{C} includes the transformation, and the
 standard errors are those of the transformed scores. These (naive) standard
 errors are the same for every observation with the same missing-data pattern
-(and so for every observation when the data are complete). For two-level
+(and so for every observation when the data are complete). If the score is known
+(the prediction error is zero), the standard error is \code{NA}. For two-level
 models, the standard errors take into account that the within and between
 components of the observed variables are not known: they are different for
 clusters of different sizes (and for different missing-data patterns), and
@@ -204,8 +205,12 @@ are \code{NA} too.}
 \item{fsm}{Logical. If TRUE, return the factor score matrix (the coefficient
            matrix \eqn{C} that maps the centered indicators onto the factor
            scores; including the transformation if \code{transform = TRUE})
-           as an attribute. Only for numeric data. If the model contains
-           composites, the matrix has a column for every observed variable.
+           as an attribute. Only for numeric data. The matrix has a column
+           for every observed variable of the model, including the observed
+           variables in the structural part (the scores may depend on them)
+           and the covariates (also if \code{conditional_x = TRUE}). If the
+           data are complete, the scores minus their model-implied means are
+           equal to \eqn{C (y - E(y))}.
            For two-level models, the
            coefficients depend on the size of the cluster; for
            \code{method = "EBM"} (without \code{transform}), the matrix
@@ -227,13 +232,23 @@ If the scores are linearly dependent (for example, if there are
 higher-order factors), the distances are computed in the space where they
 vary. For continuous data with missing values, the variance-covariance matrix
 depends on the missing data pattern of the case. The distances of the residuals
+are based on the linear combinations of the residuals that do not depend on the
+latent variables. They are the same for all methods, they do not depend on the
+units of the variables, and their expected value is the number of (dependent)
+observed variables minus the number of latent variables. They
 are based on the available residuals of each case, and \code{NA} if there are
 none; the distance of the scores is \code{NA} if one of the scores is
 \code{NA}. If there are no latent variables in a (single-level) model, the
 distances of the residuals are based on the dependent variables minus their
 expected values given the covariates (also if \code{conditional_x = FALSE},
 although \code{type = "resid"} then returns zeros, see Details): their
-expected value is the number of dependent variables. If (some of)
+expected value is the number of dependent variables. In this case, the scores
+have distance zero, and the predicted values are the observed values of the
+variables in the regressions (see Details): their distances are based on the
+model-implied variance-covariance matrix of these variables. If
+\code{conditional_x = TRUE}, the predicted values are the expected values given
+the covariates; their distances are based on the variance that is explained by
+the covariates. If (some of)
 the data is ordered categorical, the distances
 are generalized as in Mansolf and Reise (2017): the continuous distance is
 replaced by its expected value over the region of the (multivariate
@@ -243,7 +258,8 @@ integration (using \code{mdist_draws} random draws per distinct response
 pattern; the result therefore depends on the state of the random number
 generator, and \code{set.seed()} can be used for reproducibility).
 Observed continuous variables are conditioned on, and missing values are
-integrated out. In this categorical setting, \code{type = "resid"} is
+integrated out. The predicted values include the covariates (also if
+\code{conditional_x = TRUE}). In this categorical setting, \code{type = "resid"} is
 allowed, and returns the expected casewise residuals of the latent
 responses (a by-product of the same Monte Carlo integration).}
 \item{rel}{Logical. Only used if \code{type = "lv"}. If TRUE,
@@ -408,7 +424,9 @@ with its default options.
 If there are no latent variables in a single-level model, \code{type = "ov"}
 will simply return the values of the observed variables that are part of a
 regression (unless \code{conditional_x = TRUE}). For the observed variables that
-are only part of a covariance, it returns the model-implied means. Note that
+are only part of a covariance, it returns the model-implied means. If there are
+latent variables, the predicted value of an exogenous covariate is its observed
+value (also if its variance is part of the model syntax). Note that
 this function
 can not be used to `predict' values of dependent variables, given the
 values of independent variables (in the regression sense). In other words,

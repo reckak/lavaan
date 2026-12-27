@@ -675,7 +675,8 @@ lavaan <- function(
       lavoptions      = lavoptions,
       lavpartable     = lavpartable,
       lavsamplestats  = lavsamplestats,
-      lavh1           = lavh1
+      lavh1           = lavh1,
+      ov_names_l      = lavdata@ov.names.l
     )
     # starting values for data-defined (":~") parameters and their
     # component ("dp") parameters (representative values; needs lavdata)

@@ -1044,15 +1044,16 @@ lav_mvn_cl_mi_posterior <- function(y1 = NULL,
   mu_y <- out$mu_y
   mu_z <- out$mu_z
   sw <- out$sigma_w
-  sb <- out$sigma_b[lp$both.idx[[2]], lp$both.idx[[2]], drop = FALSE]
-  sigma_zz <- out$sigma_zz
-  syz <- out$sigma_yz[lp$both.idx[[2]], , drop = FALSE]
 
-  # dimensions and indices
+  # dimensions and indices (both_idx: the positions in y1w, i.e. without the
+  # between-only variables; these may come first if conditional.x = TRUE)
   nclusters <- lp$nclusters[[2]]
   cluster_idx <- lp$cluster.idx[[2]]
   between_idx <- lp$between.idx[[2]]
-  both_idx <- lp$both.idx[[2]]
+  both_idx <- match(lp$both.idx[[2]], setdiff(seq_len(ncol(y1)), between_idx))
+  sb <- out$sigma_b[both_idx, both_idx, drop = FALSE]
+  sigma_zz <- out$sigma_zz
+  syz <- out$sigma_yz[both_idx, , drop = FALSE]
   nz <- length(between_idx)
   nb <- length(both_idx)
   zp <- mp$Zp

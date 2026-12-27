@@ -97,12 +97,9 @@ lav_predict_2l_group <- function(lavmodel = NULL, lavdata = NULL,
     )
   }
 
-  # the dummy latent variables are observed variables (for level = 2 and EBM,
-  # they already have these values)
-  if (bartlett || level == 1L) {
-    out$fs[, y_lv_idx] <- comp$y[, y_ov_idx, drop = FALSE]
-    out$fs[, x_lv_idx] <- comp$y[, x_ov_idx, drop = FALSE]
-  }
+  # the dummy latent variables are observed variables
+  out$fs[, y_lv_idx] <- comp$y[, y_ov_idx, drop = FALSE]
+  out$fs[, x_lv_idx] <- comp$y[, x_ov_idx, drop = FALSE]
 
   out
 }
@@ -607,11 +604,13 @@ lav_predict_2l_assemble <- function(out = NULL, lavdata = NULL) {
 # conditional.x = FALSE. The covariates become (dummy) latent variables; their
 # means and (co)variances (mean.x and cov.x) are not free parameters, and the
 # scores are conditional on the covariates, so this does not change the model.
+# A covariate that is part of both levels is regressed on the other covariates
+# of each level; this is replaced by their joint means and (co)variances.
 # Returns the model, the model-implied moments, and the data object (with all
 # the variables in ov.names); the arguments are returned if there is nothing to
 # do
 lav_predict_2l_uncond <- function(lavmodel = NULL, lavdata = NULL,
-                                  lavimplied = NULL) {
+                                  lavimplied = NULL, lavpta = NULL) {
   if (lavdata@nlevels == 1L || !lavmodel@conditional.x) {
     return(list(lavmodel = lavmodel, lavdata = lavdata,
                 lavimplied = lavimplied))
@@ -666,7 +665,6 @@ lav_predict_2l_uncond <- function(lavmodel = NULL, lavdata = NULL,
       new$psi[x_lv, x_lv] <- old$cov.x
       new$alpha[x_lv, ] <- old$mean.x
     }
-    glist <- c(glist, new)
     all_lv <- c(lv_names, x_names)
     dim_names <- c(dim_names, list(
       list(ov_names, all_lv), list(ov_names, ov_names), list(all_lv, all_lv),
@@ -679,14 +677,20 @@ lav_predict_2l_uncond <- function(lavmodel = NULL, lavdata = NULL,
     # the dummies; if a covariate is part of both levels, it was treated as a
     # dependent variable
     y_lv <- as.integer(lavmodel@ov.y.dummy.lv.idx[[b]])
-    x_flag <- all_lv[y_lv] %in% lavdata@ov.names.x[[g]] &
-      rowSums(new$beta[y_lv, , drop = FALSE] != 0) == 0
+    x_flag <- all_lv[y_lv] %in% lavpta$vnames$ov.x[[b]]
     x_lv <- c(y_lv[x_flag], x_lv)
     y_lv <- y_lv[!x_flag]
+    if (any(new$beta[x_lv, x_lv] != 0)) {
+      ib_inv <- solve(diag(length(x_lv)) - new$beta[x_lv, x_lv])
+      new$psi[x_lv, x_lv] <- ib_inv %*% new$psi[x_lv, x_lv] %*% t(ib_inv)
+      new$alpha[x_lv, ] <- ib_inv %*% new$alpha[x_lv, ]
+      new$beta[x_lv, x_lv] <- 0
+    }
     lavmodel@ov.y.dummy.lv.idx[[b]] <- y_lv
     lavmodel@ov.y.dummy.ov.idx[[b]] <- match(all_lv[y_lv], ov_names)
     lavmodel@ov.x.dummy.lv.idx[[b]] <- x_lv
     lavmodel@ov.x.dummy.ov.idx[[b]] <- match(all_lv[x_lv], ov_names)
+    glist <- c(glist, new)
   }
   lavmodel@GLIST <- glist
   lavmodel@dimNames <- dim_names

@@ -14,7 +14,8 @@ lav_start <- function(start_method = "default",
                       model_type = "sem",
                       reflect = FALSE, # rotation only
                       samplestats_flag = TRUE,
-                      order_lv_by = "none" # rotation only
+                      order_lv_by = "none", # rotation only
+                      ov_names_l = NULL # two-level: the names per group/level
                       ) {
   # check arguments
   stopifnot(is.list(lavpartable))
@@ -63,6 +64,17 @@ lav_start <- function(start_method = "default",
 
   # nlevels?
   nlevels <- lav_pt_nlevels(lavpartable)
+
+  # two-level: the names of the variables in the h1 moments of a block. They are
+  # in the order of the data, which is not always the order of the parameter
+  # table
+  h1_block_names <- function(g, l) {
+    if (length(ov_names_l) >= g && length(ov_names_l[[g]]) >= l) {
+      ov_names_l[[g]][[l]]
+    } else {
+      lav_pt_vnames(lavpartable, "ov", block = (g - 1L) * nlevels + l)
+    }
+  }
 
   # reflect/order.lv.by
   if (is.null(reflect)) {
@@ -633,10 +645,30 @@ lav_start <- function(start_method = "default",
         lavpartable$op == "~~" &
         lavpartable$rhs %in% ov_ind_c &
         lavpartable$lhs != lavpartable$rhs)
-      lhs_idx <- match(lavpartable$lhs[cov_idx], ov_names)
-      rhs_idx <- match(lavpartable$rhs[cov_idx], ov_names)
-      h1_cov <- stats_h1_cov(g)
-      start[cov_idx] <- h1_cov[cbind(lhs_idx, rhs_idx)]
+      if (nlevels == 1L) {
+        lhs_idx <- match(lavpartable$lhs[cov_idx], ov_names)
+        rhs_idx <- match(lavpartable$rhs[cov_idx], ov_names)
+        h1_cov <- stats_h1_cov(g)
+        start[cov_idx] <- h1_cov[cbind(lhs_idx, rhs_idx)]
+      } else {
+        # the moments of the level of the composite
+        level_values <- lav_pt_level_values(lavpartable)
+        for (l in seq_len(nlevels)) {
+          idx <- cov_idx[lavpartable$level[cov_idx] == level_values[l]]
+          block <- (g - 1L) * nlevels + l
+          if (length(lavh1$implied[["cov"]]) >= block) {
+            h1_cov <- lavh1$implied[["cov"]][[block]]
+            h1_names <- h1_block_names(g, l)
+          } else {
+            h1_cov <- lavsamplestats@cov[[g]]
+            h1_names <- ov_names
+          }
+          start[idx] <- h1_cov[cbind(
+            match(lavpartable$lhs[idx], h1_names),
+            match(lavpartable$rhs[idx], h1_names)
+          )]
+        }
+      }
     }
 
     # variances of ordinal variables - set to 1.0
@@ -938,9 +970,7 @@ lav_start <- function(start_method = "default",
           this_block_x <- lav_pt_vnames(lavpartable, "ov.x",
             block = block
           )
-          this_block_ov <- lav_pt_vnames(lavpartable, "ov",
-            block = block
-          )
+          h1_names <- h1_block_names(g, l)
           if (length(this_block_x) == 0L) {
             next
           }
@@ -969,8 +999,8 @@ lav_start <- function(start_method = "default",
               cov_1 <- lavsamplestats@YLp[[g]][[l]]$Sigma.B
             }
           } else {
-            row_idx <- match(lavpartable$lhs[exo_idx], this_block_ov)
-            col_idx <- match(lavpartable$rhs[exo_idx], this_block_ov)
+            row_idx <- match(lavpartable$lhs[exo_idx], h1_names)
+            col_idx <- match(lavpartable$rhs[exo_idx], h1_names)
             cov_1 <- lavh1$implied$cov[[block]]
           }
           # make sure starting values for variances are positive
@@ -998,7 +1028,7 @@ lav_start <- function(start_method = "default",
               int <- lavsamplestats@YLp[[g]][[l]]$Mu.B.start
             }
           } else {
-            idx <- match(lavpartable$lhs[ov_int_idx], this_block_ov)
+            idx <- match(lavpartable$lhs[ov_int_idx], h1_names)
             int <- lavh1$implied$mean[[block]]
           }
           start[ov_int_idx] <- int[idx]
@@ -1012,13 +1042,13 @@ lav_start <- function(start_method = "default",
           # 2) replace means of split-x by intercepts
           # 3) fill split-x ~ regular-x regression coefficients
           if (conditional_x) {
-            if (is.null(lavh1$implied$cov[[l]])) {
+            if (is.null(lavh1$implied$cov[[block]])) {
              lav_msg_stop(gettext(
                "lavh1 information is needed; please rerun with h1 = TRUE"))
             }
             blocks_within_group <- (g - 1L) * nlevels + seq_len(nlevels)
             other_block_names <- lav_pt_vnames(lavpartable, "ov",
-                                    block = blocks_within_group[-block])
+                                    block = blocks_within_group[-l])
             ov_names_x_block <- this_block_x
             idx <- which(ov_names_x_block %in% other_block_names)
             if (length(idx) > 0L) {
@@ -1030,8 +1060,8 @@ lav_start <- function(start_method = "default",
             nx2 <- length(ov_names_x2) # regular  x
             if (nx1 > 0L && nx2 > 0L) {
               # COV
-              c1_idx <- match(ov_names_x1, this_block_ov)
-              c2_idx <- match(ov_names_x2, this_block_ov)
+              c1_idx <- match(ov_names_x1, h1_names)
+              c2_idx <- match(ov_names_x2, h1_names)
 
               cov_y <- cov_1[c1_idx, c1_idx, drop = FALSE]
               cov_x <- cov_1[c2_idx, c2_idx, drop = FALSE]

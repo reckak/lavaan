@@ -32,6 +32,12 @@
 #                   residuals of the latent responses
 # type = "yhat"  -> distance of the fitted (model-predicted) values
 #
+# If conditional.x = TRUE, the scores and the predicted values are the sum of
+# their conditional means given the covariates, and a function of the latent
+# responses given the covariates. The distances are based on this sum and its
+# (total) covariance matrix, as for conditional.x = FALSE. The predicted values
+# include the covariates themselves
+#
 # returns a list with one element per group; each element is a list with
 #  - d2:    the expected squared distances E[d^2] (length n)
 #  - d:     the expected distances E[d] (length n); note that for the
@@ -41,7 +47,7 @@
 lav_predict_mdist_cat <- function(lavobject = NULL, # for convenience
                                   # sub objects
                                   lavmodel = NULL, lavdata = NULL,
-                                  lavimplied = NULL,
+                                  lavimplied = NULL, lavpta = NULL,
                                   # optional new data
                                   data_obs = NULL, exo = NULL,
                                   # options
@@ -52,6 +58,7 @@ lav_predict_mdist_cat <- function(lavobject = NULL, # for convenience
     lavmodel <- lav_model_delta_absorb(lavobject@Model)
     lavdata <- lavobject@Data
     lavimplied <- lavobject@implied
+    lavpta <- lavobject@pta
   } else {
     stopifnot(!is.null(lavmodel), !is.null(lavdata))
   }
@@ -64,6 +71,11 @@ lav_predict_mdist_cat <- function(lavobject = NULL, # for convenience
 
   type <- lav_keyword_canonical(type)
   stopifnot(type %in% c("lv", "resid", "yhat"))
+
+  # the covariates have no residuals
+  if (type != "lv") {
+    lavmodel <- lav_predict_exo_dummies(lavmodel = lavmodel, lavpta = lavpta)
+  }
 
   # Bartlett (ML) or regression (EB/EBM) factor-score mapping?
   bartlett <- tolower(method) %in% c("ml", "bartlett", "bartlet")
@@ -107,7 +119,7 @@ lav_predict_mdist_cat <- function(lavobject = NULL, # for convenience
     # latent (co)variances must be too: V(eta|x), not V(eta)
     # (this only affects the regression-based factor-score mapping; the
     #  Bartlett mapping does not involve the latent covariance matrix)
-    veta <- lav_model_vetax(lavmodel = lavmodel)
+    veta <- lav_model_vetax(lavmodel = lavmodel, remove_dummy_lv = FALSE)
   } else {
     veta <- lav_model_veta(lavmodel = lavmodel, remove_dummy_lv = FALSE)
   }
@@ -148,6 +160,34 @@ lav_predict_mdist_cat <- function(lavobject = NULL, # for convenience
           lav_predict_solve(veta_g)
         lambda_g[x_idx, ] <- diag(length(x_idx)) # no rounding errors
       }
+    }
+
+    # no latent variables: the predicted values are the (latent) responses
+    # themselves (conditional.x = FALSE; for the variables that are not part of
+    # a regression: their means), or their expected values given the covariates
+    yhat_map <- NULL
+    if (type == "yhat" && length(reg_lv_idx) == 0L) {
+      yhat_map <- matrix(0, p, p)
+      if (!cond_x) {
+        idx <- c(lavmodel@ov.y.dummy.ov.idx[[g]],
+                 lavmodel@ov.x.dummy.ov.idx[[g]])
+        yhat_map[cbind(idx, idx)] <- 1
+      }
+    }
+
+    # conditional.x: the deviations of the conditional means given the
+    # covariates from the (marginal) means, and their covariance matrix
+    x_dev <- x_cov <- NULL
+    if (cond_x && type != "resid" && !is.null(exo[[g]]) &&
+          ncol(exo[[g]]) > 0L) {
+      if (type == "lv") {
+        x_slopes <- lav_lisrel_ibinv(mlist = mlist) %*% mlist$gamma
+        x_slopes <- x_slopes[reg_lv_idx, , drop = FALSE]
+      } else {
+        x_slopes <- rbind(slopes_hat[[g]], diag(ncol(exo[[g]])))
+      }
+      x_dev <- t(x_slopes %*% (t(exo[[g]]) - drop(lavimplied$mean.x[[g]])))
+      x_cov <- x_slopes %*% lavimplied$cov.x[[g]] %*% t(x_slopes)
     }
 
     # model-implied mean of y*: a single vector, or (if conditional.x)
@@ -194,7 +234,8 @@ lav_predict_mdist_cat <- function(lavobject = NULL, # for convenience
       lambda = lambda_g, veta = veta_g, fsc = fsc_g,
       th = th_hat[[g]], th_idx = lavmodel@th.idx[[g]],
       num_idx = lavmodel@num.idx[[g]], reg_lv_idx = reg_lv_idx,
-      type = type, bartlett = bartlett, ndraws = ndraws
+      type = type, bartlett = bartlett, ndraws = ndraws,
+      yhat_map = yhat_map, x_dev = x_dev, x_cov = x_cov
     )
   } # g
 
@@ -202,13 +243,20 @@ lav_predict_mdist_cat <- function(lavobject = NULL, # for convenience
 }
 
 # single group
+#
+# yhat_map: the matrix that maps the centered latent responses to the predicted
+# values (type = "yhat", only if there are no latent variables)
+# x_dev, x_cov: conditional.x only, the deviations of the conditional means of
+# the scores or the predicted values given the covariates from their means (one
+# row per case), and their covariance matrix
 lav_predict_mdist_cat_group <- function(x = NULL, sigma = NULL, mu = NULL,
                                         lambda = NULL, veta = NULL,
                                         fsc = NULL,
                                         th = NULL, th_idx = NULL,
                                         num_idx = NULL, reg_lv_idx = NULL,
                                         type = "lv", bartlett = TRUE,
-                                        ndraws = 2000L) {
+                                        ndraws = 2000L, yhat_map = NULL,
+                                        x_dev = NULL, x_cov = NULL) {
   n <- nrow(x)
   p <- ncol(sigma)
   resid_flag <- (type == "resid")
@@ -223,6 +271,11 @@ lav_predict_mdist_cat_group <- function(x = NULL, sigma = NULL, mu = NULL,
     lambda <- lambda[, keep, drop = FALSE]
     fsc <- fsc[keep, , drop = FALSE]
     veta <- veta[keep, keep, drop = FALSE]
+    if (type == "lv" && !is.null(x_dev)) {
+      idx <- which(reg_lv_idx %in% keep)
+      x_dev <- x_dev[, idx, drop = FALSE]
+      x_cov <- x_cov[idx, idx, drop = FALSE]
+    }
     reg_lv_idx <- match(intersect(reg_lv_idx, keep), keep)
   }
   nfac <- ncol(lambda)
@@ -242,36 +295,45 @@ lav_predict_mdist_cat_group <- function(x = NULL, sigma = NULL, mu = NULL,
     fsc <- veta %*% t(lambda) %*% sigma_inv
   }
 
-  # for each distance type, reduce the computation to a single quadratic
-  # form: d^2(y*_c) = y*_c' Q y*_c, with y*_c the centered latent response
-  # vector; this mirrors the (continuous) computations in
-  # lav_predict_internal(), but pushed through to the y* metric
+  # for each distance type, reduce the computation to a single sum of squares:
+  # d^2(y*_c) = |R'(P y*_c + x_dev)|^2, with y*_c the centered latent response
+  # vector, P the map to the scores (or the predicted values, or the residuals)
+  # and R the root of the inverse of their covariance matrix; this mirrors the
+  # (continuous) computations in lav_predict_internal(), but pushed through to
+  # the y* metric
   proj <- NULL
   if (type == "lv") {
     fsc_r <- fsc[reg_lv_idx, , drop = FALSE]
     if (nrow(fsc_r) == 0L) {
-      # no regular latent variables
-      return(list(d2 = rep(as.numeric(NA), n),
-                  d = rep(as.numeric(NA), n), resid = NULL))
+      # no regular latent variables (as for continuous data)
+      return(list(d2 = numeric(n), d = numeric(n), resid = NULL))
     }
-    fs_cov <- fsc_r %*% sigma %*% t(fsc_r)
-    qmat <- t(fsc_r) %*% solve(fs_cov) %*% fsc_r
+    pmat <- fsc_r
   } else if (type == "resid") {
     proj <- diag(p) - lambda %*% fsc
-    omega_e <- proj %*% sigma %*% t(proj)
-    # omega_e is rank-deficient (rank p - nfac); project on the range space
-    # (Yuan & Zhong, 2008)
-    eig <- eigen(omega_e, symmetric = TRUE)
-    a <- eig$vectors[, seq_len(p - nfac), drop = FALSE]
-    qmat <- t(proj) %*% a %*% solve(t(a) %*% omega_e %*% a) %*%
-      t(a) %*% proj
+    # the residuals are rank-deficient (rank p - nfac; Yuan & Zhong, 2008): use
+    # the directions that do not depend on the latent variables, see
+    # lav_predict_mdist_resid()
+    pmat <- t(lav_predict_mdist_null(
+      lambda = lambda, sd1 = sqrt(diag(sigma))
+    ))
   } else { # yhat
-    pmat <- lambda %*% fsc
-    omega_h <- pmat %*% sigma %*% t(pmat)
-    eig <- eigen(omega_h, symmetric = TRUE)
-    a <- eig$vectors[, seq_len(nfac), drop = FALSE]
-    qmat <- t(pmat) %*% a %*% solve(t(a) %*% omega_h %*% a) %*%
-      t(a) %*% pmat
+    pmat <- if (is.null(yhat_map)) lambda %*% fsc else yhat_map
+    if (!is.null(x_dev)) {
+      # (the covariates)
+      pmat <- rbind(pmat, matrix(0, ncol(x_dev) - p, p))
+    }
+  }
+  omega <- pmat %*% sigma %*% t(pmat)
+  if (!is.null(x_cov)) {
+    omega <- omega + x_cov
+  }
+  root <- lav_predict_mdist_root(omega)
+  rmat <- t(pmat) %*% root
+  if (is.null(x_dev)) {
+    x_part <- matrix(0, n, ncol(root))
+  } else {
+    x_part <- x_dev %*% root
   }
 
   # per-case integration region: for the ordinal variables, the rectangle
@@ -308,7 +370,7 @@ lav_predict_mdist_cat_group <- function(x = NULL, sigma = NULL, mu = NULL,
   # (and, if conditional.x, the same covariate values): compute once per
   # unique combination; key on the exact (round-tripping) hexadecimal
   # representation so that only bitwise-identical rows are merged
-  key_mat <- cbind(x, mu_case)
+  key_mat <- cbind(x, mu_case, x_part)
   case_key <- do.call(paste, c(
     lapply(seq_len(ncol(key_mat)), function(j) sprintf("%a", key_mat[, j])),
     sep = "\r"
@@ -366,7 +428,7 @@ lav_predict_mdist_cat_group <- function(x = NULL, sigma = NULL, mu = NULL,
     # distances reduce to their exact continuous counterparts
     if (ns == 0L) {
       zc <- xc[i, ]
-      d2_u[u] <- sum((zc %*% qmat) * zc)
+      d2_u[u] <- sum((zc %*% rmat + x_part[i, ])^2)
       d_u[u] <- sqrt(d2_u[u])
       if (resid_flag) {
         resid_u[u, ] <- drop(proj %*% zc)
@@ -437,7 +499,7 @@ lav_predict_mdist_cat_group <- function(x = NULL, sigma = NULL, mu = NULL,
     zmat <- zmat_ord
     zmat[, ord] <- zmat_ord
 
-    dsq <- rowSums((zmat %*% qmat) * zmat)
+    dsq <- rowSums((zmat %*% rmat + rep(x_part[i, ], each = ndraws))^2)
     d2_u[u] <- sum(w * dsq) / wsum
     d_u[u] <- sum(w * sqrt(dsq)) / wsum
     if (resid_flag) {
