@@ -1437,3 +1437,37 @@ for (method in c("EBM", "ML")) {
   s <- lavPredict(fit, level = 2, method = method)
   stopifnot(identical(dim(s), c(60L, 0L)))
 }
+
+## 35. mdist, type = "lv" and "yhat": missing values --------------------------
+
+# as section 26: the same as for the model without the missing variables
+items <- paste0("y", 1:7)
+lambda <- c(0.8, 0.6, 0.9, 0.5, 0.7, 0.9, 0.8)
+model <- function(items) {
+  i <- match(items, paste0("y", 1:7))
+  paste(paste(c("f1", "f2")[1 + (i > 4)], "=~", lambda[i], "*", items,
+              collapse = "\n"), "\n f1 ~~ 1*f1 + 0.4*f2 \n f2 ~~ 1*f2 \n",
+        paste(items, "~~ 0.5*", items, "\n", items, "~ 1*1", collapse = "\n"))
+}
+dat <- as.data.frame(matrix(rnorm(20 * 7, 1), 20))
+names(dat) <- items
+miss <- list("y1", c("y2", "y6"), c("y1", "y2", "y7"), c("y5", "y6", "y7"))
+for (i in 1:4) dat[i, miss[[i]]] <- NA
+fit <- suppressWarnings(cfa(model(items), dat, missing = "ml", do.fit = FALSE))
+for (method in c("ML", "EBM")) {
+  for (type in c("lv", "yhat")) {
+    d <- d2(fit, type = type, method = method)
+    for (i in c(1:3, 5)) {
+      obs <- items[!is.na(dat[i, ])]
+      fit2 <- cfa(model(obs), dat[obs], do.fit = FALSE, meanstructure = TRUE)
+      check(d[i], d2(fit2, type = type, method = method,
+                     newdata = dat[i, obs]), 1e-06)
+    }
+  }
+}
+# all the indicators of f2 are missing: NA (ML), or the scores are linearly
+# dependent (EBM)
+stopifnot(is.na(d2(fit, method = "ML")[4]))
+s <- lavPredict(fit, se = "standard")
+check(d2(fit)[4], s[4, 1]^2 / (1 - attr(s, "se")[[1]][4, 1]^2), 1e-06)
+check(lavInspect(fit, "mdist2.fs"), d2(fit, method = "ML"), 1e-08)

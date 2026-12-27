@@ -626,6 +626,16 @@ lav_predict_internal <- function(lavmodel = NULL,
         # (squared) Mahalanobis distance
         lav_predict_mdist_d2(t(t(out[[g]]) - drop(eeta[[b]])), fs_cov)
       })
+      if (anyNA(unlist(data_obs))) {
+        mdist_1 <- lav_predict_mdist_mi(
+          mdist = mdist_1, type = "lv", pred = out,
+          lavmodel = lavmodel, lavdata = lavdata,
+          lavsamplestats = lavsamplestats, lavimplied = lavimplied,
+          lavpta = lavpta, data_obs = data_obs, exo = exo, method = method,
+          transform = transform, sigma = implied_cov, mean_1 = eeta,
+          var_x = if (lavmodel@conditional.x) Map(`-`, veta, vetax)
+        )
+      }
     }
 
     # (two-level models: a matrix; the dummies are the last columns)
@@ -867,13 +877,17 @@ lav_predict_internal <- function(lavmodel = NULL,
         ret <- df_squared # squared!
         ret
       })
-      if (type == "resid" && anyNA(unlist(data_obs))) {
-        mdist_1 <- lav_predict_mdist_resid_mi(
-          mdist = mdist_1, resid = out,
+      if (anyNA(unlist(data_obs))) {
+        mdist_1 <- lav_predict_mdist_mi(
+          mdist = mdist_1, type = type, pred = out,
           lavmodel = lavmodel, lavdata = lavdata,
           lavsamplestats = lavsamplestats, lavimplied = lavimplied,
           data_obs = data_obs, exo = exo, method = method,
-          sigma = implied_cov, slopes = mm_lambda
+          sigma = implied_cov, slopes = mm_lambda, mean_1 = ey,
+          var_x = if (lavmodel@conditional.x) {
+            Map(function(s, v) s %*% v %*% t(s), lavimplied$res.slopes,
+                lavimplied$cov.x)
+          }
         )
       }
     }
@@ -5454,23 +5468,30 @@ lav_predict_mdist_d2 <- function(dev = NULL, sigma = NULL) {
   drop((z * z) %*% (1 / eig$values[keep]))
 }
 
-# continuous data: the (squared) residual-based distances of the cases with
-# missing values. The residuals of the observed variables are a linear function
-# of the (centered) observed values: r = A (y - E(y)). A depends on the
-# missing-data pattern, because the factor scores are based on the observed
-# values only. The distance is based on the covariance matrix A Sigma A' of the
-# available residuals, as for the complete cases. Its expected value is the
-# number of observed variables minus the number of latent variables they depend
-# on. NA if there are no residuals
+# continuous data: the (squared) distances of the cases with missing values.
+# The factor scores, the predicted values, and the residuals of the observed
+# variables are a linear function of the (centered) observed values:
+# r = A (y - E(y)). A depends on the missing-data pattern, because the factor
+# scores are based on the observed values only. The distance is based on the
+# covariance matrix A Sigma A' of the available values, as for the complete
+# cases.
+# - type = "lv": NA if the score of a latent variable is missing
+# - type = "resid": the expected value of the distance is the number of observed
+#   variables minus the number of latent variables they depend on. NA if there
+#   are no residuals
 # mdist: a list with the distances of all the cases, only the values of the
 # cases with missing values are replaced
-lav_predict_mdist_resid_mi <- function(mdist = NULL, resid = NULL,
-                                       lavmodel = NULL, lavdata = NULL,
-                                       lavsamplestats = NULL,
-                                       lavimplied = NULL,
-                                       data_obs = NULL, exo = NULL,
-                                       method = "EBM",
-                                       sigma = NULL, slopes = NULL) {
+# pred: the scores, the predicted values or the residuals; mean_1: their means
+# (not for type = "resid"); var_x: the variance of their conditional means
+# given the covariates (conditional.x = TRUE only)
+lav_predict_mdist_mi <- function(mdist = NULL, type = "resid", pred = NULL,
+                                 lavmodel = NULL, lavdata = NULL,
+                                 lavsamplestats = NULL,
+                                 lavimplied = NULL, lavpta = NULL,
+                                 data_obs = NULL, exo = NULL,
+                                 method = "EBM", transform = FALSE,
+                                 sigma = NULL, slopes = NULL,
+                                 mean_1 = NULL, var_x = NULL) {
   groups <- seq_len(lavdata@ngroups)
   # the missing-data patterns
   mp <- lapply(groups, function(g) {
@@ -5482,7 +5503,7 @@ lav_predict_mdist_resid_mi <- function(mdist = NULL, resid = NULL,
          case_idx = lapply(unique(key), function(x) idx[key == x]))
   })
 
-  # to find A: for every pattern, the residuals of a case with zero values, and
+  # to find A: for every pattern, the values of a case with zero values, and
   # of cases with a value of one standard deviation for one of the variables
   y <- lapply(groups, function(g) {
     nvar <- ncol(data_obs[[g]])
@@ -5502,11 +5523,23 @@ lav_predict_mdist_resid_mi <- function(mdist = NULL, resid = NULL,
       exo[[g]][rep(1L, nrow(y[[g]])), , drop = FALSE]
     }
   })
-  res <- lav_predict_yhat(
-    lavmodel = lavmodel, lavdata = lavdata, lavsamplestats = lavsamplestats,
-    lavimplied = lavimplied, data_obs = y, exo = exo_1, method = method,
-    resid_flag = TRUE
-  )
+  if (type == "lv") {
+    # (the warnings were already given for the real data)
+    res <- suppressWarnings(lav_predict_eta(
+      lavmodel = lavmodel, lavdata = lavdata, lavsamplestats = lavsamplestats,
+      lavimplied = lavimplied, lavpta = lavpta, data_obs = y, exo = exo_1,
+      method = method, transform = transform
+    ))
+    res <- lapply(groups, function(g) {
+      res[[g]][, seq_len(ncol(pred[[g]])), drop = FALSE] # no dummies
+    })
+  } else {
+    res <- lav_predict_yhat(
+      lavmodel = lavmodel, lavdata = lavdata, lavsamplestats = lavsamplestats,
+      lavimplied = lavimplied, data_obs = y, exo = exo_1, method = method,
+      resid_flag = type == "resid"
+    )
+  }
 
   for (g in groups) {
     nvar <- ncol(data_obs[[g]])
@@ -5518,7 +5551,7 @@ lav_predict_mdist_resid_mi <- function(mdist = NULL, resid = NULL,
       res_p <- res[[g]][(p - 1L) * (nvar + 1L) + seq_len(nvar + 1L), ,
                         drop = FALSE]
       ok <- !is.na(res_p[1L, ])
-      if (!any(ok[not_x])) {
+      if ((type == "lv" && !all(ok)) || (type != "lv" && !any(ok[not_x]))) {
         mdist[[g]][case_idx] <- as.numeric(NA)
         next
       }
@@ -5526,6 +5559,16 @@ lav_predict_mdist_resid_mi <- function(mdist = NULL, resid = NULL,
       ok <- which(ok)
       a_sd <- t(res_p[1L + obs, ok, drop = FALSE]) - res_p[1L, ok]
       omega <- a_sd %*% cor1[obs, obs, drop = FALSE] %*% t(a_sd)
+      pred_p <- unclass(pred[[g]])[case_idx, ok, drop = FALSE]
+      if (type != "resid") {
+        if (!is.null(var_x)) {
+          omega <- omega + var_x[[g]][ok, ok, drop = FALSE]
+        }
+        mdist[[g]][case_idx] <- lav_predict_mdist_d2(
+          t(t(pred_p) - mean_1[[g]][ok]), omega
+        )
+        next
+      }
       # the rank of omega (at most), see also the complete-data case
       ev <- eigen(omega / tcrossprod(sd1[ok]), symmetric = TRUE,
                   only.values = TRUE)$values
@@ -5537,7 +5580,7 @@ lav_predict_mdist_resid_mi <- function(mdist = NULL, resid = NULL,
         mdist[[g]][case_idx] <- 0
         next
       }
-      r_a <- unclass(resid[[g]])[case_idx, ok, drop = FALSE] %*% a
+      r_a <- pred_p %*% a
       mdist[[g]][case_idx] <- rowSums(
         (r_a %*% solve(t(a) %*% omega %*% a)) * r_a
       )
