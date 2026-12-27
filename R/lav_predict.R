@@ -542,16 +542,18 @@ lav_predict_internal <- function(lavmodel = NULL,
         lavimplied$cov
       }
       mdist_1 <- lapply(seq_len(lavdata@ngroups), function(g) {
+        # determine block
+        b <- lav_predict_block_idx(lavdata, g, level)
         a <- fsm_1[[g]]
-        sigma <- implied_cov[[g]]
+        sigma <- implied_cov[[b]]
         if (transform) {
-          fs_cov <- veta[[g]]
+          fs_cov <- veta[[b]]
         } else {
           fs_cov <- a %*% sigma %*% t(a)
         }
         fs_cov_inv <- solve(fs_cov)
         # Mahalanobis distance
-        fs_c <- t(t(out[[g]]) - eeta[[g]]) # center
+        fs_c <- t(t(out[[g]]) - eeta[[b]]) # center
         df_squared <- rowSums((fs_c %*% fs_cov_inv) * fs_c)
         ret <- df_squared # squared!
         ret
@@ -1332,7 +1334,7 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
           ncol = ncol(data_obs[[g]])
         )
         data_b_1[, ov_idx[[1]]] <- mb_j
-        between_idx <- lp$between.idx[[2 * g]]
+        between_idx <- lp$between.idx[[2]]
         if (length(between_idx) > 0L) {
           data_b_1[, between_idx] <- data_obs[[g]][
             !duplicated(lp$cluster.idx[[2]]),
@@ -1409,7 +1411,7 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
 
     # reliability?
     if (rel) {
-      var_f <- fsc %*% sigma_hat[[g]] %*% t(fsc)  # or S?
+      var_f <- fsc %*% sigma_hat[[b]] %*% t(fsc)  # or S?
       cov_f_eta <- fsc %*% lambda_g %*% veta_g
       var_eta <- veta_g
       # FS.determinacy <- diag( diag(1/sqrt(diag(Var.f))) %*%
@@ -1623,13 +1625,13 @@ lav_predict_eta_normal <- function(lavobject = NULL, # for convenience
     }
 
     # replace values in dummy lv's by their observed counterpart
-    if (length(lavmodel@ov.y.dummy.lv.idx[[g]]) > 0L && level == 1L) {
-      fs_g[, lavmodel@ov.y.dummy.lv.idx[[g]]] <-
-        data_obs_g[, lavmodel@ov.y.dummy.ov.idx[[g]], drop = FALSE]
+    if (length(lavmodel@ov.y.dummy.lv.idx[[b]]) > 0L && level == 1L) {
+      fs_g[, lavmodel@ov.y.dummy.lv.idx[[b]]] <-
+        data_obs_g[, lavmodel@ov.y.dummy.ov.idx[[b]], drop = FALSE]
     }
-    if (length(lavmodel@ov.x.dummy.lv.idx[[g]]) > 0L && level == 1L) {
-      fs_g[, lavmodel@ov.x.dummy.lv.idx[[g]]] <-
-        data_obs_g[, lavmodel@ov.x.dummy.ov.idx[[g]], drop = FALSE]
+    if (length(lavmodel@ov.x.dummy.lv.idx[[b]]) > 0L && level == 1L) {
+      fs_g[, lavmodel@ov.x.dummy.lv.idx[[b]]] <-
+        data_obs_g[, lavmodel@ov.x.dummy.ov.idx[[b]], drop = FALSE]
     }
 
     fs[[g]] <- fs_g
