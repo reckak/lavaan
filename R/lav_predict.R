@@ -526,6 +526,11 @@ lav_predict_internal <- function(lavmodel = NULL,
         # ov.idx <- lavmodel@ov.x.dummy.ov.idx[[b]]
         # or should we use pta$vidx$ov.ind?
         ov_ind <- lavpta$vidx$ov.ind[[b]]
+        if (lavmodel@composites) {
+          # 'ov.ind' does not contain the indicators of the composites: keep
+          # all the observed variables
+          ov_ind <- lavpta$vidx$ov[[b]]
+        }
         ret <- fsm_1[[g]]
         if (length(lv_idx) > 0L) {
           if (is.matrix(fsm_1[[g]])) {
