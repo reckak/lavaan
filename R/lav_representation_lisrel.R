@@ -115,6 +115,13 @@ lav_lisrel <- function(lavpartable = NULL,
           }
         }
       }
+      # observed variables that have an effect, but that are not covariates (for
+      # example, their variance is part of the model syntax)
+      tmp_names <- unique(c(
+        tmp_names,
+        lavpartable$rhs[lavpartable$op == "~" & lavpartable$block == g &
+          lavpartable$rhs %in% ov_names_nox]
+      ))
     } else {
       if (composites) {
         tmp_names <-
@@ -836,15 +843,12 @@ lav_lisrel_eyetax <- function(mlist = NULL,
 
   # only if we have dummy ov.y, we need to compute the 'yhat' values
   # beforehand
+  # (the dummy ov.x's are not the eXo covariates, but ordinary variables that
+  # are treated as covariates, see lav_predict_exo_dummies(): eta contains
+  # their values)
   if (length(ov_y_dummy_lv_idx) > 0L) {
-    # insert eXo values
-    if (length(ov_x_dummy_lv_idx) > 0L) {
-      eta2[, ov_x_dummy_lv_idx] <- exo
-    }
     # zero ov.y values
-    if (length(ov_y_dummy_lv_idx) > 0L) {
-      eta2[, ov_y_dummy_lv_idx] <- 0
-    }
+    eta2[, ov_y_dummy_lv_idx] <- 0
 
     # ALPHA? (reconstruct, but no 'fix')
     mm_alpha <- lav_lisrel_alpha0(
@@ -875,17 +879,13 @@ lav_lisrel_eyetax <- function(mlist = NULL,
       }
     }
 
-    # put back eXo values
-    if (length(ov_x_dummy_lv_idx) > 0L) {
-      eta2[, ov_x_dummy_lv_idx] <- exo
-    }
+    # put back ETA values for the dummy ov.x's
+    eta2[, ov_x_dummy_lv_idx] <- eta[, ov_x_dummy_lv_idx, drop = FALSE]
 
     # put back ETA values for the 'real' latent variables
     dummy_idx <- c(ov_x_dummy_lv_idx, ov_y_dummy_lv_idx)
-    if (length(dummy_idx) > 0L) {
-      lv_regular_idx <- seq_len(min(dummy_idx) - 1L)
-      eta2[, lv_regular_idx] <- eta[, lv_regular_idx, drop = FALSE]
-    }
+    lv_regular_idx <- seq_len(min(dummy_idx) - 1L)
+    eta2[, lv_regular_idx] <- eta[, lv_regular_idx, drop = FALSE]
   }
 
   # get NU, but do not 'fix'
