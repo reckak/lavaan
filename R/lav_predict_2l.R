@@ -578,6 +578,31 @@ lav_predict_mdist_2l <- function(fs = NULL, fs_cov = NULL, lavmodel = NULL,
   })
 }
 
+# level = 2 and assemble = TRUE: a single data.frame with one row per cluster,
+# for all the groups, in the order of the groups and the clusters. The last
+# columns are the group (if there are multiple groups) and the cluster id. A
+# column that is not available for a group is NA
+lav_predict_2l_assemble <- function(out = NULL, lavdata = NULL) {
+  out <- lapply(out, function(x) {
+    if (is.null(colnames(x))) {
+      colnames(x) <- sprintf("V%d", seq_len(ncol(x)))
+    }
+    x
+  })
+  col_names <- unique(unlist(lapply(out, colnames)))
+  do.call(rbind, lapply(seq_len(lavdata@ngroups), function(g) {
+    data_1 <- matrix(as.numeric(NA), nrow(out[[g]]), length(col_names),
+                     dimnames = list(NULL, col_names))
+    data_1[, colnames(out[[g]])] <- out[[g]]
+    data_1 <- as.data.frame(data_1)
+    if (lavdata@ngroups > 1L) {
+      data_1[[lavdata@group]] <- rep(lavdata@group.label[g], nrow(data_1))
+    }
+    data_1[[lavdata@cluster[1L]]] <- lavdata@Lp[[g]]$cluster.id[[2L]]
+    data_1
+  }))
+}
+
 # two-level models with conditional.x = TRUE: rewrite the model matrices as if
 # conditional.x = FALSE. The covariates become (dummy) latent variables; their
 # means and (co)variances (mean.x and cov.x) are not free parameters, and the

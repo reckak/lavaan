@@ -940,7 +940,9 @@ lav_predict_internal <- function(lavmodel = NULL,
   }
 
   # assemble multiple groups into a single data.frame? (new in 0.6-4)
-  if (lavdata@ngroups > 1L && assemble) {
+  if (assemble && lavdata@nlevels > 1L && level > 1L) {
+    res <- lav_predict_2l_assemble(out = out, lavdata = lavdata)
+  } else if (lavdata@ngroups > 1L && assemble) {
     if (!is.null(newdata)) {
       lavdata <- new_data
     }

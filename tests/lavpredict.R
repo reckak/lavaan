@@ -1714,3 +1714,37 @@ fit <- sem_fast(model, dat, do.fit = FALSE)
 s <- lavPredict(fit, method = "ML", se = "standard")
 stopifnot(abs(cov(s[, 1], f) / var(f) - 1) < 0.04,
           abs(sqrt(mean((s[, 1] - f)^2)) / attr(s, "se")[[1]][1] - 1) < 0.03)
+
+## 41. two levels: assemble = TRUE --------------------------------------------
+
+# level = 2: one row per cluster (the groups and the clusters are not sorted)
+dat <- dat_2l
+dat$id <- paste0("c", dat$cl)
+dat$g <- c("b", "a", "b")[1 + dat$cl %% 3]
+dat <- dat[order(sin(seq_len(nrow(dat)))), ]
+model <- "level: 1 \n fw =~ y1 + y2 + y3 \n level: 2 \n fb =~ y1 + y2 + y3"
+fits <- list(
+  sem_fast(model, dat, cluster = "id"),
+  sem_fast(paste("group: 1 \n", model, "\n group: 2 \n", model), dat,
+           cluster = "id", group = "g")
+)
+for (type in c("lv", "yhat")) {
+  for (i in 1:2) {
+    s <- lavPredict(fits[[i]], level = 2, type = type,
+                    drop_list_single_group = FALSE)
+    s2 <- lavPredict(fits[[i]], level = 2, type = type, assemble = TRUE)
+    # the clusters of every group, in the order of the data
+    id <- list(unique(dat$id))
+    if (i == 2) id <- lapply(names(s), function(g) unique(dat$id[dat$g == g]))
+    stopifnot(is.data.frame(s2), nrow(s2) == 60,
+              identical(names(s2), c(colnames(s[[1]]), if (i == 2) "g", "id")),
+              identical(s2$id, unlist(id)))
+    if (i == 2) {
+      stopifnot(identical(s2$g, dat$g[match(s2$id, dat$id)]))
+    }
+    check(as.matrix(s2[colnames(s[[1]])]), do.call(rbind, s), 1e-12)
+  }
+}
+# level = 1: one row per case, as before
+s <- lavPredict(fits[[2]], assemble = TRUE)
+check(s$fw[dat$g == "a"], lavPredict(fits[[2]])$a, 1e-12)
