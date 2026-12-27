@@ -3020,3 +3020,58 @@ for (level in 1:2) {
     check(map$attr$rel[[1]][1, ], (cov_s / map$v_lv)^2, 1e-08)
   }
 }
+
+## 68. two levels, conditional.x = TRUE: lavInspect() -------------------------
+
+# (with the data of section 59) x is part of both levels: the covariates of the
+# model matrices are z (level 1), and w (level 2, first group) or v (second)
+m <- c(model_x("z + x", "w + x"), model_x("x + z", "x + v"))
+dat <- dat_x
+fits <- list(
+  fit_2l(m[1], TRUE, se = "none", test = "none"),
+  fit_2l(paste("group: a \n", m[1], "group: b \n", m[2]), TRUE, se = "none",
+         test = "none", group = "g")
+)
+vars <- list(c("y1", "y2", "y3", "x", "z", "w"),
+             c("y1", "y2", "y3", "x", "z", "v"))
+for (fit in fits) {
+  groups <- unlist(lavInspect(fit, "group.label"))
+  inspect <- function(what) {
+    lavInspect(fit, what, drop_list_single_group = FALSE)
+  }
+  est <- inspect("est")
+  data <- inspect("data")
+  delta <- inspect("delta")
+  for (g in seq_along(data)) {
+    rows <- if (length(groups) == 0L) rep(TRUE, n) else dat_x$g == groups[g]
+    stopifnot(setequal(colnames(data[[g]]), vars[[g]]))
+    check(data[[g]][, vars[[g]]], as.matrix(dat_x[rows, vars[[g]]]), 1e-12)
+    for (level in 1:2) {
+      b <- (g - 1) * 2 + level
+      e <- est[[b]]
+      x <- vars[[g]][4 + level]
+      dep <- c("y1", "y2", "y3", "x")
+      lv <- c("fw", "fb")[level]
+      # the moments given z (or w, v)
+      a <- solve(diag(2) - e$beta[c(lv, "x"), c(lv, "x")])
+      v_eta <- a %*% e$psi[c(lv, "x"), c(lv, "x")] %*% t(a)
+      l <- rbind(cbind(e$lambda[dep[1:3], lv], 0), c(0, 1))
+      v_y <- l %*% v_eta %*% t(l) + e$theta[dep, dep]
+      # (the residual variance of x is part of psi)
+      e$theta["x", "x"] <- e$psi["x", "x"]
+      check(inspect("theta")[[b]][dep, dep], e$theta[dep, dep], 1e-12)
+      e$theta["x", "x"] <- 0
+      check(inspect("cov.ov")[[b]][dep, dep], v_y, 1e-10)
+      check(inspect("cov.all")[[b]][dep, dep], v_y, 1e-10)
+      slopes <- a %*% e$gamma[c(lv, "x"), x]
+      check(inspect("mean.lv")[[b]][lv],
+            (a %*% e$alpha[c(lv, "x"), 1] + slopes %*% e$mean.x[x, 1])[1], 1e-10)
+      # the derivatives of the slopes, with respect to the effect of z (or w, v)
+      # on the factor
+      name <- paste0(lv, "~", x)
+      suffix <- paste0(if (g == 2) ".g2", if (level == 2) ".l2")
+      d <- delta[[g]][paste0(dep, "~", x), paste0(name, suffix)]
+      check(d, c(e$lambda[dep[1:3], lv], 0), 1e-10)
+    }
+  }
+}
