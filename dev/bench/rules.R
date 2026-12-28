@@ -726,6 +726,8 @@ rule_cases <- function() {
   five <- paste0("y", 1:5)
   add("coverage.FIML", FALSE, "rule_coverage", five, missing = "ml")
   add("coverage.FIML.x", FALSE, "rule_coverage", five, missing = "ml.x")
+  add("coverage.strong", FALSE, "rule_coverage", five, missing = "ml",
+      strong = TRUE)
   add("coverage.groups", TRUE, "rule_coverage", five, missing = "ml.x",
       group = "g")
   # cases without items

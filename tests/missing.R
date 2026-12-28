@@ -244,3 +244,13 @@ fits <- lapply(c(FALSE, TRUE), function(conditional) {
 })
 measures <- setdiff(measures, "baseline.chisq")
 near(fitMeasures(fits[[1]], measures), fitMeasures(fits[[2]], measures), 1e-3)
+
+# strongly related variables: a covariance of zero is not possible for y1 and y2
+set.seed(3)
+f <- rnorm(300)
+Strong <- data.frame(sapply(1:4, function(i) f + rnorm(300, 0, 0.3)))
+names(Strong) <- items
+Strong$y1[1:150] <- NA
+Strong$y2[151:300] <- NA
+fit <- quiet(cfa(model, Strong, missing = "ml"))
+near(fitMeasures(fit, "unrestricted.logl"), ref_h1(Strong), 1e-3)
