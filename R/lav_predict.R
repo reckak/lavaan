@@ -4565,37 +4565,38 @@ lav_predict_eta_ebm_ml <- function(lavobject = NULL, # for convenience
         x_u <- exo[[g]][rep_idx, , drop = FALSE]
       }
       # the linear predictor is a linear function of the (regular) latent
-      # scores: yhat_i = offset_i + Lambda eta_i
-      full_eta <- function(x) {
-        out <- matrix(0, length(rep_idx), max(nfac2,
-          if (x_dummy_flag[g]) ncol(fy_mlist_g[[g]]$lambda) else 0L))
-        out[, seq_len(nfac)] <- rep(x, each = length(rep_idx))
-        if (length(lavmodel@ov.y.dummy.lv.idx[[g]]) > 0L) {
-          out[, lavmodel@ov.y.dummy.lv.idx[[g]]] <-
-            y_u[, lavmodel@ov.y.dummy.ov.idx[[g]]]
-        }
-        if (x_dummy_flag[g]) {
-          out[, lavmodel@ov.x.dummy.lv.idx[[g]]] <- x_u
-        }
-        out
+      # scores x: yhat_i = offset_i + Lambda x_i
+      eta_0 <- matrix(0, nrow(y_u), max(nfac2,
+        if (x_dummy_flag[g]) ncol(fy_mlist_g[[g]]$lambda) else 0L))
+      y_dummy_idx <- lavmodel@ov.y.dummy.lv.idx[[g]]
+      if (length(y_dummy_idx) > 0L) {
+        eta_0[, y_dummy_idx] <- y_u[, lavmodel@ov.y.dummy.ov.idx[[g]]]
       }
-      yhat_fun <- function(x) {
-        out <- lav_lisrel_eyetax(
-          mlist = fy_mlist_g[[g]], exo = x_u, eta = full_eta(x),
-          n = length(rep_idx), sample_mean = lavsamplestats@mean[[g]],
-          ov_y_dummy_ov_idx = lavmodel@ov.y.dummy.ov.idx[[g]],
-          ov_x_dummy_ov_idx = lavmodel@ov.x.dummy.ov.idx[[g]],
-          ov_y_dummy_lv_idx = lavmodel@ov.y.dummy.lv.idx[[g]],
-          ov_x_dummy_lv_idx = lavmodel@ov.x.dummy.lv.idx[[g]],
-          delta = FALSE, direct_x = TRUE
-        )
-        unname(out)
+      if (x_dummy_flag[g]) {
+        eta_0[, lavmodel@ov.x.dummy.lv.idx[[g]]] <- x_u
       }
-      offset <- yhat_fun(numeric(nfac))
-      lambda_u <- vapply(seq_len(nfac), function(j) {
-        (yhat_fun(as.numeric(seq_len(nfac) == j)) - offset)[1L, ]
-      }, numeric(ncol(offset)))
-      lambda_u <- matrix(lambda_u, ncol = nfac)
+      offset <- unname(lav_lisrel_eyetax(
+        mlist = fy_mlist_g[[g]], exo = x_u, eta = eta_0,
+        n = nrow(y_u), sample_mean = lavsamplestats@mean[[g]],
+        ov_y_dummy_ov_idx = lavmodel@ov.y.dummy.ov.idx[[g]],
+        ov_x_dummy_ov_idx = lavmodel@ov.x.dummy.ov.idx[[g]],
+        ov_y_dummy_lv_idx = y_dummy_idx,
+        ov_x_dummy_lv_idx = lavmodel@ov.x.dummy.lv.idx[[g]],
+        delta = FALSE, direct_x = TRUE
+      ))
+      # Lambda: directly from the model matrices, as in lav_lisrel_eyetax() (a
+      # difference of two linear predictors is not accurate if an intercept is
+      # large). The latent variables also have an effect through the observed
+      # dependent variables (that may have effects on each other)
+      lambda_g <- unname(fy_mlist_g[[g]]$lambda)
+      lambda_u <- lambda_g[, seq_len(nfac), drop = FALSE]
+      if (length(y_dummy_idx) > 0L && !is.null(fy_mlist_g[[g]]$beta)) {
+        beta_g <- unname(fy_mlist_g[[g]]$beta)[y_dummy_idx, , drop = FALSE]
+        beta_yy <- beta_g[, y_dummy_idx, drop = FALSE]
+        lambda_u <- lambda_u + lambda_g[, y_dummy_idx, drop = FALSE] %*%
+          solve(diag(nrow(beta_yy)) - beta_yy,
+                beta_g[, seq_len(nfac), drop = FALSE])
+      }
       ov_idx <- ov_y[[g]]$ov_idx
       if (length(ov_idx) > 0L) {
         lambda_y <- unname(
