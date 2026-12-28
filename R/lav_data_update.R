@@ -161,6 +161,26 @@ lav_data_update <- function(lavdata = NULL,
   newdata
 }
 
+# keep the data of a single group (g)
+lav_data_select_group <- function(lavdata = NULL, g = 1L) {
+  if (lavdata@ngroups == 1L) {
+    return(lavdata)
+  }
+  for (el in c("nobs", "norig", "ov.names", "ov.names.x", "ov.names.l",
+               "ov.names.aux", "weights", "case.idx", "Mp", "Rp", "Lp", "eXo",
+               "aux", "X")) {
+    if (length(slot(lavdata, el)) == lavdata@ngroups) {
+      slot(lavdata, el) <- slot(lavdata, el)[g]
+    }
+  }
+  lavdata@ngroups <- 1L
+  lavdata@group <- character(0L)
+  lavdata@group.label <- character(0L)
+  lavdata@block.label <- lavdata@level.label
+
+  lavdata
+}
+
 # update lavdata, keeping only a subset of the observed variables
 # (assuming everything else stays the same)
 lav_data_update_subset <- function(lavdata = NULL, ov_names = NULL) {

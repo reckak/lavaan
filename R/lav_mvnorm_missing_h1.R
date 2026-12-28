@@ -296,6 +296,8 @@ lav_mvn_mi_h1_est_moments <- function(y = NULL,
 # plain FIML and nlminb() instead
 #
 # single level only
+#
+# conditional.x: the moments of the joint distribution of y and x
 lav_mvn_mi_h1_est_moments_chol <- function(lavdata = NULL,
                                                         lavsamplestats = NULL,
                                                         lavoptions = NULL,
@@ -303,14 +305,37 @@ lav_mvn_mi_h1_est_moments_chol <- function(lavdata = NULL,
   # not for multilevel
   stopifnot(lavdata@nlevels == 1L)
 
+  # the data of this group only
+  lavdata <- lav_data_select_group(lavdata, group)
+  lavsamplestats <- lav_samp_select_group(lavsamplestats, group)
+
+  if (lavoptions$conditional.x) {
+    y <- cbind(lavdata@X[[1]], lavdata@eXo[[1]])
+    wt <- lavdata@weights[[1]]
+    # the cases without any observed y are ignored
+    empty_idx <- lavdata@Mp[[1]]$empty.idx
+    if (length(empty_idx) > 0L) {
+      y <- y[-empty_idx, , drop = FALSE]
+      wt <- wt[-empty_idx]
+    }
+    lavdata@ov.names[[1]] <- c(lavdata@ov.names[[1]], lavdata@ov.names.x[[1]])
+    lavdata@X[[1]] <- y
+    lavdata@eXo <- list(NULL)
+    lavdata@weights <- list(wt)
+    lavdata@Mp[[1]] <- lav_data_mi_patterns(y, coverage = TRUE)
+    lavsamplestats@missing[[1]] <- lav_samp_mi_patterns(
+      y = y, mp = lavdata@Mp[[1]], wt = wt
+    )
+    lavsamplestats@x.idx[[1]] <- integer(0L)
+  }
+
   # no ov.names.x in lavdata
   lavdata@ov.names.x <- vector("list", length = lavdata@ngroups)
 
   # construct unrestricted partable (using chol parameterization)
-  # for this group only
   lavpartable <- lav_pt_unrestricted_chol(
                              lavdata = lavdata, lavoptions = lavoptions,
-                             lavpta = NULL, group = group)
+                             lavpta = NULL)
 
   lavoptions2 <- lavoptions
   lavoptions2$estimator <- "ML"
@@ -325,6 +350,8 @@ lav_mvn_mi_h1_est_moments_chol <- function(lavdata = NULL,
   lavoptions2$baseline <- FALSE
   lavoptions2$fit.by.level <- FALSE
   lavoptions2$fixed.x <- FALSE # even if model uses fixed.x=TRUE
+  lavoptions2$conditional.x <- FALSE
+  lavoptions2$group.w.free <- FALSE
   lavoptions2$model.type <- "unrestricted"
   lavoptions2$optim.attempts <- 4L
   lavoptions2$check.gradient <- FALSE

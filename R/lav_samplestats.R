@@ -50,6 +50,25 @@ lav_samp_mi_aux_moments <- function(y = NULL, aux = NULL, wt = NULL,
   }
 }
 
+# helper: keep the sample statistics of a single group (g)
+lav_samp_select_group <- function(lavsamplestats = NULL, g = 1L) {
+  ngroups <- lavsamplestats@ngroups
+  if (ngroups == 1L) {
+    return(lavsamplestats)
+  }
+  for (el in slotNames(lavsamplestats)) {
+    value <- slot(lavsamplestats, el)
+    if (is.list(value) && length(value) == ngroups) {
+      slot(lavsamplestats, el) <- value[g]
+    }
+  }
+  lavsamplestats@ngroups <- 1L
+  lavsamplestats@ntotal <- as.numeric(lavsamplestats@nobs[[1]])
+  lavsamplestats@group.w <- list(1)
+
+  lavsamplestats
+}
+
 # helper: weighted sample mean and covariance matrix, allowing for missing
 # values (pairwise deletion). Without missing values, this is identical to
 # stats::cov.wt(y, wt = wt, method = "ML"). With missing values, the (j,k)
@@ -930,7 +949,21 @@ lav_samp_from_data <- function(lavdata = NULL,        # nolint start
           lav_warn(current_warn)
         }
 
-        if (!is.null(wt[[g]])) {
+        if (!is.null(wt[[g]]) && is.null(missing_h1[[g]])) {
+          # zero coverage: no EM estimates; as without weights (below)
+          out <- lav_samp_cov_wt_pairwise(x[[g]],
+            wt = wt[[g]],
+            unbiased = !rescale
+          )
+          cov_1 <- out$cov
+          cov_1[is.na(cov_1)] <- 0
+          cov[[g]] <- cov_1
+          if (ridge) {
+            diag(cov[[g]]) <- diag(cov[[g]]) + ridge_eps
+          }
+          var[[g]] <- diag(cov[[g]])
+          mean[[g]] <- out$center
+        } else if (!is.null(wt[[g]])) {
           # here, sample statistics == EM estimates
           cov[[g]] <- missing_h1[[g]]$sigma
           if (ridge) {
