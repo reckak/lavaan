@@ -55,6 +55,14 @@ lav_test_diff_satorra2000 <- function(m1, m0, h1 = TRUE, a_method = "delta",
   #            stop(lav_txt2message(txt, header = "lavaan ERROR:"))
   # }
 
+  # two-level ML: Gamma and the information matrices are not on the same scale
+  if (m1@Model@multilevel && m1@Model@conditional.x &&
+      m1@Model@estimator == "ML") {
+    lav_msg_stop(gettext(
+      "method = \"satorra.2000\" is not available (yet) for two-level models
+       if conditional_x = TRUE."))
+  }
+
   m_gamma <- lavTech(m1, "Gamma") # the same for m1 and m0
   # check for NULL
   if (is.null(m_gamma)) {

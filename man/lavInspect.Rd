@@ -314,7 +314,10 @@ Observed sample statistics:
         \code{"sampstat"}. In the case of multiple groups: a list of
         vectors. Alias: \code{"th_nox"}.}
     \item{\code{"wls_obs"}:}{The observed sample statistics (covariance
-        elements, intercepts/thresholds, etc.) in a single vector.}
+        elements, intercepts/thresholds, etc.) in a single vector. See
+        \code{"delta_rownames"} for the order of the elements. For
+        two-level models, this vector contains the statistics of both
+        levels.}
     \item{\code{"wls_v"}:}{The weight matrix as used in weighted least
         squares estimation. If the estimator is \code{"DWLS"} or
         \code{"ULS"}, only the diagonal is used, but a full (diagonal)
@@ -325,7 +328,9 @@ Observed sample statistics:
         that are used in the estimation. In the case of multiple groups:
         a list of vectors.}
     \item{\code{"gamma"}:}{N times the asymptotic variance matrix of the
-        sample statistics. Alias: \code{"sampstat_nacov"}.}
+        sample statistics (in the same order as in \code{"wls_obs"}).
+        In the case of multiple groups: a list of matrices.
+        Alias: \code{"sampstat_nacov"}.}
     \item{\code{"group_w"}:}{Numeric vector. The observed group weights:
         the logarithm of the (effective) number of observations in each
         group. This is the same metric as the \code{group.w} element
@@ -373,14 +378,20 @@ Model-implied sample statistics:
     \item{\code{"mean_lv"}:}{The model-implied mean vector of the latent
         variables. Alias: \code{"eeta"} [for E(eta)].}
     \item{\code{"cov_ov"}:}{The model-implied variance-covariance matrix
-        of the observed variables.
+        of the observed variables. If \code{conditional_x = TRUE}, this is the
+        conditional (or residual) variance-covariance matrix of the observed
+        variables given the exogenous covariates (which are not included);
+        see \code{"cov_all"} for the marginal variances and covariances.
         Aliases: \code{"sigma"}, \code{"sigma_hat"}.}
     \item{\code{"cor_ov"}:}{The model-implied correlation matrix
         of the observed variables.}
     \item{\code{"mean_ov"}:}{The model-implied mean vector of the observed
         variables. Aliases: \code{"mu"}, \code{"mu_hat"}.}
     \item{\code{"cov_all"}:}{The model-implied variance-covariance matrix
-        of both the observed and latent variables.}
+        of both the observed and latent variables. These are always the
+        marginal variances and covariances, and the exogenous covariates are
+        always included (also if \code{conditional_x = TRUE}). For ordered
+        variables, they are those of the latent response variables.}
     \item{\code{"cor_all"}:}{The model-implied correlation matrix
         of both the observed and latent variables.}
     \item{\code{"th"}:}{The model-implied thresholds.
@@ -742,9 +753,11 @@ Miscellaneous:
     \item{\code{"UGamma"}:}{Matrix containing the product of 'U' and 'Gamma'
         matrices as used by the Satorra-Bentler correction. The trace of
         this matrix, divided by the degrees of freedom, gives the scaling
-        factor.}
+        factor. Not available for two-level models that are estimated by
+        maximum likelihood with \code{conditional_x = TRUE}.}
     \item{\code{"UfromUGamma"}:}{Matrix containing the 'U' matrix
-        as used by the Satorra-Bentler correction. Alias: \code{"U"}.}
+        as used by the Satorra-Bentler correction. Alias: \code{"U"}.
+        Not available if \code{"UGamma"} is not available.}
     \item{\code{"delta"}:}{The delta matrix (per group): the Jacobian of the
         model-implied summary statistics (the rows: means, (co)variances,
         thresholds, \ldots) with respect to the free model parameters (the

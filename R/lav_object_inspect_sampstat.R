@@ -28,14 +28,19 @@ lav_inspect_finalize_list <- function(return_value, object,
   return_value
 }
 
-# helper: same, but for per-block lists
+# helper: same, but for per-block lists (or, for two-level models, lists
+# with one element per group that covers both levels)
 lav_inspect_finalize_block_list <- function(return_value, object,
                                             drop_list_single_group = FALSE) {
   nblocks <- length(return_value)
   if (nblocks == 1L && drop_list_single_group) {
     return_value <- return_value[[1]]
   } else if (nblocks > 1L) {
-    names(return_value) <- object@Data@block.label
+    if (nblocks == length(object@Data@block.label)) {
+      names(return_value) <- object@Data@block.label
+    } else if (nblocks == length(object@Data@group.label)) {
+      names(return_value) <- unlist(object@Data@group.label)
+    }
   }
   return_value
 }
@@ -141,14 +146,7 @@ lav_inspect_mi_patterns_stats <- function(object,
     if (is.null(yp)) {
       next
     }
-    ov_names <- object@pta$vnames$ov.model[[g]]
-    if (lavdata@nlevels > 1L) {
-      # the between-only variables are not part of the level-1 patterns
-      between_idx <- lavdata@Lp[[g]]$between.idx[[2]]
-      if (length(between_idx) > 0L) {
-        ov_names <- ov_names[-between_idx]
-      }
-    }
+    ov_names <- lav_inspect_mi_names(lavdata, g = g)
     npatterns <- length(yp)
     out <- vector("list", npatterns)
     for (p in seq_len(npatterns)) {
@@ -528,8 +526,8 @@ lav_inspect_sampstat_2l <- function(object,
       next
     }
 
-    # the level-1 data columns
-    ov_names <- lavdata@ov.names[[g]]
+    # the level-1 data columns (also the covariates if conditional.x = TRUE)
+    ov_names <- lp$ov.names
     # the mean_d/cov_d columns are reordered: between-only variables
     # first, then the others (in their original order)
     between_idx <- lp$between.idx[[2]]

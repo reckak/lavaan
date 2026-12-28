@@ -920,7 +920,9 @@ Estimation options:
       the covariance matrix has been divided by N, and both standard errors
       and test statistics are based on N. If \code{"default"}, it depends
       on the mimic option: if \code{mimic="lavaan"} or \code{mimic="Mplus"},
-      normal likelihood is used; otherwise, Wishart likelihood is used.}
+      normal likelihood is used; otherwise, Wishart likelihood is used.
+      For \code{estimator = "MML"}, the standard errors are always based on
+      N, and \code{"wishart"} is ignored (with a warning).}
     \item{\code{link}:}{Only used if \code{estimator = "MML"}: the model for
       the ordered variables, given the latent variables. If \code{"probit"}
       (the default), a probit model is used; if \code{"logit"}, a logit model

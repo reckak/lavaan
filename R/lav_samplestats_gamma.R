@@ -325,6 +325,10 @@ lav_object_gamma <- function(lavobject = NULL,
             y = lavdata@X[[g]], exo = lavdata@eXo[[g]],
             mp = lavdata@Mp[[g]],
             yp = lavsamplestats@missing[[g]], wt = lavdata@weights[[g]],
+            # FIXME: also if conditional.x = FALSE (see below)
+            cluster_idx = if (length(lavdata@cluster) > 0L) {
+              lavdata@Lp[[g]]$cluster.idx[[2]]
+            },
             res_int = res_int_g, res_slopes = res_slopes_g,
             res_cov = res_cov_g,
             information = "observed"
@@ -432,7 +436,7 @@ lav_object_gamma <- function(lavobject = NULL,
       }
       if (recipe$correlation) {
         # (partial) correlation ADF Gamma via the delta method, as at fit
-        # time (no cluster/weights support in the leaf function); under
+        # time (cluster/weights: only if conditional.x, for now); under
         # conditional.x the data (and cor_idx) are in the JOINT [y, x]
         # metric
         cor_names <- if (conditional_x) {
@@ -445,7 +449,10 @@ lav_object_gamma <- function(lavobject = NULL,
           m_y = y, cor_idx = cor_idx_g,
           meanstructure = meanstructure,
           fixed_x = fixed_x, x_idx = x_idx,
-          conditional_x = conditional_x
+          conditional_x = conditional_x,
+          cluster_idx = if (conditional_x) cluster_idx,
+          wt = if (conditional_x) lavdata@weights[[g]],
+          sampling_weights_type = recipe$swt.type
         )
       } else {
         out[[g]] <- lav_samp_gamma(
@@ -945,11 +952,6 @@ lav_samp_gamma <- function(m_y, # Y+X if cond!
   #                  so it shifts those point estimates relative to "design".)
   # Under normality J = I and this reduces to the normal-theory Gamma.
   if (!is.null(wt)) {
-    if (conditional_x) {
-      lav_msg_stop(gettext(
-        "Gamma with sampling weights is not available (yet) if
-         conditional_x = TRUE."))
-    }
     if (length(cluster_idx) > 0L) {
       lav_msg_stop(gettext(
         "Gamma with sampling weights is not available (yet) for
@@ -959,6 +961,14 @@ lav_samp_gamma <- function(m_y, # Y+X if cond!
       lav_msg_stop(gettext(
         "Gamma with sampling weights is not available (yet) if the data
          contain missing values; use missing = \"listwise\"."))
+    }
+    if (conditional_x && length(x_idx) > 0L) {
+      stopifnot(is.null(m_sigma)) # not model-based
+      return(lav_samp_gamma_wt_condx(
+        m_y = m_y, x_idx = x_idx, wt = wt,
+        meanstructure = meanstructure, slopestructure = slopestructure,
+        sampling_weights_type = sampling_weights_type
+      ))
     }
     out <- stats::cov.wt(m_y, wt = wt, method = "ML")
     mu_1 <- out$center
@@ -1109,6 +1119,48 @@ lav_samp_gamma <- function(m_y, # Y+X if cond!
   } # unbiased
 
   m_gamma
+}
+
+# sampling weights + conditional.x: the h1 sandwich I^{-1} J I^{-1} (see
+# lav_samp_gamma()) for (vec(Beta), vech(res.cov)), the saturated parameters
+# of the regression of y on (1, x)
+lav_samp_gamma_wt_condx <- function(m_y, # joint (y, x)
+                                    x_idx = integer(0L),
+                                    wt = NULL,
+                                    meanstructure = TRUE,
+                                    slopestructure = TRUE,
+                                    sampling_weights_type = "design") {
+  y <- m_y[, -x_idx, drop = FALSE]
+  exo <- m_y[, x_idx, drop = FALSE]
+  n <- sum(wt)
+
+  # weighted regression
+  x1 <- cbind(1, exo)
+  xx <- crossprod(x1 * wt, x1)
+  beta_1 <- solve(xx, crossprod(x1 * wt, y))
+  res <- y - x1 %*% beta_1
+  res_cov <- crossprod(res * wt, res) / n
+
+  # bread and meat
+  exo_stats <- lav_mvn_samp_stats(y = exo, wt = wt)
+  i_mat <- lav_mvreg_info_expected(
+    sample_mean_x = exo_stats$mean, sample_cov_x = exo_stats$cov,
+    sample_nobs = n, res_cov = res_cov
+  )
+  sc <- lav_mvreg_sc_beta_sigma(
+    y = y, exo = exo, beta_1 = beta_1, res_cov = res_cov
+  )
+  j_mat <- lav_samp_wt_crossprod(sc, wt, sampling_weights_type) / n
+  i_inv <- solve(i_mat)
+  m_gamma <- i_inv %*% j_mat %*% i_inv
+
+  # only keep the requested part of vec(Beta)
+  keep_beta <- matrix(slopestructure, nrow(beta_1), ncol(beta_1))
+  keep_beta[1L, ] <- meanstructure
+  pstar <- ncol(y) * (ncol(y) + 1L) / 2L
+  keep_idx <- which(c(keep_beta, rep(TRUE, pstar)))
+
+  m_gamma[keep_idx, keep_idx, drop = FALSE]
 }
 
 # ADF Gamma for correlations
@@ -1273,26 +1325,40 @@ lav_samp_partial_cor_gamma <- function(m_y, cor_idx = NULL,
                                        meanstructure = FALSE,
                                        fixed_x = FALSE,
                                        x_idx = integer(0L),
-                                       conditional_x = FALSE) {
+                                       conditional_x = FALSE,
+                                       cluster_idx = NULL,
+                                       wt = NULL,
+                                       sampling_weights_type = "design") {
   m_y <- unname(as.matrix(m_y))
   n <- nrow(m_y)
-  m_s <- cov(m_y) * (n - 1) / n
+  if (is.null(wt)) {
+    m_s <- cov(m_y) * (n - 1) / n
+    m_m <- colMeans(m_y)
+  } else {
+    out <- stats::cov.wt(m_y, wt = wt, method = "ML")
+    m_s <- out$cov
+    m_m <- out$center
+  }
 
   if (conditional_x) {
     # conditional.x implies fixed.x: the x-moment rows of the joint Gamma
     # are zeroed, so only the sampling variability of the y-moments (given
     # x) propagates through the Jacobian; cor_idx must be JOINT indices
     j_mat <- lav_cor_cond_jacobian(
-      m_cov = m_s, m_mean = colMeans(m_y),
+      m_cov = m_s, m_mean = m_m,
       x_idx = x_idx, cor_idx = cor_idx, meanstructure = meanstructure
     )
     gamma_full <- lav_samp_gamma(m_y, meanstructure = meanstructure,
-                                 x_idx = x_idx, fixed_x = TRUE)
+                                 x_idx = x_idx, fixed_x = TRUE,
+                                 cluster_idx = cluster_idx, wt = wt,
+                                 sampling_weights_type = sampling_weights_type)
   } else {
     j_mat <- lav_partial_cor_jacobian(m_s, cor_idx = cor_idx,
                                       meanstructure = meanstructure)
     gamma_full <- lav_samp_gamma(m_y, meanstructure = meanstructure,
-                                 x_idx = x_idx, fixed_x = fixed_x)
+                                 x_idx = x_idx, fixed_x = fixed_x,
+                                 cluster_idx = cluster_idx, wt = wt,
+                                 sampling_weights_type = sampling_weights_type)
   }
 
   j_mat %*% gamma_full %*% t(j_mat)

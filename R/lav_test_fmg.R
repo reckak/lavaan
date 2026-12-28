@@ -609,6 +609,11 @@ lav_test_fmg_ugamma <- function(lavobject = NULL,
   ngroups <- lavdata@ngroups
 
   if (unbiased) {
+    if (lavmodel@conditional.x) {
+      lav_msg_stop(gettext(
+        "the unbiased Gamma matrix is not available if
+         conditional_x = TRUE."))
+    }
     # Recompute gamma with unbiased = TRUE
     gamma <- vector("list", ngroups)
     for (g in seq_len(ngroups)) {
@@ -1033,6 +1038,11 @@ lav_test_fmg_ugamma_nested <- function(m0, m1, unbiased = FALSE) {
 
   # Get gamma from m1 (with optional unbiased)
   if (unbiased) {
+    if (m1@Model@conditional.x) {
+      lav_msg_stop(gettext(
+        "the unbiased Gamma matrix is not available if
+         conditional_x = TRUE."))
+    }
     gamma <- vector("list", ngroups)
     for (g in seq_len(ngroups)) {
       gamma[[g]] <- lav_samp_gamma(
