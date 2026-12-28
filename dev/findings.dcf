@@ -2697,6 +2697,56 @@ Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), code
 Note: no example, because only the documentation is wrong
 
+ID: N150
+Title: optim_method = "newton" can lose the loading of a numeric item
+  when computing it as the difference of two predictions
+Type: wrong result
+Area: lavPredict: ordered data
+Functions: lav_predict_eta_ebm_ml
+Impact: with only the numeric item observed, the score is 0 instead of
+  1.05 SD and its standard error is 1 instead of 0.71 SD
+Trigger: mixed indicators, a large intercept and a small loading in the
+  units of the factor
+Repro: dev/repro/N150.R
+Fork: open
+Upstream: absent
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U28
+Note: also in the draft of U28. The loss occurs before optimization,
+  independently of the convergence criterion (N121).
+
+ID: N151
+Title: GHK probabilities can be inaccurate enough for the order of the
+  items to change the factor scores and standard errors
+Type: wrong result
+Area: lavPredict: ordered data
+Functions: lav_predict_ghk_prob, lav_predict_batch_ghk
+Impact: EBM score 0.535 instead of 0.351, standard error 0.185 instead
+  of 0.260
+Trigger: three ordered items with residual correlations of 0.9 and the
+  highest threshold last
+Repro: dev/repro/N151.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Note: a few points carry most of the weight even at the posterior mode.
+  The probability does not underflow (N120).
+
+ID: N152
+Title: EAP scores and standard errors can differ between serial and
+  parallel computation with the same seed
+Type: inaccuracy
+Area: lavPredict: ordered data
+Functions: lav_predict_eap_i, lav_predict_batch_nodes
+Impact: changing parallel from "no" to "snow" changes the integration
+  points and hence the posterior means and standard deviations
+Trigger: importance sampling with different random number generators
+  in the session and on the worker
+Repro: dev/repro/N152.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
 ID: E1
 Title: observed information of the saturated model with many missing patterns
 Type: slow
