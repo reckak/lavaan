@@ -152,6 +152,22 @@ jacobian <- function(fun, par, h = 1e-4) {
     (fun(par + e) - fun(par - e)) / (2 * h)
   })
 }
+# second derivatives of the sum of the values of 'fun'
+hessian <- function(fun, par, h = 1e-4) {
+  p <- length(par)
+  out <- matrix(0, p, p)
+  at <- function(i, j, si, sj) {
+    e <- numeric(p)
+    e[i] <- si * h
+    e[j] <- e[j] + sj * h
+    sum(fun(par + e))
+  }
+  for (i in seq_len(p)) for (j in seq_len(i)) {
+    out[i, j] <- out[j, i] <- (at(i, j, 1, 1) - at(i, j, 1, -1) -
+      at(i, j, -1, 1) + at(i, j, -1, -1)) / (4 * h^2)
+  }
+  out
+}
 # conditional statistics from the h1 estimates of lavaan
 sat_par <- function(h1) {
   y <- 1:3
@@ -199,9 +215,7 @@ ref <- lapply(1:2, function(g) {
   par <- sat_par(h1[2 * g - 1:0])
   score <- jacobian(function(p) logl_sat(p, data), par)
   near(colSums(score), rep(0, 21), 0.05)
-  v <- -jacobian(function(p) {
-    colSums(jacobian(function(q) logl_sat(q, data), p))
-  }, par)
+  v <- -hessian(function(p) logl_sat(p, data), par)
   gamma <- solve(v, t(solve(v, crossprod(score))))
   # U = V - V D E^-1 D' V, with E = D' V D
   delta <- jacobian(sat_model, est[[g]])
@@ -302,9 +316,7 @@ h1 <- lavInspect(fits[[1]], "h1")
 h1 <- c(h1$mean, h1$cov[lower.tri(h1$cov, TRUE)])
 score <- jacobian(function(p) logl_mi(p, y), h1)
 near(colSums(score), rep(0, 20), 0.05)
-hess <- jacobian(function(p) {
-  colSums(jacobian(function(q) logl_mi(q, y), p))
-}, h1)
+hess <- hessian(function(p) logl_mi(p, y), h1)
 gamma <- n * solve(hess, t(solve(hess, crossprod(rowsum(score, Miss$cl))))) *
   60 / 59
 near(lavInspect(fits[[1]], "gamma") / max(gamma), gamma / max(gamma), 1e-4)
@@ -363,7 +375,7 @@ for (args in list(
   stat <- sapply(c(TRUE, FALSE), function(condx) {
     fits <- lapply(1:2, function(i) {
       do.call(sem, c(args[[1]][[i]], args[-1], conditional.x = condx,
-                     meanstructure = TRUE))
+                     meanstructure = TRUE, baseline = FALSE))
     })
     out <- lavTestLRT(fits[[1]], fits[[2]], method = "satorra.bentler.2010")
     ref <- do.call(sb2010, c(fits, args[[1]][[1]], args[-1],
