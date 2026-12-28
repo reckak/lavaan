@@ -1780,10 +1780,14 @@ Area: lavInspect
 Functions: lav_inspect_sampstat, lavResiduals
 Impact: errors; with a covariate also "icc"
 Trigger: estimator = "WLSMV", cluster
+Test: tests/twolevel.R
 Repro: dev/repro/N72.R
-Fork: open
+Fork: fixed
+Fork-PR: 43
+Fork-Commit: 1fbad4af
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U40
 
 ID: N73
 Title: "h1.information" stops for categorical data
@@ -1792,10 +1796,14 @@ Area: lavInspect
 Functions: lavInspect
 Impact: "attempt to set 'rownames' on an object with no dimensions"
 Trigger: estimator = "WLSMV"
+Test: tests/twolevel.R
 Repro: dev/repro/N73.R
-Fork: open
+Fork: fixed
+Fork-PR: 43
+Fork-Commit: 46262e01
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U40
 
 ID: N74
 Title: two-level models with conditional.x = TRUE stop
@@ -1959,10 +1967,14 @@ Area: lavInspect
 Functions: lav_inspect_cov_all, lav_model_cov_both
 Impact: 1.51 instead of 0.94
 Trigger: scaling factors (delta) that are not 1: several groups
+Test: tests/twolevel.R
 Repro: dev/repro/N83.R
-Fork: open
+Fork: fixed
+Fork-PR: 43
+Fork-Commit: 03e82ab3
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U40
 
 ID: N84
 Title: a covariance that lavaan writes in another order is added twice
@@ -2040,10 +2052,14 @@ Area: two levels
 Functions: lav_mvn_cl_em_sat, lav_h1_implied_logl
 Impact: the chi-square is wrong by up to about 0.1
 Trigger: em.h1.args tolerance of 1e-4
+Test: tests/twolevel.R
 Repro: dev/repro/N88.R
-Fork: open
+Fork: fixed
+Fork-PR: 43
+Fork-Commit: 627fa0f8
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U39
 Note: the change of the log-likelihood with a stricter tolerance shows it
 
 ID: N89
@@ -2054,10 +2070,14 @@ Area: two levels
 Functions: lav_step11_estoptim, lav_mvn_cl_em_h0
 Impact: a chi-square of 199.96 instead of 197.90, without a warning
 Trigger: optim.fix.saturated = TRUE (the default)
+Test: tests/twolevel.R
 Repro: dev/repro/N89.R
-Fork: open
+Fork: fixed
+Fork-PR: 43
+Fork-Commit: eb6e5b81
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U39
 Note: a fix changes a documented default
 
 ID: N90
@@ -2136,10 +2156,14 @@ Functions: lav_samp_from_data
 Impact: the log-likelihood (AIC, BIC) depends on the order of the groups:
   -1572.2 or -1338.6; with conditional.x = TRUE an error
 Trigger: several groups, fixed.x = TRUE, no covariate in the first group
+Test: tests/missing.R
 Repro: dev/repro/N104.R
-Fork: open
+Fork: fixed
+Fork-PR: 44
+Fork-Commit: 63609f0f
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U43
 Note: conditional_x and fixed_x are set to FALSE in the loop over the groups
 
 ID: N105
@@ -2151,10 +2175,14 @@ Functions: lav_model_test
 Impact: 1364.5 instead of 44.1 in an example, without a warning
 Trigger: missing = "ml.x", zero coverage; with missing = "ml", the check
   looks at the first group only
+Test: tests/missing.R
 Repro: dev/repro/N105.R
-Fork: open
+Fork: fixed
+Fork-PR: 44
+Fork-Commit: 9a40fa1c
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U42
 
 ID: N106
 Title: several groups stop if two variables are never observed together
@@ -2163,10 +2191,14 @@ Area: missing data
 Functions: lav_mvn_mi_h1_est_moments_chol
 Impact: "subscript out of bounds"
 Trigger: missing = "ml", zero coverage, several groups
+Test: tests/missing.R
 Repro: dev/repro/N106.R
-Fork: open
+Fork: fixed
+Fork-PR: 44
+Fork-Commit: 6eaffb61
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U42
 
 ID: N107
 Title: h1.missing.method = "fiml" with several groups: wrong saturated model
@@ -2176,10 +2208,14 @@ Functions: lav_h1_implied_logl
 Impact: the moments of the first group and the total log-likelihood are used
   for every group
 Trigger: cluster, group, missing = "ml", h1.missing.method = "fiml"
+Test: tests/missing.R
 Repro: dev/repro/N107.R
-Fork: open
+Fork: fixed
+Fork-PR: 44
+Fork-Commit: b816cfd8
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U44
 
 ID: N108
 Title: parts of two messages are lost
@@ -2189,10 +2225,14 @@ Functions: lav_samp_from_data
 Impact: the length of nacov=, and the number of the group in the message
   about a small sample for Gamma, are not shown
 Trigger: gettextf() without a placeholder for its argument
+Test: tests/missing.R
 Repro: dev/repro/N108.R
-Fork: open
+Fork: fixed
+Fork-PR: 44
+Fork-Commit: 256c13d5
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U45
 
 ID: N109
 Title: two levels and a covariate of both levels: the log-likelihood contains the
@@ -2304,10 +2344,14 @@ Functions: lav_samp_from_data
 Impact: wrong estimates without a message, even if all the weights are 1 (a loading of
   0.84 instead of 1.06)
 Trigger: missing = "ml", sampling.weights, a row with only missing values
+Test: tests/missing.R
 Repro: dev/repro/N115.R
-Fork: open
+Fork: fixed
+Fork-PR: 44
+Fork-Commit: c4c0a500
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U41
 
 ID: N116
 Title: start = <fit>, two levels: a parameter with the same name at both levels gets
@@ -2487,6 +2531,172 @@ Upstream-Checked: d9384df1 (2026-12-28), example
 Note: the man page restricts the option to least squares, PML and MML; at least a
   message is needed
 
+ID: N120
+Title: optim_method = "newton", three or more ordered items with residual covariances:
+  the simulated probability of extremely improbable answers is zero
+Type: wrong result
+Area: lavPredict: ordered data
+Functions: lav_predict_batch_ghk, lav_predict_eta_ebm_ml
+Impact: the case is left to BFGS without a warning, and BFGS is wrong (N112): 1.69
+  instead of 1.18
+Trigger: loadings above 0.99, contradictory answers within a block
+Repro: dev/repro/N120.R
+Fork: open
+Upstream: absent
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U28
+Note: solved in the draft of U28: probabilities on the log scale, and a warning if a
+  case is left to BFGS
+
+ID: N121
+Title: optim_method = "newton": the criterion for convergence depends on the units of
+  the factor
+Type: wrong result
+Area: lavPredict: ordered data
+Functions: lav_predict_batch_newton
+Impact: 1.80 instead of 1.91 SD for a factor variance of 1e-10
+Trigger: a factor variance below 1e-7
+Repro: dev/repro/N121.R
+Fork: open
+Upstream: absent
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U28
+Note: solved in the draft of U28 with the Newton decrement. The draft has more
+  corrections of the same functions: covariance matrices that can not be used, the
+  Hessian of the simulated probabilities, a missing covariate in the first row
+
+ID: N140
+Title: missing = "ml", two strongly related items that are never observed together: the
+  saturated model does not reach its maximum
+Type: wrong inference
+Area: missing data
+Functions: lav_mvn_mi_h1_est_moments_chol
+Impact: a chi-square of 0 instead of 1 to 3
+Trigger: zero coverage; sometimes also for less related items (up to 3.5 too small)
+Test: tests/missing.R
+Repro: dev/repro/N140.R
+Fork: fixed
+Fork-PR: 44
+Fork-Commit: 8d3fc9d7
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U42
+
+ID: N141
+Title: std.ov = TRUE and a fixed covariate: the log-likelihood has the wrong units
+Type: wrong result
+Area: other
+Functions: lav_data_full, lav_samp_from_data
+Impact: logLik, AIC and BIC (24282.8 instead of -1224.2); the chi-square is right
+Trigger: std.ov = TRUE, fixed.x = TRUE
+Repro: dev/repro/N141.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
+ID: N142
+Title: lavScores() stops if group.label selects only a later group
+Type: crash
+Area: groups
+Functions: lav_sc
+Impact: "subscript out of bounds"
+Trigger: group.label without the first group of the data
+Repro: dev/repro/N142.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
+ID: N143
+Title: lavScores() stops for ordered data and several groups
+Type: crash
+Area: groups
+Functions: lav_sc_wls
+Impact: "number of items to replace is not a multiple of replacement length"
+Trigger: estimator = "WLS", ordered items, several groups or cases that were deleted
+Repro: dev/repro/N143.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
+ID: N144
+Title: missing = "ml" stops if all the cases with one missing pattern have a sampling
+  weight of zero
+Type: crash
+Area: weights and clusters
+Functions: lav_samp_mi_patterns
+Impact: "weights must be non-negative and not all zero"
+Trigger: sampling weights of zero
+Repro: dev/repro/N144.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
+ID: N145
+Title: missing = "two.stage", two items that are never observed together: their
+  arbitrary covariance is used as data
+Type: wrong inference
+Area: missing data
+Functions: lav_samp_from_data
+Impact: a much too large chi-square, wrong estimates, without a message
+Trigger: missing = "two.stage" or "robust.two.stage", zero coverage
+Repro: dev/repro/N145.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
+ID: N146
+Title: missing = "ml", two items that are never observed together: the degrees of
+  freedom include a covariance without information
+Type: inaccuracy
+Area: missing data
+Functions: lav_pt_df
+Impact: the test is conservative: 3.3% instead of 5% rejections (one pair of five items)
+Trigger: zero coverage
+Repro: dev/repro/N146.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Note: the right definition should be discussed: subtract the pairs, or a warning
+
+ID: N147
+Title: two levels and ordered items: the implied covariance matrix of the between level
+  is scaled to variances of 1
+Type: wrong result
+Area: lavInspect
+Functions: lav_model_implied
+Impact: "implied", "cov.ov", "th" and "cov.all" do not agree with "sampstat" and with
+  the estimates (0.44 or 0.58 instead of 1)
+Trigger: two levels, ordered items; the estimates and the tests are right
+Repro: dev/repro/N147.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
+ID: N148
+Title: lavResiduals() with sampling weights, clusters and missing = "ml": a huge z value
+  for a mean without a residual
+Type: wrong inference
+Area: missing data
+Functions: lav_residuals_acov
+Impact: 5e13 instead of 0 or NA
+Trigger: sampling.weights and cluster, missing = "ml", saturated means
+Repro: dev/repro/N148.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
+ID: N149
+Title: man/lavOptions.Rd: the default of non_pd_action (em.h1.args) is "warn", not "stop"
+Type: inaccuracy
+Area: other
+Functions: lav_options_default
+Impact: documentation only
+Trigger: em.h1.args
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), code
+Note: no example, because only the documentation is wrong
+
 ID: E1
 Title: observed information of the saturated model with many missing patterns
 Type: slow
@@ -2637,3 +2847,18 @@ Fork-Commit: 504259ef
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), code
 Upstream-PR: U29
+
+ID: E11
+Title: two levels, estimator = "MLR": the tests of the auxiliary models for the fit
+  measures per level
+Type: slow
+Area: fit measures
+Functions: lav_object_fit_by_level
+Impact: 7.0 s, now 4.0 s (Demo.twolevel, five covariates)
+Trigger: two-level models with estimator = "MLR"
+Fork: fixed
+Fork-PR: 43
+Fork-Commit: c87f4b56
+Upstream: absent
+Upstream-Checked: d9384df1 (2026-12-28), code
+

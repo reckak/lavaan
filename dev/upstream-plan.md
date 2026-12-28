@@ -58,7 +58,7 @@ those that the fork changed.
 | [U25](#u25-lavpredictmethod--ml-ordered-data-infinite-scores) | lavPredict(method = "ML"), ordered data: infinite scores | L4, L5, N22 | an answer to the question; U28 | waits for the user (question first) |
 | [U26](#u26-lavpredicttransform--true) | lavPredict(transform = TRUE) | N58 | an answer to the question; U13, U16 | waits for the user (question first) |
 | [U27](#u27-speed-missing--ml) | speed: missing = "ml" | E4, E5 | U02 | ready to be prepared |
-| [U28](#u28-speed-factor-scores-for-ordered-data) | speed: factor scores for ordered data | E6, E7, L1, L3, L6, L12, N111 | none | draft in the fork, waits for the user |
+| [U28](#u28-speed-factor-scores-for-ordered-data) | speed: factor scores for ordered data | E6, E7, L1, L3, L6, L12, N111, N120, N121 | none | draft in the fork, waits for the user |
 | [U29](#u29-speed-modindices) | speed: modindices() | E9, E10 | none | ready to be prepared |
 | [U30](#u30-sampling-weights-and-clusters-gamma-and-the-robust-tests) | sampling weights and clusters: Gamma and the robust tests | N75, N76, N77, N78 | U09 | ready to be prepared |
 | [U31](#u31-two-level-ml-u-and-gamma-on-the-same-scale) | two-level ML: U and Gamma on the same scale | N71, N116 | U10, U12 | ready to be prepared |
@@ -69,9 +69,16 @@ those that the fork changed.
 | [U36](#u36-a--b-and-b--a-are-the-same-parameter) | a ~~ b and b ~~ a are the same parameter | N84 | none | ready to be prepared |
 | [U37](#u37-the-order-of-the-groups-in-lists-of-data-sets-and-in-sample-statistics) | the order of the groups in lists of data sets and in sample statistics | N85, N86 | U07 | ready to be prepared |
 | [U38](#u38-update-any-expression-as-the-model-argument) | update(): any expression as the model argument | N87 | none | ready to be prepared |
+| [U39](#u39-two-level-ml-the-maximum-of-the-likelihood) | two-level ML: the maximum of the likelihood | N88, N89 | U23 | ready to be prepared |
+| [U40](#u40-lavinspect-ordered-items) | lavInspect(): ordered items | N72, N73, N83 | U12 | ready to be prepared |
+| [U41](#u41-missing--ml-sampling-weights-and-cases-without-any-observed-value) | missing = "ml": sampling weights and cases without any observed value | N115 | U02, U30 | ready to be prepared |
+| [U42](#u42-missing--ml-items-that-are-never-observed-together) | missing = "ml": items that are never observed together | N105, N106, N140 | none | ready to be prepared |
+| [U43](#u43-several-groups-with-fixed-covariates-a-group-without-covariates) | several groups with fixed covariates: a group without covariates | N104 | U09 | ready to be prepared |
+| [U44](#u44-h1missingmethod--fiml-with-several-groups) | h1.missing.method = "fiml" with several groups | N107 | none | ready to be prepared |
+| [U45](#u45-messages-with-a-missing-number) | messages with a missing number | N108 | none | ready to be prepared |
 
-The findings N72, N73, N83, N88, N89, N104 to N110, N112, N119 and N122 to N129 are
-still open in the fork and have no unit yet.
+The findings N109, N110, N112, N119, N122 to N129 and N141 to N149 are still open in
+the fork and have no unit yet.
 
 ## Units
 
@@ -744,22 +751,22 @@ Draft:
 `lavPredict()` calls `optim()` for every response pattern, and evaluates all
 the items in every node for EAP scores.
 
-- **Findings:** E6, E7, L1, L3, L6, L12, N111
+- **Findings:** E6, E7, L1, L3, L6, L12, N111, N120, N121
 - **Example:** `dev/repro/E6.R`
 - **Commits:** 1. `optim_method = "newton"` for all patterns at once, and a clear
   message for an unknown method; 2. EAP scores; 3. residual covariances, pairs;
   4. residual covariances, three or more ordered items; 5. `parallel=`
 - **Files:** R/lav_predict.R, man/lavPredict.Rd
-- **Size:** about 930 lines
+- **Size:** about 1000 lines, and a script with tests
 - **Needs:** none
 - **Source in the fork:** pull requests 5, 7, 10, 13
 - **State:** draft in the fork: pull request 37, branch
   `upstream-u28-newton`. Its target is `original`: only for a review,
   never merge it
 - **Note:** The maintainer has seen the first version of the five commits and wants
-  a pull request. The draft addresses the remarks. The default
-  stays "bfgs"; the accuracy of the EAP scores (U24) and infinite ML scores (U25)
-  are not a part of it.
+  a pull request. The draft addresses the remarks: five commits, and one
+  with tests. The default stays "bfgs"; the accuracy of the EAP scores (U24) and
+  infinite ML scores (U25) are not a part of it.
 
 The description is in the draft pull request.
 
@@ -982,6 +989,160 @@ Draft:
 
 > The model argument is now evaluated in the environment of the caller, so
 > that paste0(), list elements, and calls inside functions work.
+
+### U39 two-level ML: the maximum of the likelihood
+
+A level that is saturated is fixed at the values of the saturated model, which
+is not the maximum of the likelihood if there is a model for the other level.
+With nearly singular data, the saturated model itself is not at its maximum.
+
+- **Findings:** N88, N89
+- **Example:** `dev/repro/N89.R`
+- **Commits:** 1. a saturated level: h1 values only as start values; 2. the
+  last step of the EM algorithm of the saturated model
+- **Files:** R/lav_model_estimate.R, R/lav_lavaan_step11_optim.R,
+  R/lav_mvnorm_cluster.R, R/lav_mvnorm_cluster_missing.R
+- **Size:** about 320 lines
+- **Needs:** U23
+- **Source in the fork:** pull request 43
+- **State:** ready to be prepared
+- **Note:** Changes default results: mention it first. In the fork,
+  `lav_fit_by_level.R` was simplified after this change.
+
+Draft:
+
+> optim.fix.saturated = TRUE (the default) kept the parameters of a saturated
+> level at their h1 values. The estimates of one level depend on the model
+> for the other level, so that this was not the ML solution, and difference
+> tests could be negative. The h1 values are now start values; they stay
+> fixed only if all the levels are saturated.
+
+### U40 lavInspect(): ordered items
+
+Several matrices of `lavInspect()` are wrong or not available for ordered
+items.
+
+- **Findings:** N72, N73, N83
+- **Example:** `dev/repro/N83.R`
+- **Commits:** 1. "cov.all": scaling factors; 2. "h1.information"; 3. two
+  levels: "sampstat", "resid", `lavResiduals()`
+- **Files:** R/lav_representation_lisrel.R, R/lav_object_inspect.R,
+  R/lav_object_inspect_sampstat.R, R/lav_residuals.R, R/lav_model_wls_2l_cat.R,
+  R/lav_samplestats_wls_2l_cat.R
+- **Size:** about 370 lines
+- **Needs:** U12
+- **Source in the fork:** pull request 43
+- **State:** ready to be prepared
+
+Draft:
+
+> The covariances of the ordered items with the latent variables in
+> lavInspect(, "cov.all") are now multiplied with the scaling factors. For
+> two-level models with ordered items, the sample statistics and the
+> residuals are available.
+
+### U41 missing = "ml": sampling weights and cases without any observed value
+
+The weights of cases without any observed value are included in the sample
+size, which gives wrong estimates, even if all the weights are 1.
+
+- **Findings:** N115
+- **Example:** `dev/repro/N115.R`
+- **Commits:** one
+- **Files:** R/lav_data.R, R/lav_data_update.R, R/lav_samplestats.R,
+  R/lav_samplestats_gamma.R, R/lav_mvnorm_missing.R, R/lav_mvreg_missing.R,
+  R/lav_scores.R, R/lav_model_information.R
+- **Size:** about 180 lines
+- **Needs:** U02, U30
+- **Source in the fork:** pull request 44
+- **State:** ready to be prepared
+
+Draft:
+
+> Cases without any observed value are still part of the data, but they are
+> not used. Their sampling weights were included in the sample size, so that
+> the estimates were wrong. The results are now the same as without these
+> cases.
+
+### U42 missing = "ml": items that are never observed together
+
+The chi-square is wrong with "ml.x", several groups stop, and the saturated
+model does not always reach its maximum.
+
+- **Findings:** N105, N106, N140
+- **Example:** `dev/repro/N105.R`
+- **Commits:** 1. several groups; 2. "ml.x"; 3. the maximum of the saturated
+  model
+- **Files:** R/lav_mvnorm_missing_h1.R, R/lav_h1_implied.R,
+  R/lav_data_patterns.R, R/lav_test.R, R/lav_data_update.R, R/lav_samplestats.R
+- **Size:** about 140 lines
+- **Needs:** none
+- **Source in the fork:** pull request 44
+- **State:** ready to be prepared
+- **Note:** N146 (degrees of freedom) is not part of it: ask first.
+
+Draft:
+
+> If two variables are never observed together, the chi-square is now
+> computed from the loglikelihoods for "ml.x" and for several groups too, and
+> the EM estimates are used if their loglikelihood is larger.
+
+### U43 several groups with fixed covariates: a group without covariates
+
+An option is changed inside the loop over the groups, so that the results
+depend on the order of the groups.
+
+- **Findings:** N104
+- **Example:** `dev/repro/N104.R`
+- **Commits:** one
+- **Files:** R/lav_samplestats.R, R/lav_data.R, R/lav_residuals.R
+- **Size:** about 90 lines
+- **Needs:** U09
+- **Source in the fork:** pull request 44
+- **State:** ready to be prepared
+
+Draft:
+
+> If the first group had no covariates, the covariates of the other groups
+> were not treated as fixed. The loglikelihood no longer depends on the order
+> of the groups, and conditional.x = TRUE works.
+
+### U44 h1.missing.method = "fiml" with several groups
+
+The saturated model of all the groups together is used for every group.
+
+- **Findings:** N107
+- **Example:** `dev/repro/N107.R`
+- **Commits:** one
+- **Files:** R/lav_h1_implied.R, R/lav_data_update.R, R/lav_samplestats.R
+- **Size:** about 70 lines
+- **Needs:** none
+- **Source in the fork:** pull request 44
+- **State:** ready to be prepared
+- **Note:** Needs the helper functions that select one group (also part of
+  U42).
+
+Draft:
+
+> The saturated two-level model is now fitted to the data of one group at a
+> time.
+
+### U45 messages with a missing number
+
+Some messages do not show the number that they announce, or stop themselves.
+
+- **Findings:** N108
+- **Example:** `dev/repro/N108.R`
+- **Commits:** one
+- **Files:** R/lav_samplestats.R, R/lav_syntax.R, R/lav_tables.R
+- **Size:** about 30 lines
+- **Needs:** none
+- **Source in the fork:** pull request 44
+- **State:** ready to be prepared
+
+Draft:
+
+> Some calls of gettextf() had arguments, but no placeholders.
 
 ## Fixed in both versions
 

@@ -24,7 +24,7 @@ official version moves.
 | [cases.R](cases.R) | 222 fitted models: 23 one-level and 10 two-level models with 49 settings (estimators, missing values, weights, clusters, covariates, groups) | 99 | all outputs are the same in two versions |
 | [scores.R](scores.R) | 372 models with known parameters for `lavPredict()`: a grid of structures and types of items, awkward parameters, random models | 25 | the scores (EBM, ML, EAP) are the same; the EBM scores of eight cases are those of [reference.R](reference.R) |
 | [rules.R](rules.R) | 161 checks with an independent computation or a rule | 48 | the result is right |
-| `../repro/` | 152 examples of known bugs | 0 | the bug does not show |
+| `../repro/` | 163 examples of known bugs | 0 | the bug does not show |
 
 [data.R](data.R) simulates the data, and [outputs.R](outputs.R) collects the
 results of a model: estimates, standard errors, tests, fit measures, implied and
@@ -82,9 +82,9 @@ standard errors, predictions, reliabilities, distances, warnings and errors.
 
 ## State (2026-12-28)
 
-`original` (d9384df1) against `master` (bfccedf6): 2853 outputs of 575 cases are
-different, and `known.csv` explains all of them. `original` breaks 318 rules
-(master: 29).
+`original` (d9384df1) against `master` (d145cde4): 3069 outputs of 578 cases are
+different, and `known.csv` explains all of them. `original` breaks 409 rules
+(master: 14).
 Without the examples, `master` breaks two: N109 and N110.
 
 All bugs that were fixed in the fork are detected in `original` by their
