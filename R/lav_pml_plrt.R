@@ -72,6 +72,8 @@ lav_pml_plrt <- function(lavobject = NULL, lavmodel = NULL, lavdata = NULL,
       lavsamplestats = NULL,
       sample_cov = lav_model_sigma(lavmodel),
       sample_mean = lav_model_mu(lavmodel),
+      # (without them, the slopes of the covariates would be zero)
+      sample_slopes = if (lavmodel@conditional.x) lav_model_pi(lavmodel),
       sample_th = lav_model_th(lavmodel),
       sample_th_idx = lavsamplestats@th.idx
     )

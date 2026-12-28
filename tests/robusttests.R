@@ -469,3 +469,42 @@ near(lavScores(fit), jacobian(loglik_pairs, coef(fit)), 1e-5)
 # not available: covariates and numeric variables, if conditional.x = TRUE
 fails(sem("f =~ u1 + u2 + y4 \n f ~ z", Data, estimator = "PML",
           ordered = c("u1", "u2")), "not available (yet) for models with")
+
+## estimator = "PML": the test statistic with covariates --------------------
+
+pml <- function(model, shift = 0, scale = 1, ...) {
+  sem(model, transform(Data[1:120, ], z = shift + scale * z),
+      estimator = "PML", ordered = c("u1", "u2", "u3"), baseline = FALSE, ...)
+}
+model <- "f =~ u1 + u2 + u3 \n f ~ z"
+fit <- pml(model)
+test <- unlist(fit@test[[2]][c("stat", "df")])
+# the origin and the unit of the covariate do not matter
+near(unlist(pml(model, 2, 3)@test[[2]][c("stat", "df")]), test, 0.01)
+# the mean of the unadjusted statistic, df / scaling factor, is the trace of
+# U Gamma: the saturated model, evaluated at the moments of the model
+saturated <- "u1 ~~ %f*u2 + %f*u3 \n u2 ~~ %f*u3
+  u1 ~ %f*z \n u2 ~ %f*z \n u3 ~ %f*z
+  u1 | %f*t1 + %f*t2 \n u2 | %f*t1 + %f*t2 \n u3 | %f*t1 + %f*t2"
+moments <- lavInspect(fit, "implied")
+values <- c(moments$res.cov[lower.tri(diag(3))], moments$res.slopes,
+            moments$res.th)
+saturated <- do.call(sprintf, c(gsub("%f", "start(%f)", saturated),
+                                as.list(values)))
+free <- pml(saturated, test = "none", se = "none")
+at0 <- pml(saturated, test = "none", se = "none", optim.method = "none",
+           optim.force.converged = TRUE)
+near(coef(at0), values, 1e-5)
+H <- lavInspect(at0, "information.observed")
+G <- solve(H) %*% lavInspect(at0, "information.first.order") %*% solve(H)
+D <- jacobian(function(x) {
+  R <- x[10] * tcrossprod(c(1, x[1:2]))
+  c(R[lower.tri(R)], c(1, x[1:2]) * x[3], x[4:9])
+}, coef(fit))
+UG <- (H - H %*% D %*% solve(t(D) %*% H %*% D, t(D) %*% H)) %*% G
+lr <- 2 * (free@optim$logl - fit@optim$logl)
+near(test[["df"]] * lr / test[["stat"]], sum(diag(UG)), 0.1)
+# restricted thresholds (computed by another function)
+model <- paste(model, "\n u1 | a*t1 + t2 \n u2 | a*t1 + t2")
+near(unlist(pml(model, 0, 3)@test[[2]][c("stat", "df")]),
+     unlist(pml(model)@test[[2]][c("stat", "df")]), 0.01)
