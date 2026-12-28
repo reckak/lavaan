@@ -64,7 +64,8 @@ only behind; if not, the branch is **not merged**, so stop and ask.
 - `master` and `original`. `original` is always listed by
   `git branch --merged origin/master`: exclude it from every list;
 - `upstream-` branches before the official version has decided about them;
-- branches that are linked from outside: `faster-lavpredict-newton-split`;
+- branches that are linked from outside: `faster-lavpredict-newton-split`,
+  `faster-fiml-information`, `fiml-robust-fit-once`;
 - branches that are checked out in a worktree of another session;
 - anything that is not merged, without asking.
 
