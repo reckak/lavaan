@@ -2531,6 +2531,40 @@ Upstream-Checked: d9384df1 (2026-12-28), example
 Note: the man page restricts the option to least squares, PML and MML; at least a
   message is needed
 
+ID: N120
+Title: optim_method = "newton", three or more ordered items with residual covariances:
+  the simulated probability of extremely improbable answers is zero
+Type: wrong result
+Area: lavPredict: ordered data
+Functions: lav_predict_batch_ghk, lav_predict_eta_ebm_ml
+Impact: the case is left to BFGS without a warning, and BFGS is wrong (N112): 1.69
+  instead of 1.18
+Trigger: loadings above 0.99, contradictory answers within a block
+Repro: dev/repro/N120.R
+Fork: open
+Upstream: absent
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U28
+Note: solved in the draft of U28: probabilities on the log scale, and a warning if a
+  case is left to BFGS
+
+ID: N121
+Title: optim_method = "newton": the criterion for convergence depends on the units of
+  the factor
+Type: wrong result
+Area: lavPredict: ordered data
+Functions: lav_predict_batch_newton
+Impact: 1.80 instead of 1.91 SD for a factor variance of 1e-10
+Trigger: a factor variance below 1e-7
+Repro: dev/repro/N121.R
+Fork: open
+Upstream: absent
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U28
+Note: solved in the draft of U28 with the Newton decrement. The draft has more
+  corrections of the same functions: covariance matrices that can not be used, the
+  Hessian of the simulated probabilities, a missing covariate in the first row
+
 ID: N140
 Title: missing = "ml", two strongly related items that are never observed together: the
   saturated model does not reach its maximum
