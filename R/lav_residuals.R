@@ -950,10 +950,16 @@ lav_residuals <- function(object, type = "raw", h1 = TRUE,
     add_labels = add_labels, add_class = add_class,
     drop_list_single_group = FALSE
   )
-  est_list <- lav_inspect_implied(object,
-    add_labels = add_labels, add_class = add_class,
-    drop_list_single_group = FALSE
-  )
+  # two levels, categorical: the statistics (and their positions)
+  pos_2l <- lav_residuals_pos_2l_cat(object)
+  if (is.null(pos_2l)) {
+    est_list <- lav_inspect_implied(object,
+      add_labels = add_labels, add_class = add_class,
+      drop_list_single_group = FALSE
+    )
+  } else {
+    est_list <- lav_residuals_implied_2l_cat(object, obs_list, pos_2l)
+  }
   # blocks
   nblocks <- length(obs_list)
 
@@ -1032,8 +1038,8 @@ lav_residuals <- function(object, type = "raw", h1 = TRUE,
       # and est (like the intercepts), so the slope residual is in the
       # standardized metric. For categorical endogenous variables s.y = 1
       # (unit-variance latent response), so the factor reduces to s.x.
-      # (a group without covariates has no slopes)
-      if (condx_flag && lavmodel@nexo[b] > 0L) {
+      # (no slopes for a group, or a level, without covariates)
+      if (condx_flag && !is.null(obs_list[[b]][["res.slopes"]])) {
         s_x <- sqrt(diag(obs_list[[b]][["cov.x"]]))
         scale_sl <- outer(1 / sqrt(var_obs), s_x) # [j, k] = s.x[k] / s.y[j]
         obs_list[[b]][["res.slopes"]] <-
@@ -1357,7 +1363,7 @@ lav_residuals_acov_names <- function(object, acov_res = NULL) {
           pos <- as.vector(x)
           lab <- paste0(rownames(x)[as.vector(row(x))], "~",
                         colnames(x)[as.vector(col(x))])
-        } else if (el == "th.se") {
+        } else if (el %in% c("th.se", "res.th.se")) {
           pos <- as.vector(x)
           lab <- names(x)
         } else {
@@ -1450,6 +1456,47 @@ lav_residuals_delta <- function(object) {
     )
   }
   mm_delta
+}
+
+# two levels + categorical data: the positions of the elements of the output of
+# lavInspect(, "sampstat") in the vector of sample statistics of their group
+# (WLS.obs), as a list per block; see lav_m07_stat_pos()
+lav_residuals_pos_2l_cat <- function(object) {
+  lavmodel <- object@Model
+  if (!lavmodel@categorical || object@Data@nlevels == 1L) {
+    return(NULL)
+  }
+  cov_h1 <- object@h1$implied$cov
+  out <- lapply(seq_len(object@Data@ngroups), function(g) {
+    lav_m07_stat_pos(lavmodel, g = g, nw = nrow(cov_h1[[2L * g - 1L]]),
+                     nb = nrow(cov_h1[[2L * g]]))
+  })
+  do.call(c, out)
+}
+
+# two levels + categorical data: replace the observed statistics by the
+# model-implied statistics that are compared with them by the estimator
+# (WLS.est). lavInspect(, "implied") can not be used: the statistics of both
+# levels are on the scale where the ordinal variables have a unit variance at
+# the within level
+lav_residuals_implied_2l_cat <- function(object, obs_list, pos) {
+  wls_est <- lav_m07_wls_est(object@Model)
+  nms <- if (object@Model@conditional.x) {
+    c(cov = "res.cov", mean = "res.int", th = "res.th", slopes = "res.slopes")
+  } else {
+    c(cov = "cov", mean = "mean", th = "th")
+  }
+  for (b in seq_along(obs_list)) {
+    est_g <- wls_est[[(b + 1L) %/% 2L]]
+    for (el in names(nms)) {
+      pos_el <- pos[[b]][[el]]
+      free <- which(pos_el > 0L)
+      if (length(free) > 0L && !is.null(obs_list[[b]][[nms[el]]])) {
+        obs_list[[b]][[nms[el]]][free] <- est_g[pos_el[free]]
+      }
+    }
+  }
+  obs_list
 }
 
 # return ACOV as list per group
@@ -1595,7 +1642,11 @@ lav_residuals_acov <- function(object, type = "raw", z_type = "standardized",
 
       # correct ACOV.res for type = "cor.bentler" or type = "cor.bollen"
       if (type == "cor.bentler") {
-        if (lavmodel@categorical) {
+        if (lavmodel@categorical && lavdata@nlevels > 1L) {
+          cor_mat[[g]] <- lav_residuals_cor_jacobian_2l_cat(
+            object, sampstat, type, g = g, n = nrow(acov_obs[[g]])
+          )
+        } else if (lavmodel@categorical) {
           mixed_or_condx <- lavmodel@conditional.x ||
             length(unlist(lavmodel@num.idx)) > 0L
           if (mixed_or_condx) {
@@ -1656,7 +1707,11 @@ lav_residuals_acov <- function(object, type = "raw", z_type = "standardized",
           cor_mat[[g]] <- gg
         } # continuous
       } else if (type == "cor.bollen") {
-        if (lavmodel@categorical) {
+        if (lavmodel@categorical && lavdata@nlevels > 1L) {
+          cor_mat[[g]] <- lav_residuals_cor_jacobian_2l_cat(
+            object, sampstat, type, g = g, n = nrow(acov_obs[[g]])
+          )
+        } else if (lavmodel@categorical) {
           mixed_or_condx <- lavmodel@conditional.x ||
             length(unlist(lavmodel@num.idx)) > 0L
           if (mixed_or_condx) {
@@ -1953,6 +2008,37 @@ lav_residuals_cor_jacobian_ml <- function(object, sampstat, type, g = 1L) {
   do.call(lav_mat_bdiag, block_jac)
 }
 
+# the same for two levels + categorical data (n: the number of statistics of
+# the group). The thresholds are not rescaled; the (within) variances of the
+# ordinal variables are fixed
+lav_residuals_cor_jacobian_2l_cat <- function(object, sampstat, type, g = 1L,
+                                              n = 0L) {
+  pos <- lav_residuals_pos_2l_cat(object)
+  condx <- object@Model@conditional.x
+  jac <- diag(n)
+  for (b in 2L * g - 1:0) {
+    pos_b <- pos[[b]]
+    cov_b <- sampstat[[b]][[if (condx) "res.cov" else "cov"]]
+    ss <- 1 / sqrt(diag(cov_b))
+    idx <- which(pos_b$mean > 0L)
+    jac[cbind(pos_b$mean, pos_b$mean)[idx, , drop = FALSE]] <- ss[idx]
+    if (!is.null(pos_b$slopes)) {
+      s_x <- sqrt(diag(sampstat[[b]][["cov.x"]]))
+      idx <- as.vector(pos_b$slopes)
+      jac[cbind(idx, idx)] <- as.vector(outer(ss, s_x))
+    }
+    pos_cov <- lav_mat_vech(pos_b$cov)
+    free <- which(pos_cov > 0L)
+    cov_jac <- if (type == "cor.bentler") {
+      diag(lav_mat_vech(tcrossprod(ss)), nrow = length(pos_cov))
+    } else {
+      lav_deriv_cov2cor_b(cov_b)
+    }
+    jac[pos_cov[free], pos_cov[free]] <- cov_jac[free, free]
+  }
+  jac
+}
+
 # return resList with 'se' values for each residual
 lav_residuals_se <- function(object, type = "raw", z_type = "standardized",
                              h1_acov = "unstructured",
@@ -1991,8 +2077,17 @@ lav_residuals_se <- function(object, type = "raw", z_type = "standardized",
     diag_acov[!is.finite(diag_acov)] <- NA
     diag_acov[diag_acov < 0] <- NA
 
-    # categorical
-    if (lavmodel@categorical) {
+    # categorical -- multilevel
+    if (lavmodel@categorical && lavdata@nlevels > 1L) {
+      for (b in 2L * g - 1:0) {
+        se_list[[b]] <- lav_residuals_se_2l_cat(object,
+          pos = lav_residuals_pos_2l_cat(object)[[b]], b = b,
+          se = sqrt(diag_acov), add_class = add_class, add_labels = add_labels
+        )
+      }
+
+      # categorical
+    } else if (lavmodel@categorical) {
       conditional_x <- lavmodel@conditional.x
       nexo <- if (conditional_x) lavmodel@nexo[g] else 0L
       # endogenous variables only (res.cov is over the endogenous ov);
@@ -2187,6 +2282,59 @@ lav_residuals_se <- function(object, type = "raw", z_type = "standardized",
   } # g
 
   se_list
+}
+
+# the standard errors of block b for two levels + categorical data; se: the
+# standard errors of all the statistics of the group
+lav_residuals_se_2l_cat <- function(object, pos, b = 1L, se = numeric(0L),
+                                    add_class = FALSE, add_labels = FALSE) {
+  vnames <- object@pta$vnames
+  condx <- object@Model@conditional.x
+  y_names <- if (condx) vnames$ov.nox[[b]] else vnames$ov[[b]]
+  # not a statistic: fixed at zero or one
+  get_se <- function(pos, fixed = as.numeric(NA)) {
+    out <- pos + fixed
+    out[pos > 0L] <- se[pos[pos > 0L]]
+    out
+  }
+  # (as for a single level: zero for a fixed variance)
+  cov_se <- get_se(pos$cov, 0)
+  mean_se <- get_se(pos$mean)
+  th_se <- get_se(pos$th)
+  if (add_labels) {
+    dimnames(cov_se) <- list(y_names, y_names)
+    names(mean_se) <- y_names
+    names(th_se) <- vnames$th[[b]]
+  }
+  if (add_class) {
+    class(cov_se) <- c("lavaan.matrix.symmetric", "matrix")
+    class(mean_se) <- class(th_se) <- c("lavaan.vector", "numeric")
+  }
+  if (!condx) {
+    return(list(cov.se = cov_se, mean.se = mean_se, th.se = th_se))
+  }
+  out <- list(res.cov.se = cov_se, res.int.se = mean_se, res.th.se = th_se)
+  if (is.null(pos$slopes)) {
+    return(out)
+  }
+  slopes_se <- get_se(pos$slopes)
+  nexo <- ncol(slopes_se)
+  covx_se <- matrix(as.numeric(NA), nexo, nexo)
+  meanx_se <- rep(as.numeric(NA), nexo)
+  if (add_labels) {
+    x_names <- vnames$ov.x[[b]]
+    dimnames(slopes_se) <- list(y_names, x_names)
+    dimnames(covx_se) <- list(x_names, x_names)
+    names(meanx_se) <- x_names
+  }
+  if (add_class) {
+    class(slopes_se) <- c("lavaan.matrix", "matrix")
+    class(covx_se) <- c("lavaan.matrix.symmetric", "matrix")
+    class(meanx_se) <- c("lavaan.vector", "numeric")
+  }
+  c(out, list(
+    res.slopes.se = slopes_se, cov.x.se = covx_se, mean.x.se = meanx_se
+  ))
 }
 
 # return summary statistics (rmr/srmr/crmr) as a list per group
@@ -2436,6 +2584,48 @@ lav_residuals_summary <- function(object, type = c("rmr", "srmr", "crmr"),
     specs
   }
 
+  # two levels + categorical: the columns of a block contain the statistics
+  # that are not fixed (see lav_m07_stat_pos()); a column without any
+  # statistics is omitted
+  categorical_2l_specs <- function(rms_list_b, pos, conditional_x, ty,
+                                   offset = 0L) {
+    prefix <- if (conditional_x) "res." else ""
+    nms <- c(
+      cov = paste0(prefix, "cov"),
+      mean = if (conditional_x) "res.int" else "mean",
+      th = paste0(prefix, "th"),
+      slopes = "res.slopes"
+    )
+    nvar_b <- nrow(pos$cov)
+    specs <- list()
+    for (el in names(nms)) {
+      pos_el <- pos[[el]]
+      if (el == "cov") {
+        pos_el[upper.tri(pos_el)] <- 0L
+      }
+      free <- which(pos_el > 0L)
+      if (length(free) == 0L) {
+        next
+      }
+      pstar <- length(free)
+      if (el == "cov") {
+        # as for a single level: SRMR counts all the variances, CRMR none
+        pstar <- nvar_b * (nvar_b + if (ty == "crmr") -1L else 1L) / 2L
+      }
+      specs[[nms[[el]]]] <- list(
+        stats = as.numeric(rms_list_b[[nms[[el]]]])[free],
+        lidx = pos_el[free], pstar = pstar, offset = offset
+      )
+    }
+    specs[["total"]] <- list(
+      stats = unlist(lapply(specs, `[[`, "stats")),
+      lidx = unlist(lapply(specs, `[[`, "lidx")),
+      pstar = sum(vapply(specs, `[[`, numeric(1L), "pstar")),
+      offset = offset
+    )
+    specs
+  }
+
   # build one summary table from a list of column specs, slicing the block's
   # ACOV (block_acov) with the (local) indices stored in each spec
   finalize_block_table <- function(specs, block_acov, ty) {
@@ -2468,11 +2658,13 @@ lav_residuals_summary <- function(object, type = c("rmr", "srmr", "crmr"),
   # that cross-group covariance). The bdiag path remains as a fallback only.
   combine_specs_table <- function(block_specs_ty, block_acov_ty, full_acov,
                                   ty) {
-    col_names <- names(block_specs_ty[[1]])
+    # (two levels, categorical: a column may be missing in some blocks)
+    col_names <- unique(unlist(lapply(block_specs_ty, names)))
+    col_names <- c(setdiff(col_names, "total"), intersect(col_names, "total"))
     cols <- lapply(col_names, function(cn) {
       stats <- unlist(lapply(block_specs_ty, function(bs) bs[[cn]]$stats))
       pstar <- sum(vapply(
-        block_specs_ty, function(bs) bs[[cn]]$pstar, numeric(1)
+        block_specs_ty, function(bs) sum(bs[[cn]]$pstar), numeric(1)
       ))
       acov <- NULL
       if (se || unbiased) {
@@ -2538,7 +2730,22 @@ lav_residuals_summary <- function(object, type = c("rmr", "srmr", "crmr"),
       block_acov[[ty]] <- vector("list", lavmodel@nblocks)
     }
     offset <- 0L
-    for (b in seq_len(lavmodel@nblocks)) {
+    pos_2l <- lav_residuals_pos_2l_cat(object)
+    n_2l <- lengths(object@SampleStats@WLS.obs)
+    for (b in seq_along(pos_2l)) {
+      g <- (b + 1L) %/% 2L
+      for (ty in type) {
+        est_b <- switch(ty,
+          rmr = rmr_list[[b]], srmr = srmr_list[[b]], crmr = crmr_list[[b]]
+        )
+        block_specs[[ty]][[b]] <- categorical_2l_specs(
+          est_b, pos_2l[[b]], conditional_x, ty,
+          offset = sum(n_2l[seq_len(g - 1L)])
+        )
+        block_acov[[ty]][b] <- list(get_se_list(ty)[[g]])
+      }
+    }
+    for (b in if (is.null(pos_2l)) seq_len(lavmodel@nblocks)) {
       g <- (b - 1L) %/% lavdata@nlevels + 1L
       l <- (b - 1L) %% lavdata@nlevels + 1L
       if (l == 1L) {

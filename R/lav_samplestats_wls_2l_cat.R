@@ -48,13 +48,15 @@ lav_samp_wls_2l_cat <- function(lavsamplestats = NULL,
       res.cov = vector("list", ngroups * nlevels),
       res.int = vector("list", ngroups * nlevels),
       res.slopes = vector("list", ngroups * nlevels),
+      res.th = vector("list", ngroups * nlevels),
       cov.x = vector("list", ngroups * nlevels),
       mean.x = vector("list", ngroups * nlevels)
     )
   } else {
     h1_implied <- list(
       cov = vector("list", ngroups * nlevels),
-      mean = vector("list", ngroups * nlevels)
+      mean = vector("list", ngroups * nlevels),
+      th = vector("list", ngroups * nlevels)
     )
   }
 
@@ -176,6 +178,14 @@ lav_samp_wls_2l_cat <- function(lavsamplestats = NULL,
     mu_w1[!between_flag] <- m07$MU[!between_flag]
     w_pos <- (g - 1) * nlevels + 1L
     b_pos <- (g - 1) * nlevels + 2L
+    # the thresholds are part of the between level, and zero at the within
+    # level, as in the model; continuous variables: minus the mean
+    th_w <- unlist(lapply(seq_along(ov_types), function(p) {
+      if (ov_types[p] == "ordered") 0 * m07$TH[[p]] else -mu_w1[p]
+    }))
+    th_b <- unlist(lapply(b_idx, function(p) {
+      if (ov_types[p] == "ordered") m07$TH[[p]] else -m07$MU[p]
+    }))
     if (conditional_x) {
       h1_implied$cov[[w_pos]] <- m07$SIGMA.W
       h1_implied$cov[[b_pos]] <-
@@ -190,6 +200,8 @@ lav_samp_wls_2l_cat <- function(lavsamplestats = NULL,
       h1_implied$res.slopes[[w_pos]] <- m07$SLOPES.W
       h1_implied$res.slopes[[b_pos]] <-
         m07$SLOPES.B[b_idx, , drop = FALSE]
+      h1_implied$res.th[[w_pos]] <- th_w
+      h1_implied$res.th[[b_pos]] <- th_b
       # observed covariate moments (within: observation level; between:
       # cluster level), with the covariate names as dimnames
       if (!is.null(x_w)) {
@@ -219,6 +231,8 @@ lav_samp_wls_2l_cat <- function(lavsamplestats = NULL,
         m07$SIGMA.B[b_idx, b_idx, drop = FALSE]
       h1_implied$mean[[w_pos]] <- mu_w1
       h1_implied$mean[[b_pos]] <- m07$MU[b_idx]
+      h1_implied$th[[w_pos]] <- th_w
+      h1_implied$th[[b_pos]] <- th_b
     }
   }
 
