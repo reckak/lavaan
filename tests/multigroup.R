@@ -162,6 +162,18 @@ fit <- sam(blocks(dQuote(schools, FALSE), 2:1, model), HolzingerSwineford1939,
 near(coef(fit), unlist(lapply(single, coef)), 1e-03)
 near(sam_se(fit), unlist(lapply(single, sam_se)), 1e-03)
 
+# standard errors with a correction for small samples (per equation)
+HS <- HolzingerSwineford1939
+HS$g <- ifelse(HS$school == "Pasteur", 7, 5)
+model <- c("x1 ~ x2 + x3 \n x4 ~ x1 \n", "x1 ~ x2 \n x4 ~ x1 + x5 \n")
+fit <- sem(blocks(c(7, 5), 2:1, model), HS, group = "g", estimator = "MLR",
+           information.meat.hc = "HC3")
+single <- lapply(1:2, function(g) {
+  sem(model[g], HS[HS$g == c(7, 5)[g], ], estimator = "MLR",
+      information.meat.hc = "HC3", meanstructure = TRUE)
+})
+near(sam_se(fit), unlist(lapply(single, sam_se)), 1e-06)
+
 ## two-level models: the levels of a group do not depend on the other groups --
 
 two_level <- function(within, between) {
@@ -284,3 +296,25 @@ for (l in 1:2) {
 level_check("fw ~ x + z", "fb ~ w + x", c(y, "x", "z"),
             c(y, "x", "w"), fixed.x = FALSE)
 level_check("fw ~ z", "fb ~ w", c(y, "z"), c(y, "w"), fixed.x = TRUE)
+# the four variables have the same values at the between level: the covariance
+# matrix of the saturated level is singular, but it is never indefinite
+set.seed(2)
+j <- rep(1:40, 5)
+u <- rnorm(40, 0, 0.7)
+f <- rnorm(200)
+g <- rnorm(200)
+Data4 <- data.frame(cluster = j)
+for (i in 1:4) {
+  Data4[[paste0("y", i)]] <- u[j] + c(1, 0.8, 0.9, 0.7)[i] * f +
+    (i < 3) * 0.5 * g + rnorm(200, 0, 0.8)
+}
+within <- "level: 1 \n fw =~ y1 + y2 + y3 + y4 \n level: 2 \n"
+fit <- suppressWarnings(sem(paste(within, "
+  y1 ~~ y1 + y2 + 0*y3 + 0*y4 \n y2 ~~ y2 + 0*y3 + 0*y4 \n y3 ~~ y3 + y4
+  y4 ~~ y4"), Data4, cluster = "cluster", se = "none"))
+other <- suppressWarnings(sem(paste(within, saturated(c(y, "y4"), 2)), Data4,
+                              cluster = "cluster", se = "none",
+                              baseline = FALSE, fit.by.level = FALSE))
+result <- fitMeasures(fit, "chisq", level = 1)
+near(result, fitMeasures(other, "chisq"), 0.01)
+stopifnot(result > 3)
