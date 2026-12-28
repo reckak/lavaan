@@ -275,6 +275,55 @@ rule_weights <- function(model, ..., test = FALSE, tolerance = 1e-4) {
   out
 }
 
+# all test statistics of a fitted model, also the scaled ones
+all_tests <- function(fit) {
+  unlist(lapply(lavInspect(fit, "test"), function(t) t[c("stat", "df")]))
+}
+
+# frequency weights are the same as replicated rows: also the weight matrices,
+# the scaled tests and the robust standard errors (not for the default ones of
+# estimator ML: there they are always sampling weights)
+rule_frequency <- function(model, ..., errors = TRUE, tolerance = 1e-3) {
+  a <- quiet_fit(model, bench_data("one"), sampling.weights = "k",
+                 sampling.weights.normalization = "none",
+                 sampling.weights.type = "frequency", ...)
+  b <- quiet_fit(model, bench_data("one_replicated"), ...)
+  out <- list(
+    estimates = check(apart(estimates(a), estimates(b)), tolerance),
+    tests = check(apart(all_tests(a), all_tests(b)), tolerance))
+  if (errors) {
+    out$`standard errors` <- check(apart(estimates(a, "se"),
+                                         estimates(b, "se")), tolerance)
+  }
+  out
+}
+
+# the origin of the covariates does not change the tests
+rule_origin <- function(model, data, covariates, ...) {
+  d <- e <- bench_data(data)
+  e[covariates] <- d[covariates] + 3
+  list(tests = check(apart(all_tests(quiet_fit(model, d, ...)),
+                           all_tests(quiet_fit(model, e, ...))), 1e-2))
+}
+
+# scaled tests and difference tests do not depend on conditional.x (one level:
+# not the test of Satorra and Bentler, with another Gamma matrix)
+rule_scaled_condx <- function(model, restricted, data, sb = FALSE, ...) {
+  tests <- function(conditional_x) {
+    fit <- lapply(c(model, restricted), quiet_fit, bench_data(data),
+                  estimator = "MLR", conditional.x = conditional_x, ...)
+    lrt <- function(method, ...) {
+      lavTestLRT(fit[[1]], fit[[2]], method = method, ...)[2, "Chisq diff"]
+    }
+    c(sb = if (sb) lavTest(fit[[1]], "satorra.bentler")$satorra.bentler$stat,
+      lrt2000 = lrt("satorra.2000", scaled.shifted = FALSE),
+      lrt2010 = lrt("satorra.bentler.2010"))
+  }
+  a <- tests(TRUE)
+  list(finite = check(sum(!is.finite(a) | a <= 0), 0.5),
+       tests = check(apart(a, tests(FALSE)), 1e-2))
+}
+
 # with ML, conditional.x = TRUE and FALSE are the same model
 rule_condx <- function(model, data, ...) {
   a <- quiet_fit(model, bench_data(data), conditional.x = TRUE, ...)
@@ -529,6 +578,27 @@ rule_cases <- function() {
   }
   add("weights.ULSMV.x", TRUE, "rule_weights", u[["mimic"]],
       estimator = "ULSMV", ordered = paste0("u", 1:6), tolerance = 1e-3)
+  add("frequency.SB", TRUE, "rule_frequency", one[["mimic"]],
+      test = "satorra.bentler", errors = FALSE)
+  add("frequency.FMG", FALSE, "rule_frequency", one[["cfa1b"]],
+      test = "peba4", group = "g", errors = FALSE)
+  add("frequency.corWLS", FALSE, "rule_frequency", one[["mimic"]],
+      estimator = "WLS", correlation = TRUE)
+  add("frequency.corULS", FALSE, "rule_frequency", one[["mimic"]],
+      estimator = "ULS", correlation = TRUE, se = "robust.sem",
+      test = "satorra.bentler")
+  add("frequency.mixedPML", FALSE, "rule_frequency",
+      "f1 =~ u1 + y2 + u3 + y4", estimator = "PML",
+      ordered = c("u1", "u3"), baseline = FALSE)
+  # tests
+  add("origin.PML", FALSE, "rule_origin", u[["direct1"]], "one",
+      c("x", "z"), estimator = "PML", ordered = paste0("u", 1:3),
+      baseline = FALSE)
+  add("scaled.condx", FALSE, "rule_scaled_condx", one[["mimic"]],
+      sub("y2 + y3", "a*y2 + a*y3", one[["mimic"]], fixed = TRUE), "one")
+  add("scaled.condx.two", FALSE, "rule_scaled_condx", two[["two_x"]],
+      sub("y2 + y3", "a*y2 + a*y3", two[["two_x"]], fixed = TRUE), "two",
+      sb = TRUE, cluster = "id")
   # conditional.x
   for (m in c("mimic", "direct", "path", "outcome", "predictor", "growth")) {
     add(paste0("condx.", m), m %in% c("direct", "outcome"), "rule_condx",
