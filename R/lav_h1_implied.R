@@ -223,9 +223,18 @@ lav_h1_implied_logl <- function(lavdata = NULL,
         #                 lavpartable$lhs == lavpartable$rhs)
         # lavpartable$lower[var.idx] <- 1e-05
 
-        lavpartable <- lav_pt_unrestricted_chol(
-          lavdata = lavdata,
-          lavoptions = lavoptions, lavpta = lavpta
+        # only for this group
+        lavdata_g <- lav_data_select_group(lavdata, g)
+        lavsamplestats_g <- lav_samp_select_group(lavsamplestats, g)
+        lavpta_g <- lavpta
+        if (!is.null(lavpta)) {
+          lavpta_g$vnames$ov <-
+            lavpta$vnames$ov[(g - 1L) * nlevels + seq_len(nlevels)]
+        }
+
+        lavpartable_g <- lav_pt_unrestricted_chol(
+          lavdata = lavdata_g,
+          lavoptions = lavoptions, lavpta = lavpta_g
         )
 
         lavoptions2 <- lavoptions
@@ -248,10 +257,10 @@ lav_h1_implied_logl <- function(lavdata = NULL,
         # FIT <- lavaan(lavpartable, slot_options = lavoptions2,
         #          slot_sample_stats = lavsamplestats,
         #          slot_data = lavdata, sloth1 = lavh1)
-        fit <- lavaan(lavpartable,
+        fit <- lavaan(lavpartable_g,
           slot_options = lavoptions2,
-          slot_sample_stats = lavsamplestats,
-          slot_data = lavdata,
+          slot_sample_stats = lavsamplestats_g,
+          slot_data = lavdata_g,
           warn = FALSE
         )
         out_1 <- list(
