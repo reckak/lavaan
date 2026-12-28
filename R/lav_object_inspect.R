@@ -3964,7 +3964,7 @@ lav_inspect_mdist2 <- function(object, type = "resid", squared = TRUE,
 # N versus N-1 (or N versus N-G in the multiple group setting)
 # Changed 0.5-15: suggestion by Mark Seeto
 lav_inspect_ntotal <- function(object) {
-  if (object@Options$estimator %in% c("ML", "PML", "FML", "catML") &&
+  if (object@Options$estimator %in% c("ML", "PML", "FML", "MML", "catML") &&
     object@Options$likelihood %in% c("default", "normal")) {
     n <- object@SampleStats@ntotal
   } else {
