@@ -164,6 +164,17 @@ large <- quiet(fit_1(two_level("fw =~ y1 + y2 + y3 + y4", sat_4), Sing,
 stopifnot(fitMeasures(large, "logl") > fitMeasures(small, "logl") - 1e-04,
           quiet(lavTestLRT(small, large))[2, "Chisq diff"] >= 0)
 
+## one level: h1.information ------------------------------------------------
+
+# DWLS: the inverse of the variances (the diagonal of Gamma) of the thresholds
+# and the polychoric correlations
+HS <- HolzingerSwineford1939
+HS[paste0("x", 1:4)] <- lapply(HS[paste0("x", 1:4)], cut, 3, labels = FALSE)
+fit <- cfa("f =~ x1 + x2 + x3 + x4", HS, ordered = TRUE)
+info <- lavInspect(fit, "h1.information")
+near(info, diag(1 / diag(lavInspect(fit, "gamma"))), 1e-08)
+stopifnot(identical(colnames(info), colnames(lavInspect(fit, "gamma"))))
+
 ## one level: cov.all, cor.all ----------------------------------------------
 
 # the covariances of the items with the factors, if the scaling factors (delta)

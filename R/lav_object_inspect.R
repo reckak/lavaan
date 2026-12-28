@@ -2814,6 +2814,11 @@ lav_inspect_h1_info <- function(object,
     lavh1          = object@h1,
     lavoptions     = object@Options)
 
+  # DWLS, ULS: only the diagonal of a diagonal matrix
+  return_value <- lapply(return_value, function(x) {
+    if (is.matrix(x)) x else diag(as.numeric(x), nrow = length(x))
+  })
+
   # inverted? (NOT USED)
   # if(inverted) {
   #    return.value <- lapply(return.value, solve) # FIXME: handle errors...
