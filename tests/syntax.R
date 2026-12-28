@@ -107,3 +107,49 @@ unknown$g[1:3] <- NA
 fit <- quiet(cfaList(model, list(first, absent, extra, unknown), group = "g"))
 stopifnot(fit@meta$ok == c(TRUE, FALSE, FALSE, TRUE))
 near(coef(fit)[, 4], direct(unknown[-(1:3), ], c("G", "P")), 1e-04)
+
+## sample statistics for multiple groups are matched by name ----------------
+
+split_data <- split(HS[y], HS$g)
+stats <- list(sample.cov = lapply(split_data, cov),
+              sample.mean = lapply(split_data, colMeans),
+              sample.nobs = sapply(split_data, nrow))
+model <- "f =~ x1 + x2 + x3 + x4"
+label <- c("P", "G")
+raw <- cfa(model, HS, group = "g", group.label = label)
+stats_fit <- function(stats, ...) {
+  do.call(cfa, c(list(model, group.label = label), stats, list(...)))
+}
+same_fit <- function(fit, raw) {
+  stopifnot(lavInspect(fit, "group.label") == lavInspect(raw, "group.label"),
+            unlist(lavInspect(fit, "nobs")) == unlist(lavInspect(raw, "nobs")))
+  near(coef(fit), coef(raw), 1e-04)
+  near(fit@test$standard$stat.group, raw@test$standard$stat.group, 1e-03)
+}
+same_fit(stats_fit(stats), raw)
+same_fit(stats_fit(lapply(stats, `[`, label)), raw)
+# every argument has its own order; no group.label: the order of sample.cov
+same_fit(stats_fit(list(sample.cov = stats$sample.cov,
+                        sample.mean = stats$sample.mean[label],
+                        sample.nobs = as.list(stats$sample.nobs))), raw)
+same_fit(cfa(model, sample.cov = stats$sample.cov,
+             sample.mean = stats$sample.mean[label],
+             sample.nobs = stats$sample.nobs[label]),
+         cfa(model, HS, group = "g", group.label = c("G", "P")))
+# the weight matrix
+raw_wls <- cfa(model, HS, group = "g", group.label = label, estimator = "WLS")
+gamma <- lavInspect(raw_wls, "gamma")
+near(coef(stats_fit(stats, estimator = "WLS", NACOV = gamma[2:1],
+                    WLS.V = lapply(gamma[2:1], solve),
+                    sample.cov.rescale = FALSE)),
+     coef(raw_wls), 1e-04)
+# no names: by position; other names: also by position, with a warning
+bare <- lapply(stats, function(x) unname(x[label]))
+same_fit(stats_fit(bare), raw)
+wrong <- lapply(bare, stats::setNames, c("a", "b"))
+stopifnot(grepl("a.*b", message_of(stats_fit(wrong))))
+same_fit(suppressWarnings(stats_fit(wrong)), raw)
+# only some of the names match
+wrong <- lapply(bare, stats::setNames, c("P", "b"))
+stopifnot(inherits(try(suppressWarnings(stats_fit(wrong)), silent = TRUE),
+                   "try-error"))

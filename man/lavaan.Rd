@@ -79,7 +79,18 @@ lavaan(model = NULL, data = NULL, ordered = NULL, aux = NULL,
     residual intercepts). It is recommended to supply these attributes with
     (dim)names, so that they can be matched against the model's internal
     variable order; unnamed attributes are assumed to be in that internal
-    order already.}
+    order already.
+    For a multiple group analysis, the elements of the lists (or vectors)
+    \code{sample_cov}, \code{sample_mean}, \code{sample_th},
+    \code{sample_nobs}, \code{wls_v} and \code{nacov} are matched with the
+    groups by name, if the names are the group labels: the values of
+    \code{group_label} or, without this argument, the names of
+    \code{sample_cov}. Elements without names, or with names that are all
+    different from the group labels (a warning is given), are used in the order
+    of the groups. It is an error if only some of the names are group labels.
+    If \code{sample_cov} is not in the order of \code{group_label}, the
+    statistics without names are assumed to be in the order of
+    \code{sample_cov}.}
 \item{sample_mean}{A sample mean vector. For a multiple group analysis,
     a list with a mean vector for each group.}
 \item{sample_th}{Vector of sample-based thresholds. For a multiple group
