@@ -186,6 +186,8 @@ lav_pml_dploglik_dimplied <- function(
         )
 
         if (scores) {
+          # a pair with a missing value does not contribute
+          sc[is.na(sc)] <- 0
           if (all(ov_types == "numeric") && nexo == 0L) {
             # MU1 + MU2
             scores_1[, c(i, j)] <- scores_1[, c(i, j)] + sc[, c(1, 2)]
@@ -230,7 +232,8 @@ lav_pml_dploglik_dimplied <- function(
           th_y2 = th[th_idx == j],
           sl_y2 = NULL,
           rho = cor_hat[i, j],
-          sigma_correction = TRUE
+          sigma_correction = TRUE,
+          na_zero = TRUE
         )
 
         if (scores) {
@@ -269,7 +272,8 @@ lav_pml_dploglik_dimplied <- function(
           beta_y1 = mu_hat[j],
           th_y2 = th[th_idx == i],
           rho = cor_hat[i, j],
-          sigma_correction = TRUE
+          sigma_correction = TRUE,
+          na_zero = TRUE
         )
 
         if (scores) {

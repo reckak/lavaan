@@ -441,6 +441,16 @@ lav_bvmix_cor_sc_cache <- function(cache = NULL,
       dx_rho = dx_rho
     )
 
+    if (na_zero) {
+      # (no element is removed if it is NULL)
+      out <- lapply(out, function(dx) {
+        if (!is.null(dx)) {
+          dx[is.na(dx)] <- 0
+        }
+        dx
+      })
+    }
+
     return(out)
   })                                        # nolint end
 }
