@@ -2801,9 +2801,10 @@ lav_sam_attenuation <- function(step1 = NULL, fit = NULL,
   # free measurement parameters (joint parameter table with the step-1
   # free indices): the block terms assume a free congeneric one-factor fit
   pt <- step1$PT
-  pt_group <- pt$group
-  if (is.null(pt_group)) {
-    pt_group <- rep(1L, length(pt$lhs))
+  pt_group <- if (is.null(pt$group)) {
+    rep(1L, length(pt$lhs))
+  } else {
+    lav_pt_group_idx(pt)
   }
 
   nblocks <- fit@pta$nblocks

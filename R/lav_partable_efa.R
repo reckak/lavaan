@@ -20,7 +20,7 @@ lav_pt_efa_con <- function(list_1 = NULL,
   # factor covariance matrix of the other groups is either completely free
   # (the default), or completely equal to the one of the first group (both
   # "lv.variances" and "lv.covariances" in group.equal)
-  group_values <- unique(list_1$group[list_1$group > 0L])
+  group_values <- lav_pt_group_values(list_1)
   mg_loadings_flag <- (length(group_values) > 1L &&
     "loadings" %in% group_equal)
   free_lv_var_flag <- !("lv.variances" %in% group_equal)

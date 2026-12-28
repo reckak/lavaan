@@ -13,14 +13,9 @@ lav_pt_labels <- function(partable,
 
   # handle multiple groups
   if ("group" %in% blocks) {
-    if (is.character(partable$group)) {
-      group_label <- unique(partable$group)
-      group_label <- group_label[nchar(group_label) > 0L]
-      ngroups <- length(group_label)
-    } else {
-      ngroups <- lav_pt_ngroups(partable)
-      group_label <- 1:ngroups
-    }
+    # the values can be labels (or numbers) from the model syntax
+    group_label <- lav_pt_group_values(partable)
+    ngroups <- length(group_label)
     if (ngroups > 1L) {
       for (g in 2:ngroups) {
         label[partable$group == group_label[g]] <-
@@ -46,14 +41,14 @@ lav_pt_labels <- function(partable,
       ov_names_nox <- vector("list", length = ngroups)
       for (g in 1:ngroups) {
         ov_names_nox[[g]] <- unique(unlist(
-          lav_pt_vnames(partable, "ov.nox", group = g)))
+          lav_pt_vnames(partable, "ov.nox", group = group_label[g])))
       }
     }
     if ("thresholds" %in% group_equal) {
       ov_names_ord <- vector("list", length = ngroups)
       for (g in 1:ngroups) {
         ov_names_ord[[g]] <- unique(unlist(
-          lav_pt_vnames(partable, "ov.ord", group = g)))
+          lav_pt_vnames(partable, "ov.ord", group = group_label[g])))
       }
     }
     if ("means" %in% group_equal ||
@@ -62,7 +57,7 @@ lav_pt_labels <- function(partable,
       lv_names <- vector("list", length = ngroups)
       for (g in 1:ngroups) {
         lv_names[[g]] <- unique(unlist(
-          lav_pt_vnames(partable, "lv", group = g)))
+          lav_pt_vnames(partable, "lv", group = group_label[g])))
       }
     }
 
@@ -77,7 +72,7 @@ lav_pt_labels <- function(partable,
     in_group_names <- function(names_list) {
       out <- logical(length(partable$lhs))
       for (g in seq_len(ngroups)) {
-        out[partable$group == g &
+        out[partable$group == group_label[g] &
           partable$lhs %in% names_list[[g]]] <- TRUE
       }
       out

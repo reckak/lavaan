@@ -165,9 +165,10 @@ lav_rescale_prep <- function(lavoptions = NULL, lavdata = NULL,
 lav_rescale_mono <- function(lavpartable = NULL, cj = NULL) {
   n <- length(lavpartable$lhs)
   mono <- rep(1.0, n)
-  group <- lavpartable$group
-  if (is.null(group)) {
-    group <- rep(1L, n)
+  group <- if (is.null(lavpartable$group)) {
+    rep(1L, n)
+  } else {
+    lav_pt_group_idx(lavpartable)
   }
   group_values <- unique(group[group > 0L])
 

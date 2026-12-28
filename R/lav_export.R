@@ -162,9 +162,11 @@ lav_export_lavaan <- function(object, ...) {
     pt        <- as.data.frame(object@ParTable, stringsAsFactors = FALSE)
     ngroups   <- object@Data@ngroups
     nlevels   <- object@Data@nlevels
+    group_label <- object@Data@group.label
   } else if (is.list(object)) {
     pt <- as.data.frame(object, stringsAsFactors = FALSE)
-    ngroups   <- if (is.null(pt$group)) 1L else max(pt$group)
+    ngroups   <- if (is.null(pt$group)) 1L else lav_pt_ngroups(pt)
+    group_label <- lav_pt_group_values(pt)
     nlevels   <- if (is.null(pt$level)) 1L else max(pt$level)
   } else {
     lav_msg_stop(gettext("object must be of class \"lavaan\" or a parameter table"))
@@ -182,6 +184,16 @@ lav_export_lavaan <- function(object, ...) {
   if (is.null(pt$group))  pt$group  <- ifelse(pt$block == 0L, 0L, 1L)
   if (is.null(pt$level))  pt$level  <- ifelse(pt$block == 0L, 0L, 1L)
   pt$label[is.na(pt$label)] <- ""
+  pt$group <- lav_pt_group_idx(pt)
+
+  # the labels in the block headers: the position of the group, unless these
+  # numbers would be taken for the labels of (other) groups
+  group_header <- as.character(seq_len(ngroups))
+  if (any(group_header %in% group_label)) {
+    group_header <- as.character(group_label)
+    quote_flag <- !grepl("^[0-9]+$", group_header)
+    group_header[quote_flag] <- dQuote(group_header[quote_flag], FALSE)
+  }
 
   # operator categories
   con_op <- c("==", "<", ">", ":=", "=p=")
@@ -194,9 +206,7 @@ lav_export_lavaan <- function(object, ...) {
   body <- character(0L)
   for (g in seq_len(ngroups)) {
     if (ngroups > 1L) {
-      # use the numeric block index: group labels may contain characters that
-      # are not valid in the block header syntax (eg "Grant-White")
-      body <- c(body, "", paste0("group: ", g))
+      body <- c(body, "", paste0("group: ", group_header[g]))
     }
     for (l in seq_len(nlevels)) {
       if (nlevels > 1L) {

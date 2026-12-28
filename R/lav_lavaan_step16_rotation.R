@@ -18,7 +18,7 @@ lav_step16_mark_efa_variances <- function(lavpartable = NULL,
       lavpartable$lhs == lavpartable$rhs & lavpartable$lhs %in% lv_efa &
       lavpartable$free == 0L & lavpartable$user == 0L)
     if (identical(ropts$mg_agreement_identification, "reference")) {
-      v_idx <- v_idx[lavpartable$group[v_idx] != ref_efa]
+      v_idx <- v_idx[lav_pt_group_idx(lavpartable)[v_idx] != ref_efa]
     }
     lavpartable$user[v_idx] <- 7L
   }
@@ -119,7 +119,7 @@ lav_step16_rotation <- function(lavoptions = NULL,
         lavpartable$lhs %in% lv_efa & lavpartable$free == 0L &
         lavpartable$user == 0L)
       if (mg_int == "fixed") {
-        int_idx <- int_idx[lavpartable$group[int_idx] != ref_efa]
+        int_idx <- int_idx[lav_pt_group_idx(lavpartable)[int_idx] != ref_efa]
       }
       lavpartable$user[int_idx] <- 7L
     }
@@ -451,7 +451,8 @@ lav_step16_rotation <- function(lavoptions = NULL,
           lavpartable$lhs %in% lv_efa & lavpartable$free == 0L &
           lavpartable$user == 0L)
         if (mg_int == "fixed") {
-          efa_int_idx <- efa_int_idx[lavpartable$group[efa_int_idx] != ref_efa]
+          efa_int_idx <- efa_int_idx[
+            lav_pt_group_idx(lavpartable)[efa_int_idx] != ref_efa]
         }
         lavpartable$user[efa_int_idx] <- 7L
       }
@@ -468,12 +469,12 @@ lav_step16_rotation <- function(lavoptions = NULL,
       lavpartable$lhs == lavpartable$rhs & lavpartable$lhs %in% lv_names &
       lavpartable$free == 0L)
     if (lavoptions$alignment.args$identification == "reference") {
-      var_idx <- var_idx[lavpartable$group[var_idx] != ref_cfa]
+      var_idx <- var_idx[lav_pt_group_idx(lavpartable)[var_idx] != ref_cfa]
     }
     int_idx <- which(lavpartable$op == "~1" & lavpartable$lhs %in% lv_names &
       lavpartable$free == 0L)
     if (lavoptions$alignment == "fixed") {
-      int_idx <- int_idx[lavpartable$group[int_idx] != ref_cfa]
+      int_idx <- int_idx[lav_pt_group_idx(lavpartable)[int_idx] != ref_cfa]
     }
     lavpartable$user[c(var_idx, int_idx)] <- 7L
     lavpartable$free.unrotated <- lavpartable$free

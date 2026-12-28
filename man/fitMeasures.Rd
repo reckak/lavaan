@@ -108,7 +108,12 @@ fit of a latent variable model.}
   a level number (\code{1} or \code{2}) or a level name (\code{"within"} or
   \code{"between"}, or the level label used in the model syntax). The
   returned fit measures then reflect the fit of the model at that level
-  only, while the model at the other level is saturated. This uses the
+  only, while the model at the other level is saturated (all the variances,
+  covariances and means of its variables are free parameters, but their
+  covariance matrix is positive (semi)definite, as in the unrestricted
+  model). The parameters of both levels are estimated by maximum likelihood,
+  so that the chi-square statistic is a likelihood ratio statistic, that is
+  never larger than the one of the original model. This uses the
   so-called partially saturated model approach (Ryu & West, 2009): any
   misfit of the partially saturated model can be attributed to the target
   level. For the \code{between} level, the RMSEA and its associated
@@ -121,7 +126,9 @@ fit of a latent variable model.}
   level. By default, these partially saturated models are fitted (and
   stored) along with the original model; see the \code{fit_by_level}
   option in \code{\link{lavOptions}}. If they were not stored, they are
-  re-fitted on the fly.}
+  re-fitted on the fly. If a partially saturated model can not be estimated,
+  there is an error; if only the level-specific baseline model can not be
+  estimated, the incremental fit indices are \code{NA}.}
 \item{...}{Further arguments passed to or from other methods. Not currently
   used for \code{lavaan} objects.}
 }

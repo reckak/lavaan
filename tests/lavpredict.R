@@ -2828,8 +2828,8 @@ fits <- compare_fixed_x(model_x("x + z", "w + x \n x ~ w"), estimator = "MLR")
 index <- c("df", "chisq.scaling.factor")
 check(fitMeasures(fits[[1]], index), fitMeasures(fits[[2]], index), 1e-03)
 # multiple groups: x is a covariate at both levels in the second group
-fit <- compare_fixed_x(paste("group: a \n", model_x("x \n x ~ z", "w + x"),
-                             "group: b \n", model_x("x + z", "w + x")),
+fit <- compare_fixed_x(paste("group: b \n", model_x("x \n x ~ z", "w + x"),
+                             "group: a \n", model_x("x + z", "w + x")),
                        group = "g", se = "none")[[1]]
 stopifnot(fitMeasures(fit, "df") == 17)
 pt <- parTable(fit)
@@ -3037,7 +3037,7 @@ m <- c(model_x("z + x", "w + x"), model_x("x + z", "x + v"))
 dat <- dat_x
 fits <- list(
   fit_2l(m[1], TRUE, se = "none", test = "none"),
-  fit_2l(paste("group: a \n", m[1], "group: b \n", m[2]), TRUE, se = "none",
+  fit_2l(paste("group: b \n", m[1], "group: a \n", m[2]), TRUE, se = "none",
          test = "none", group = "g")
 )
 vars <- list(c("y1", "y2", "y3", "x", "z", "w"),

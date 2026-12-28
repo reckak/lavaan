@@ -24,10 +24,17 @@
 # *conditionally* on the covariates (free y-(co)variances, free y~x
 # slopes), just as if the user had written out a saturated level in the
 # model syntax
-lav_fit_by_level_sat_rows <- function(lavobject, level_keep = 1L) {
+#
+# moments: the means and (co)variances (per block) of the observed variables
+#   that are used for the starting values
+# cholesky: if TRUE, the (residual) covariance matrix of the variables is LL',
+#   where L contains the (free) loadings of orthogonal latent variables with
+#   unit variance; in this way, it is always positive (semi)definite
+lav_fit_by_level_sat_rows <- function(lavobject, level_keep = 1L,
+                                      moments = lavobject@h1$implied,
+                                      cholesky = FALSE) {
   lavdata <- lavobject@Data
   lavpta <- lavobject@pta
-  lavh1 <- lavobject@h1
   nlevels <- lavdata@nlevels
   ngroups <- lavdata@ngroups
   fixed_x <- lavobject@Options$fixed.x
@@ -68,95 +75,96 @@ lav_fit_by_level_sat_rows <- function(lavobject, level_keep = 1L) {
       }
       ov_nox <- ov_names[!ov_names %in% ov_x]
 
-      # h1 (unrestricted) moments of this block, for starting values
-      sample_cov <- NULL
-      sample_mean <- NULL
-      if (length(lavh1) > 0L && !is.null(lavh1$implied$cov[[b]])) {
-        sample_cov <- lavh1$implied$cov[[b]]
-        sample_mean <- lavh1$implied$mean[[b]]
+      # starting values: the (residual) covariances, the slopes and the
+      # intercepts
+      cov_b <- unname(moments$cov[[b]])
+      mean_b <- drop(unname(moments$mean[[b]]))
+      if (is.null(cov_b)) {
+        cov_b <- matrix(as.numeric(NA), length(ov_names), length(ov_names))
       }
-      s_val <- function(v1, v2) {
-        if (is.null(sample_cov)) {
-          return(as.numeric(NA))
-        }
-        sample_cov[cbind(match(v1, ov_names), match(v2, ov_names))]
+      if (is.null(mean_b)) {
+        mean_b <- rep(as.numeric(NA), length(ov_names))
       }
-      m_val <- function(v1) {
-        if (is.null(sample_mean)) {
-          return(as.numeric(NA))
+      x_idx <- match(ov_x, ov_names)
+      nox_idx <- match(ov_nox, ov_names)
+      res_cov <- cov_b[nox_idx, nox_idx, drop = FALSE]
+      int <- mean_b[nox_idx]
+      beta <- matrix(as.numeric(NA), length(ov_x), length(ov_nox))
+      if (length(ov_x) > 0L && !anyNA(cov_b)) {
+        s_xy <- cov_b[x_idx, nox_idx, drop = FALSE]
+        tmp <- try(solve(cov_b[x_idx, x_idx, drop = FALSE], s_xy),
+                   silent = TRUE)
+        if (!inherits(tmp, "try-error")) {
+          beta <- tmp # nx x ny
+          res_cov <- res_cov - crossprod(s_xy, beta)
+          int <- int - drop(crossprod(beta, mean_b[x_idx]))
         }
-        sample_mean[match(v1, ov_names)]
       }
 
-      # 1. variances of ALL observed variables first, in the same order
-      # as lavpta$vnames$ov[[b]]: the first-appearance order of the ov's
-      # in the parameter table must match the original model, because the
-      # sample statistics (which are re-used) are stored in that order
+      # 1. variances
       is_x <- ov_names %in% ov_x
+      variance <- diag(cov_b)
+      variance[nox_idx] <- if (cholesky) 0 else diag(res_cov)
       add_rows(ov_names, "~~", ov_names, b, g, l,
-               free1 = ifelse(is_x, 0L, 1L),
+               free1 = ifelse(is_x | cholesky, 0L, 1L),
                exo1 = ifelse(is_x, 1L, 0L),
-               ustart1 = s_val(ov_names, ov_names))
+               ustart1 = variance)
 
-      # 2. free covariances among the non-exogenous variables
-      if (length(ov_nox) > 1L) {
-        tmp <- utils::combn(ov_nox, 2L)
-        add_rows(tmp[1L, ], "~~", tmp[2L, ], b, g, l,
-                 free1 = 1L, exo1 = 0L,
-                 ustart1 = s_val(tmp[1L, ], tmp[2L, ]))
+      # 2. covariances among the non-exogenous variables
+      pairs <- which(lower.tri(res_cov), arr.ind = TRUE)
+      if (cholesky) {
+        lv_names <- paste0(".sat", l, ".", seq_along(ov_nox))
+        l_mat <- try(t(chol(res_cov)), silent = TRUE)
+        if (inherits(l_mat, "try-error")) {
+          # (nearly) singular: add a small ridge
+          l_mat <- t(chol(res_cov + diag(0.001 * diag(cov_b)[nox_idx],
+                                         nrow = length(ov_nox))))
+        }
+        pairs <- which(lower.tri(res_cov, diag = TRUE), arr.ind = TRUE)
+        add_rows(lv_names[pairs[, 2L]], "=~", ov_nox[pairs[, 1L]], b, g, l,
+                 free1 = 1L, exo1 = 0L, ustart1 = l_mat[pairs])
+        add_rows(lv_names, "~~", lv_names, b, g, l,
+                 free1 = 0L, exo1 = 0L, ustart1 = 1)
+      } else if (length(ov_nox) > 1L) {
+        add_rows(ov_nox[pairs[, 2L]], "~~", ov_nox[pairs[, 1L]], b, g, l,
+                 free1 = 1L, exo1 = 0L, ustart1 = res_cov[pairs])
       }
 
       # 3. free slopes of all y's on all (fixed) x's, plus the fixed
       # covariances among the exogenous variables
-      # if some y's come after the x's, slopes would change the order of the
-      # ov's (see 1.): use free covariances (also saturated)
-      if (any(diff(is_x) < 0) && !lavobject@Options$conditional.x) {
-        tmp <- expand.grid(y = ov_nox, x = ov_x, stringsAsFactors = FALSE)
-        add_rows(tmp$y, "~~", tmp$x, b, g, l, free1 = 1L, exo1 = 0L,
-                 ustart1 = s_val(tmp$y, tmp$x))
-      } else if (length(ov_x) > 0L) {
-        beta_start <- try({
-          s_xx <- sample_cov[match(ov_x, ov_names),
-                             match(ov_x, ov_names), drop = FALSE]
-          s_xy <- sample_cov[match(ov_x, ov_names),
-                             match(ov_nox, ov_names), drop = FALSE]
-          solve(s_xx, s_xy) # nx x ny
-        }, silent = TRUE)
-        for (x in ov_x) {
-          st <- rep(as.numeric(NA), length(ov_nox))
-          if (!inherits(beta_start, "try-error") &&
-              !is.null(sample_cov)) {
-            st <- beta_start[match(x, ov_x), ]
-          }
-          add_rows(ov_nox, "~", rep(x, length(ov_nox)), b, g, l,
-                   free1 = 1L, exo1 = 0L, ustart1 = st)
-        }
+      for (i in seq_along(ov_x)) {
+        add_rows(ov_nox, "~", rep(ov_x[i], length(ov_nox)), b, g, l,
+                 free1 = 1L, exo1 = 0L, ustart1 = beta[i, ])
       }
       if (length(ov_x) > 1L) {
         tmp <- utils::combn(ov_x, 2L)
         add_rows(tmp[1L, ], "~~", tmp[2L, ], b, g, l,
                  free1 = 0L, exo1 = 1L,
-                 ustart1 = s_val(tmp[1L, ], tmp[2L, ]))
+                 ustart1 = cov_b[cbind(match(tmp[1L, ], ov_names),
+                                       match(tmp[2L, ], ov_names))])
       }
 
       # 4. intercepts
       if (lavobject@Options$meanstructure) {
         if (l == 1L) {
-          # within level: intercepts fixed to zero, except for
-          # within-only variables (the same convention as lavaanify)
+          # within level: fixed intercepts, except for within-only
+          # variables (the same convention as lavaanify)
           b2 <- (g - 1L) * nlevels + 2L
-          ov_l2 <- lavpta$vnames$ov[[b2]]
-          within_only <- !ov_nox %in% ov_l2
+          within_only <- !ov_nox %in% lavpta$vnames$ov[[b2]]
           add_rows(ov_nox, "~1", rep("", length(ov_nox)), b, g, l,
                    free1 = ifelse(within_only, 1L, 0L), exo1 = 0L,
-                   ustart1 = ifelse(within_only, m_val(ov_nox), 0))
+                   ustart1 = int)
         } else {
           add_rows(ov_nox, "~1", rep("", length(ov_nox)), b, g, l,
-                   free1 = 1L, exo1 = 0L, ustart1 = m_val(ov_nox))
+                   free1 = 1L, exo1 = 0L, ustart1 = int)
         }
         if (length(ov_x) > 0L) {
           add_rows(ov_x, "~1", rep("", length(ov_x)), b, g, l,
-                   free1 = 0L, exo1 = 1L, ustart1 = m_val(ov_x))
+                   free1 = 0L, exo1 = 1L, ustart1 = mean_b[x_idx])
+        }
+        if (cholesky) {
+          add_rows(lv_names, "~1", rep("", length(lv_names)), b, g, l,
+                   free1 = 0L, exo1 = 0L, ustart1 = 0)
         }
       }
     } # levels
@@ -171,6 +179,24 @@ lav_fit_by_level_sat_rows <- function(lavobject, level_keep = 1L) {
   )
 }
 
+# only the sum of the means of both levels is identified for the variables that
+# are part of both levels: use the within-level means of the reference model (or
+# zero), so that they are compatible with the intercepts of that model (the
+# within-level means are not zero if there is a covariate with a nonzero mean)
+lav_fit_by_level_means <- function(mean = NULL, reference = NULL,
+                                   ov_names = list()) {
+  for (b in seq(1L, length(mean), by = 2L)) {
+    both <- intersect(ov_names[[b]], ov_names[[b + 1L]])
+    idx1 <- match(both, ov_names[[b]])
+    idx2 <- match(both, ov_names[[b + 1L]])
+    total <- mean[[b]][idx1] + mean[[b + 1L]][idx2]
+    within <- if (is.null(reference)) 0 else reference[[b]][idx1]
+    mean[[b]][idx1] <- within
+    mean[[b + 1L]][idx2] <- total - within
+  }
+  mean
+}
+
 # construct the parameter table for a partially saturated model:
 # - the rows of the target level (level_keep) are taken from the user model
 #   (or from the independence model, if independent = TRUE), while
@@ -179,8 +205,16 @@ lav_fit_by_level_sat_rows <- function(lavobject, level_keep = 1L) {
 # returns NULL if the model contains constraints involving parameters from
 # different levels (in that case, the misfit cannot be attributed to a
 # single level)
+#
+# start: where the starting values for the target level come from: the original
+#   model (NULL), a fitted partially saturated model for the same level, or
+#   "default"
+# moments, cholesky: see lav_fit_by_level_sat_rows()
 lav_pt_partial_saturation <- function(lavobject, level_keep = 1L,
-                                      independent = FALSE) {
+                                      independent = FALSE,
+                                      start = NULL,
+                                      moments = NULL,
+                                      cholesky = FALSE) {
   stopifnot(inherits(lavobject, "lavaan"))
   pt_user <- as.data.frame(lavobject@ParTable, stringsAsFactors = FALSE)
 
@@ -193,14 +227,28 @@ lav_pt_partial_saturation <- function(lavobject, level_keep = 1L,
   } else {
     pt_keep <- pt_user
     # use the fitted values as starting values
-    if (!is.null(pt_keep$est)) {
+    if (!is.null(pt_keep$est) && !identical(start, "default")) {
       pt_keep$ustart <- pt_keep$est
     }
   }
 
   # saturated rows for the other level(s); note: exogenous (fixed.x)
   # covariates remain exogenous (see lav_fit_by_level_sat_rows)
-  pt_sat <- lav_fit_by_level_sat_rows(lavobject, level_keep = level_keep)
+  if (is.null(moments)) {
+    moments <- if (isS4(start)) start@implied else lavobject@h1$implied
+  }
+  reference <- if (isS4(start)) start
+  if (is.null(start) && !independent) {
+    reference <- lavobject
+  }
+  moments$mean <- lav_fit_by_level_means(
+    mean = moments$mean,
+    reference = if (!is.null(reference)) reference@implied$mean,
+    ov_names = lavobject@pta$vnames$ov
+  )
+  pt_sat <- lav_fit_by_level_sat_rows(lavobject,
+    level_keep = level_keep, moments = moments, cholesky = cholesky
+  )
 
   # the columns we retain in the new parameter table
   core <- c(
@@ -260,6 +308,12 @@ lav_pt_partial_saturation <- function(lavobject, level_keep = 1L,
   keep_rows <- pt_keep[pt_keep$level %in% level_keep_val &
                        !pt_keep$op %in% con_ops, core, drop = FALSE]
   sat_rows <- pt_sat[!pt_sat$level %in% level_keep_val, core, drop = FALSE]
+  if (isS4(start)) {
+    # (the rows of the target level are in the same order)
+    start_idx <- which(start@ParTable$level %in% level_keep_val &
+                       !start@ParTable$op %in% con_ops)
+    keep_rows$ustart <- start@ParTable$est[start_idx]
+  }
 
   # handle constraint/definition rows of the user model (they carry
   # level = 0): keep them if they only involve parameters of the target
@@ -364,7 +418,11 @@ lav_pt_partial_saturation <- function(lavobject, level_keep = 1L,
   pt_new$id <- seq_len(nrow(pt_new))
   rownames(pt_new) <- NULL
 
-  as.list(pt_new)
+  pt_new <- as.list(pt_new)
+  # the sample statistics are re-used: keep the order of the variables, which
+  # may depend on the regressions at the other level (that is now saturated)
+  attr(pt_new, "ovda") <- lavobject@pta$vnames$ov
+  pt_new
 }
 
 # fit the partially saturated models (one per level), together with their
@@ -429,30 +487,11 @@ lav_object_fit_by_level <- function(object) {
 
   level_names <- c("within", "between")
 
-  # fit an auxiliary model: first with nlminb (fast if all goes well);
-  # if that fails, and the EM optimizer can handle this model, try again
-  # with EM. This matters for the saturated level in particular: its
-  # (residual) covariance matrix is often close to singular at the
-  # solution (certainly for the baseline models), and the quasi-Newton
-  # steps of nlminb then keep ending up in the inadmissible region (where
-  # the objective function is not finite), resulting in false
-  # convergence; the EM iterations never leave the admissible region.
-  # For the baseline models, we do not need a very precise solution (the
-  # baseline test statistic is typically huge), so we use a loose
-  # stopping rule, and no nlminb hand-off
-  em_ok <- (lavoptions$optim.method == "nlminb" &&
-            lavdata@ngroups == 1L && lavdata@nlevels == 2L &&
-            object@Model@estimator == "ML")
-  fit_aux <- function(pt, baseline = FALSE) {
-    em_ok_pt <- em_ok && !any(pt$op %in% c("==", "<", ">"))
-    lavoptions_1 <- lavoptions
-    if (em_ok_pt && baseline) {
-      # no need to try (much) harder: we have a fallback
-      lavoptions_1$optim.attempts <- 1L
-    }
+  # fit an auxiliary model
+  fit_aux <- function(pt, lavoptions) {
     fit <- try(
       suppressWarnings(lavaan(pt,
-        slot_options      = lavoptions_1,
+        slot_options      = lavoptions,
         slot_sample_stats = object@SampleStats,
         slot_data         = lavdata,
         slot_cache        = object@Cache,
@@ -460,25 +499,130 @@ lav_object_fit_by_level <- function(object) {
       )),
       silent = TRUE
     )
-    if (em_ok_pt && (inherits(fit, "try-error") || !fit@optim$converged)) {
-      lavoptions_2 <- lavoptions
-      lavoptions_2$optim.method <- "em"
-      if (baseline) {
-        lavoptions_2$em.args$fx_tol <- 1e-02
-        lavoptions_2$em.args$nlminb_handoff <- FALSE
+    if (inherits(fit, "try-error") || !fit@optim$converged) NULL else fit
+  }
+  fx <- function(fit) sum(fit@optim$fx)
+
+  # the smallest eigenvalue of the correlation matrices of a level
+  min_eigen <- function(fit, l) {
+    b <- which((seq_along(fit@implied$cov) - 1L) %% lavdata@nlevels + 1L == l)
+    min(vapply(fit@implied$cov[b], function(s) {
+      if (NROW(s) == 0L) {
+        return(1)
       }
-      fit <- try(
-        suppressWarnings(lavaan(pt,
-          slot_options      = lavoptions_2,
-          slot_sample_stats = object@SampleStats,
-          slot_data         = lavdata,
-          slot_cache        = object@Cache,
-          sloth1            = object@h1
-        )),
-        silent = TRUE
-      )
+      d <- diag(s)
+      if (anyNA(s) || any(d <= 0)) {
+        return(-1)
+      }
+      min(eigen(s / sqrt(outer(d, d)), symmetric = TRUE,
+                only.values = TRUE)$values)
+    }, numeric(1L)))
+  }
+
+  # 1. a first solution, where the parameters of the saturated level are
+  #    (often) fixed to their h1 values, see optim.fix.saturated: first with
+  #    nlminb (fast if all goes well); if that fails, and the EM optimizer can
+  #    handle this model, try again with EM: the EM iterations never leave the
+  #    admissible region
+  # 2. this is not the ML solution (unless the target level is saturated too):
+  #    the estimates of one level depend on the model for the other level.
+  #    Starting from this solution, estimate the parameters of both levels
+  # 3. the h1 covariance matrices are positive (semi)definite. If the
+  #    covariance matrix of the saturated level is not (or if it is nearly
+  #    singular), use the cholesky parameterization; the best solution is
+  #    expressed again in the usual parameters
+  em_ok <- (lavoptions$optim.method == "nlminb" &&
+            lavdata@ngroups == 1L && lavdata@nlevels == 2L &&
+            object@Model@estimator == "ML")
+  ml_flag <- object@Model@estimator == "ML" &&
+    lavoptions$optim.method == "nlminb"
+  options_free <- lavoptions
+  options_free$optim.fix.saturated <- FALSE
+  # no need to try (much) harder if there is a fallback
+  options_once <- options_free
+  options_once$optim.attempts <- 1L
+  options_none <- options_free
+  options_none$optim.method <- "none"
+
+  fit_level <- function(l, independent = FALSE) {
+    l_sat <- 3L - l
+    make_pt <- function(...) {
+      lav_pt_partial_saturation(object, level_keep = l,
+                                independent = independent, ...)
     }
-    fit
+    # the optimizer can not start from a solution where the covariance matrix
+    # of the target level is not positive definite (eg a negative residual
+    # variance)
+    start_of <- function(fit) {
+      if (is.null(fit) || min_eigen(fit, l) < 1e-08) "default" else fit
+    }
+    start0 <- if (is.character(start_of(object))) "default" else NULL
+    pt <- make_pt(start = start0)
+    em_ok_pt <- em_ok && !any(pt$op %in% c("==", "<", ">"))
+    options_first <- lavoptions
+    if (em_ok_pt && independent) {
+      # no need to try (much) harder: we have a fallback
+      options_first$optim.attempts <- 1L
+    }
+    fit1 <- fit_aux(pt, options_first)
+    if (is.null(fit1) && em_ok_pt) {
+      options_em <- lavoptions
+      options_em$optim.method <- "em"
+      if (independent) {
+        # only used for starting values: a loose stopping rule
+        options_em$em.args$fx_tol <- 1e-02
+        options_em$em.args$nlminb_handoff <- FALSE
+      }
+      fit1 <- fit_aux(pt, options_em)
+    }
+    if (!ml_flag) {
+      return(fit1)
+    }
+    # the target level is saturated too
+    h1_logl <- object@h1$logl$loglik
+    if (!is.null(fit1) && length(h1_logl) == 1L && is.finite(h1_logl) &&
+        abs(fit1@loglik$loglik - h1_logl) < 1e-06 * abs(h1_logl) &&
+        lav_pt_df(fit1@ParTable) == 0L) {
+      return(fit1)
+    }
+
+    # the original model is nested within the partially saturated model
+    fx_max <- if (independent) Inf else fx(object) + 1e-06
+    start1 <- start_of(fit1)
+    fit2 <- fit_aux(make_pt(start = start1), options_once)
+    if (!is.null(fit2) && min_eigen(fit2, l_sat) > 1e-04 &&
+        fx(fit2) < fx_max) {
+      return(fit2)
+    }
+
+    # the cholesky parameterization
+    pt <- make_pt(start = start1, moments = object@h1$implied,
+                  cholesky = TRUE)
+    fits <- list(fit_aux(pt, if (independent) options_once else options_free))
+    if (independent && is.null(fits[[1L]])) {
+      # a variance of the target level is zero in the solution (with missing
+      # data, the likelihood does not exist for negative variances)
+      var_idx <- which(pt$op == "~~" & pt$lhs == pt$rhs & pt$free > 0L &
+                       (pt$block - 1L) %% lavdata@nlevels + 1L == l)
+      pt$lower <- rep(-Inf, length(pt$lhs))
+      pt$lower[var_idx] <- 0
+      fits <- list(fit_aux(pt, options_free))
+    }
+    if (!independent && is.null(start0) && min_eigen(object, l_sat) > 0) {
+      # start from the solution of the original model
+      fits <- c(fits, fit_aux(make_pt(moments = object@implied,
+                                      cholesky = TRUE), options_free))
+    }
+    fits <- fits[!vapply(fits, is.null, logical(1L))]
+    fits <- fits[vapply(fits, fx, numeric(1L)) < fx_max]
+    if (length(fits) == 0L) {
+      # the covariance matrix of this level is not positive definite in the
+      # original model either, or this is not the maximum
+      return(if (!is.null(fit2) && fx(fit2) < fx_max) fit2)
+    }
+    fit3 <- fits[[which.min(vapply(fits, fx, numeric(1L)))]]
+    fit4 <- fit_aux(make_pt(start = fit3), options_none)
+    if (is.null(fit4) || abs(fx(fit4) - fx(fit3)) > 1e-08) fit3 else fit4
   }
 
   for (l in seq_len(lavdata@nlevels)) {
@@ -493,8 +637,8 @@ lav_object_fit_by_level <- function(object) {
       # requested, see lav_fit_by_level_get()
       return(structure(list(), reason = "constraints_across_levels"))
     }
-    fit_ps <- fit_aux(pt_ps, baseline = FALSE)
-    if (inherits(fit_ps, "try-error") || !fit_ps@optim$converged) {
+    fit_ps <- fit_level(l)
+    if (is.null(fit_ps)) {
       lav_msg_warn(gettextf(
         "estimation of the partially saturated model for the %s level
          failed.", level_names[l]))
@@ -502,15 +646,16 @@ lav_object_fit_by_level <- function(object) {
     }
 
     # level-specific baseline model
-    pt_bl <- lav_pt_partial_saturation(object,
-      level_keep = l,
-      independent = TRUE
-    )
-    fit_bl <- fit_aux(pt_bl, baseline = TRUE)
-    if (inherits(fit_bl, "try-error") || !fit_bl@optim$converged) {
+    fit_bl <- fit_level(l, independent = TRUE)
+    if (is.null(fit_bl)) {
       lav_msg_warn(gettextf(
         "estimation of the level-specific baseline model for the %s level
          failed.", level_names[l]))
+      # (without this list, the baseline model for both levels is used)
+      fit_ps@baseline <- list(test = lapply(fit_ps@test, function(x) {
+        x[c("stat", "df", "pvalue")] <- as.numeric(NA)
+        x
+      }))
     } else {
       fit_ps@baseline <- list(
         partable = fit_bl@ParTable,

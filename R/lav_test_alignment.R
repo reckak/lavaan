@@ -72,6 +72,7 @@ lavTestAlignment <- function(object, p_connect = 0.01, p_set = 0.001, # nolint
                           is not available."))
   }
   pt <- object@ParTable
+  pt$group <- lav_pt_group_idx(pt)
   group_label <- object@Data@group.label
   if (length(group_label) == 0L) {
     group_label <- as.character(seq_len(ngroups))

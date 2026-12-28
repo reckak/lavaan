@@ -476,7 +476,40 @@ In this example, the factor loading of the `x2' indicator is fixed to the
 value 0.5 for both groups. However, the factor loadings of the `x3' indicator
 are fixed to 0.6 and 0.8 for group 1 and group 2 respectively. The same
 logic is used for all modifiers. Note that character vectors can contain
-unquoted strings.
+unquoted strings. The groups are always in the order of the data (see
+\code{lavInspect(fit, "group.label")}): this is the order in which they first
+appear in the data, or the order in the \code{group_label} argument.
+
+If the model is not the same in all groups, use a \code{group:} block for each
+group:
+\preformatted{
+model <- '
+  group: Pasteur
+    visual =~ x1 + x2 + x3
+  group: "Grant-White"
+    visual =~ x1 + 0.5*x2 + x3 '
+}
+A label that contains spaces or special characters must be quoted. The blocks
+are assigned to the groups in the data as follows:
+\itemize{
+\item If the labels in the syntax are the labels of the groups in the data (the
+  values of the grouping variable, or the \code{group_label} argument, or the
+  names of the \code{sample_cov} list), they are matched by label, and the order
+  of the blocks does not matter. This is also the case if the labels are
+  numbers: \code{group: 1} is the group with the value 1, even if another group
+  comes first in the data.
+\item If none of the labels in the syntax is the label of a group in the data,
+  the order is used: the first block is for the first group, and so on. There
+  is a warning, unless the labels in the syntax are the numbers 1, 2, \ldots, up
+  to the number of groups.
+\item If only some of the labels are the label of a group in the data, there is
+  an error.
+}
+The order of the groups in the output is always the order in the data. Without
+data (as in \code{\link{simulateData}} or \code{\link{lavaanify}}), the order of
+the blocks in the syntax is used. The same rules are used for the \code{group}
+column of a parameter table that is given as the model, but there the numbers
+1, 2, \ldots (in this order) are always the positions of the groups.
 }
 
 \section{Multiple modifiers}{
