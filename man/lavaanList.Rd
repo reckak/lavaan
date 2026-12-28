@@ -76,6 +76,14 @@ created for the duration of the \code{lavaanList} call.}
   An object of class \code{\linkS4class{lavaanList}}, for which several methods
   are available, including a \code{summary} method.
 }
+\details{
+If there are multiple groups, the order of the groups in the first data set (or
+the \code{group_label} argument) is used for all the data sets, so that each
+parameter refers to the same group everywhere. A data set in which one of these
+groups is missing (or, without the \code{group_label} argument, with an
+additional group) is not analyzed; the summary shows how many of the data sets
+have other groups.
+}
 \seealso{
 class \code{\linkS4class{lavaanList}}, \code{\link{lavSimulate}}
 }

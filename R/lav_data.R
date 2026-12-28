@@ -252,15 +252,12 @@ lav_lavdata <- function(data = NULL, # data.frame
           group_label <- label
         }
       } else {
-        if (is.null(label)) {
-          if (length(group_label) != ngroups) {
-            lav_msg_stop(gettextf(
-              "length(group_label) = %1$s but sample_cov implies
-              ngroups = %2$s.", length(group_label), ngroups))
-          }
-        } else {
-          # FIXME!!!!
-          # check if they match
+        # (if sample_cov has names, it is already in the order of the group
+        #  labels, see lav_step01_ovnames_groupstats())
+        if (length(group_label) != ngroups) {
+          lav_msg_stop(gettextf(
+            "length(group_label) = %1$s but sample_cov implies
+            ngroups = %2$s.", length(group_label), ngroups))
         }
       }
     } else {

@@ -13,17 +13,17 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 
 | Type | Open | Fixed | Fixed in the fork only |
 |---|---|---|---|
-| wrong result | 8 | 64 | 60 |
+| wrong result | 9 | 64 | 60 |
 | wrong inference | 9 | 7 | 5 |
 | crash | 6 | 22 | 19 |
 | unclear message | 1 | 13 | 10 |
 | inaccuracy | 3 | 3 | 2 |
 | slow | 0 | 10 | 6 |
-| **Total** | 27 | 119 | 102 |
+| **Total** | 28 | 119 | 102 |
 
 | Official version | Findings |
 |---|---|
-| present | 129 |
+| present | 130 |
 | absent | 4 |
 | fixed | 13 |
 | unverified | 0 |
@@ -43,6 +43,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N86 | wrong result | groups | sample.cov as a named list: the names are ignored if group.label gives another order | the statistics of the groups are swapped, without a warning | present |
 | N89 | wrong result | two levels | a saturated level is fixed at the h1 values, which is not the maximum of the likelihood | a chi-square of 199.96 instead of 197.90, without a warning | present |
 | N104 | wrong result | groups | fixed covariates of a group are not used as such if the first group has no covariate | the log-likelihood (AIC, BIC) depends on the order of the groups: -1572.2 or -1338.6; with conditional.x = TRUE an error | present |
+| N112 | wrong result | lavPredict: ordered data | BFGS and nlminb, ordered items with residual covariances: the objective function is still flat for extremely improbable answers | a score of exactly 0 with the prior standard error, without a warning; for example 0 instead of 2.11 | present |
 | N71 | wrong inference | two levels | "satorra.2000" difference test and lavInspect(, "ugamma"): wrong scale | a difference test of 25.9 instead of about 304, without a warning | present |
 | N76 | wrong inference | weights and clusters | the tests "peba4" and "..._ug" with frequency weights | 36.2 instead of 39.1 (replicated rows); "_ug" 36.8 instead of 38.4 | present |
 | N77 | wrong inference | weights and clusters | MLR with sampling weights and likelihood = "wishart": wrong scaling factor | 0.60 instead of about 0.54, so the scaled chi-square is about 10% too small | present |
@@ -167,6 +168,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | L18 | ML scores of a factor without an observed indicator are 0 | wrong result | PR [15](https://github.com/reckak/lavaan/pull/15) | present | U15 |
 | N7 | EAP scores are not accurate with the default number of nodes | inaccuracy | PR [21](https://github.com/reckak/lavaan/pull/21) | present | U24 |
 | N111 | ordered data, transform = TRUE: the score of a higher-order factor contains amplified rounding errors of the optimizer | wrong result | PR [7](https://github.com/reckak/lavaan/pull/7) | present | U28 |
+| N112 | BFGS and nlminb, ordered items with residual covariances: the objective function is still flat for extremely improbable answers | wrong result | **open** | present |  |
 | E6 | EBM and ML scores: a separate optim() for every response pattern | slow | PR [5](https://github.com/reckak/lavaan/pull/5), [7](https://github.com/reckak/lavaan/pull/7) | present | U28 |
 | E7 | EAP scores: all the items are evaluated in every node | slow | PR [5](https://github.com/reckak/lavaan/pull/5), [7](https://github.com/reckak/lavaan/pull/7) | present | U28 |
 
@@ -174,7 +176,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 
 | ID | Problem | Type | Fork | Official | Unit |
 |---|---|---|---|---|---|
-| L6 | an unknown optim_method gives a technical message | unclear message | PR [10](https://github.com/reckak/lavaan/pull/10) | present | U04 |
+| L6 | an unknown optim_method gives a technical message | unclear message | PR [10](https://github.com/reckak/lavaan/pull/10) | present | U28 |
 | L20 | two-level models with ordered variables: an obscure error | unclear message | PR [15](https://github.com/reckak/lavaan/pull/15) | present | U04 |
 | L21 | newdata where all the rows are empty | crash | PR [15](https://github.com/reckak/lavaan/pull/15) | present | U04 |
 | L22 | eta with the wrong number of columns | unclear message | PR [15](https://github.com/reckak/lavaan/pull/15) | present | U04 |
@@ -320,7 +322,7 @@ The official version still has these problems. "Unit" is the planned pull reques
 | U01 | L11 |
 | U02 | N11 |
 | U03 | N67 |
-| U04 | L6, L20, L21, L22, N6 |
+| U04 | L20, L21, L22, N6 |
 | U05 | L10, L13, L14, L15, N17, N26 |
 | U06 | L7, L8 |
 | U07 | N61 |
@@ -344,7 +346,7 @@ The official version still has these problems. "Unit" is the planned pull reques
 | U25 | L4, L5 |
 | U26 | N58 |
 | U27 | E4, E5 |
-| U28 | N111, E6, E7 |
+| U28 | L6, N111, E6, E7 |
 | U29 | E9, E10 |
 
 ## Index of functions
@@ -423,11 +425,12 @@ The official version still has these problems. "Unit" is the planned pull reques
 | `lav_predict_fy()` | N2, N15, N19 |
 | `lav_predict_fy_eta_i()` | L2, L7, L26 |
 | `lav_predict_fy_internal()` | N9, N21 |
+| `lav_predict_ghk_prob()` | N112 |
 | `lav_predict_internal()` | L13, L14, L15, L19, L20, N4, N6, N13, N16, N17, N20, N23, N26, N34, N35, N36, N37, N39, N40 |
 | `lav_predict_mdist_cat()` | N23, N38, N49 |
 | `lav_predict_mdist_cat_group()` | N8, N38, N49 |
 | `lav_predict_solve()` | N29 |
-| `lav_predict_theta_block_logp()` | L2 |
+| `lav_predict_theta_block_logp()` | L2, N112 |
 | `lav_predict_yhat()` | N1, N2, N12, N16, N22, N42 |
 | `lav_pt_flat()` | N57, N61, N84 |
 | `lav_pt_ndat()` | N62 |

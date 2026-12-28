@@ -80,6 +80,7 @@ lav_lavaanlist_not_used <- function(object, print = TRUE) {
   }
   tab <- table(status[!ok])
   labels <- c("empty category" = gettext("empty response categories"),
+              "other groups" = gettext("not the groups of the first dataset"),
               "no convergence" = gettext("no convergence"),
               "error" = gettext("error"),
               "unknown" = gettext("no convergence, or an error"))

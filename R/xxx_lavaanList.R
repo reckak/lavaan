@@ -101,6 +101,29 @@ lavaanList <- function(model = NULL, # model                    # nolint
   lavpartable <- fit@ParTable
   lavpta <- fit@pta
 
+  # multiple groups: the parameter table of the first dataset is used for all
+  # the datasets, so the order of the groups must be the same too (by default,
+  # it is the order in which the groups appear in the data)
+  group_var <- dotdotdot$group
+  group_label <- character(0L)
+  # (if the user selects the groups, the other groups are ignored)
+  group_label_user <- any(nchar(lavoptions$group.label) > 0L)
+  if (fit@Data@ngroups > 1L && is.character(group_var) &&
+      length(group_var) == 1L && group_var %in% colnames(first_data)) {
+    if (fit@Data@data.type == "full") {
+      group_label <- fit@Data@group.label
+    } else if (group_label_user) {
+      group_label <- lavoptions$group.label
+    } else {
+      # the model is a lavaan object without data
+      group_label <- lav_lavaanlist_group_values(first_data, group_var)
+    }
+    lavoptions$group.label <- group_label
+    if (!cmd %in% c("lavaan", "sem", "cfa", "growth")) {
+      dotdotdot$group.label <- group_label
+    }
+  }
+
   # remove any options in lavoptions from dotdotdot (sem/lavaan only)
   # because we can use the lavoptions slot
   if (length(dotdotdot) > 0L && cmd %in% c("lavaan", "sem", "cfa", "growth")) {
@@ -196,6 +219,15 @@ lavaanList <- function(model = NULL, # model                    # nolint
       }
     }
 
+    # do we have the same groups?
+    groups_ok_flag <- TRUE
+    if (length(group_label) > 0L) {
+      this_label <- lav_lavaanlist_group_values(data_1, group_var)
+      groups_ok_flag <- all(group_label %in% this_label) &&
+        (group_label_user || all(this_label %in% group_label))
+      data_ok_flag <- data_ok_flag && groups_ok_flag
+    }
+
     # adapt lavmodel for this new dataset
     # - starting values will be different
     # - ov.x variances/covariances
@@ -263,7 +295,9 @@ lavaanList <- function(model = NULL, # model                    # nolint
 
     # status: ok, or why this dataset was not used
     status <- "error"
-    if (!data_ok_flag) {
+    if (!groups_ok_flag) {
+      status <- "other groups"
+    } else if (!data_ok_flag) {
       status <- "empty category"
     } else if (inherits(lavobject, "lavaan")) {
       status <- "no convergence"
@@ -371,6 +405,8 @@ lavaanList <- function(model = NULL, # model                    # nolint
             cat("   FAILED: could not construct lavobject\n")
             print(lavobject)
           }
+        } else if (!groups_ok_flag) {
+          cat("   FAILED: not the same groups as in the first dataset\n")
         } else {
           cat("   FAILED: nlev too low for some vars\n")
         }
@@ -495,7 +531,8 @@ lavaanList <- function(model = NULL, # model                    # nolint
     )
   }
 
-  # status of each dataset (ok, empty category, no convergence, error)
+  # status of each dataset (ok, empty category, other groups, no convergence,
+  # error)
   meta$status <- as.character(sapply(res, "[[", "status"))
 
   # extract store_slots slots
@@ -581,6 +618,15 @@ lavaanList <- function(model = NULL, # model                    # nolint
   RNGkind(rngkind_old[1], rngkind_old[2], rngkind_old[3])
 
   lavaan_list
+}
+
+# the values of the grouping variable in a dataset, in order of appearance
+lav_lavaanlist_group_values <- function(data, group) {
+  if (!group %in% colnames(data)) {
+    return(character(0L))
+  }
+  values <- unique(as.character(as.data.frame(data)[[group]]))
+  values[!is.na(values)]
 }
 
 semList <- function(model = NULL,                            # nolint

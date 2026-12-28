@@ -1010,6 +1010,7 @@ lav_sam_gamma_eta_g <- function(fit = NULL, jac_g = NULL, g = 1L,
   if (lavmodel@categorical || lavmodel@correlation || lavmodel@conditional.x ||
       (isTRUE(lavoptions$fixed.x) && length(fit@Data@ov.names.x[[g]]) > 0L) ||
       fit@Data@nlevels > 1L || length(fit@Data@cluster) > 0L ||
+      length(fit@Data@weights[[g]]) > 0L || # sampling weights
       (unbiased && isTRUE(lavoptions$gamma.n.minus.one))) {
     return(NULL)
   }
