@@ -427,3 +427,45 @@ for (args in list(
 fails(sem(model1, Data, correlation = TRUE, estimator = "ULS",
           sampling.weights = "w", cluster = "cl", se = "robust.sem"),
       "not available (yet) for clustered data")
+
+## estimator = "PML": numeric and ordered variables, sampling weights -------
+
+for (v in 1:3) {
+  Data[[paste0("u", v)]] <- findInterval(Data[[paste0("y", v)]], c(0.2, 1.7))
+}
+same_pml <- function(model, ..., data = Data) {
+  ord <- intersect(c("u1", "u2", "u3"), all.vars(parse(text = model)))
+  args <- list(model, estimator = "PML", ordered = ord, baseline = FALSE,
+               ...)
+  weighted <- do.call(cfa, c(args, list(data, sampling.weights = "k",
+                                        sampling.weights.type = "frequency",
+                                        sampling.weights.normalization =
+                                          "none")))
+  replicated <- do.call(cfa, c(args, list(data[rep(seq_len(n), data$k), ])))
+  near(coef(weighted), coef(replicated), 1e-5)
+  near(vcov(weighted), vcov(replicated), 1e-5)
+  near(weighted@test[[2]]$stat, replicated@test[[2]]$stat, 1e-3)
+}
+# all kinds of pairs, also with missing values, and the univariate part
+Mis <- Data
+Mis$u1[1:30] <- Mis$y4[20:50] <- Mis$u3[60:80] <- Mis$y5[c(5, 90:110)] <- NA
+same_pml("f =~ u1 + u2 + y4 + y5", data = Mis, missing = "pairwise")
+same_pml("f =~ u1 + u2 + u3", data = Mis, missing = "available.cases")
+
+# missing values: a pair that is observed contributes to the casewise scores
+fit <- cfa("f =~ y1 + y2 + y4 + y5", Mis, estimator = "PML",
+           missing = "pairwise", test = "none")
+loglik_pairs <- function(x) {
+  lambda <- c(1, x[1:3])
+  Sigma <- x[8] * tcrossprod(lambda) + diag(x[4:7])
+  Y <- sweep(as.matrix(Mis[c("y1", "y2", "y4", "y5")]), 2, x[9:12])
+  rowSums(apply(utils::combn(4, 2), 2, function(p) {
+    S <- Sigma[p, p]
+    -log(2 * pi) - log(det(S)) / 2 - rowSums((Y[, p] %*% solve(S)) * Y[, p]) / 2
+  }), na.rm = TRUE)
+}
+near(lavScores(fit), jacobian(loglik_pairs, coef(fit)), 1e-5)
+
+# not available: covariates and numeric variables, if conditional.x = TRUE
+fails(sem("f =~ u1 + u2 + y4 \n f ~ z", Data, estimator = "PML",
+          ordered = c("u1", "u2")), "not available (yet) for models with")
