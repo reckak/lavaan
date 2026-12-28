@@ -146,6 +146,13 @@ near(coef(stats_fit(stats, estimator = "WLS", NACOV = gamma[2:1],
 # no names: by position; other names: also by position, with a warning
 bare <- lapply(stats, function(x) unname(x[label]))
 same_fit(stats_fit(bare), raw)
+# only sample.cov has names, in another order than group.label: the other
+# statistics are in the order of sample.cov (with a warning)
+partly <- lapply(stats, unname)
+names(partly$sample.cov) <- names(stats$sample.cov)
+stopifnot(!identical(names(partly$sample.cov), label),
+          grepl("same order as in", message_of(stats_fit(partly))))
+same_fit(suppressWarnings(stats_fit(partly)), raw)
 wrong <- lapply(bare, stats::setNames, c("a", "b"))
 stopifnot(grepl("a.*b", message_of(stats_fit(wrong))))
 same_fit(suppressWarnings(stats_fit(wrong)), raw)
