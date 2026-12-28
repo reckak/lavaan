@@ -596,8 +596,7 @@ rule_sam_weights <- function(model, ...) {
                      sampling.weights = "k",
                      sampling.weights.normalization = "none",
                      sampling.weights.type = "frequency", ...),
-           quiet_fit(model, bench_data("one_replicated"), fun = "sam",
-                     gamma.unbiased = FALSE, ...))
+           quiet_fit(model, bench_data("one_replicated"), fun = "sam", ...))
 }
 
 # the standard errors are similar to the robust ones of sem()

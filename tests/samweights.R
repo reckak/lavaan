@@ -59,8 +59,7 @@ for (args in cases) {
       data = args$data, sampling.weights = "k",
       sampling.weights.normalization = "none",
       sampling.weights.type = "frequency")))
-    other <- do.call(quiet_sam, c(common, list(data = args$other,
-                                               gamma.unbiased = FALSE)))
+    other <- do.call(quiet_sam, c(common, list(data = args$other)))
     near(coef(fit), coef(other), 1e-04)
     near(slopes(fit, "se"), slopes(other, "se"), 1e-05)
     near(sapply(fit@test, `[[`, "stat"), sapply(other@test, `[[`, "stat"),
