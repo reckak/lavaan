@@ -1,0 +1,605 @@
+# Checks of correctness: a result is compared with an independent computation,
+# or with a rule that must hold. A rule returns differences and tolerances;
+# it is broken if a difference is larger than its tolerance.
+#
+# The formulas here use only the model matrices and the raw data of a fitted
+# model, never the sample statistics or the results that they check.
+
+check <- function(difference, tolerance) {
+  difference <- suppressWarnings(max(abs(difference)))
+  if (is.na(difference)) difference <- Inf
+  c(difference = difference, tolerance = tolerance)
+}
+
+# the largest difference of two named vectors; names must agree
+apart <- function(a, b, relative = TRUE) {
+  a <- flatten(a)
+  b <- flatten(b)
+  if (!length(a) || !setequal(names(a), names(b))) return(Inf)
+  b <- b[names(a)]
+  if (!identical(unname(is.na(a)), unname(is.na(b)))) return(Inf)
+  same <- is.na(a) | a == b
+  if (all(same)) return(0)
+  max((abs(a - b) / if (relative) pmax(1, abs(a), abs(b)) else 1)[!same])
+}
+
+quiet_fit <- function(model, data, ..., fun = "sem") {
+  suppressMessages(suppressWarnings(
+    do.call(fun, list(model = model, data = data, ...))))
+}
+estimates <- function(fit, what = "est") {
+  p <- parameterEstimates(fit)
+  p <- p[!(p$op == "~~" & p$lhs %in% lavNames(fit, "ov.x")) &
+           !(p$op == "~1" & p$lhs %in% lavNames(fit, "ov.x")), ]
+  stats::setNames(p[[what]], parameter_names(p))
+}
+chisq <- function(fit) fitMeasures(fit, c("chisq", "df"))
+
+## ---------------------------------------------------------------------------
+## the normal model, from the model matrices (LISREL notation)
+
+# the matrices of every block, with names; x = other values of the parameters
+model_matrices <- function(fit, x = NULL) {
+  model <- fit@Model
+  if (!is.null(x)) model <- lavaan:::lav_model_set_parameters(model, x)
+  end <- cumsum(model@nmat)
+  lapply(seq_along(end), function(b) {
+    k <- seq(end[b] - model@nmat[b] + 1, end[b])
+    out <- lapply(k, function(i) {
+      m <- model@GLIST[[i]]
+      dimnames(m) <- model@dimNames[[i]]
+      m
+    })
+    stats::setNames(out, names(model@GLIST)[k])
+  })
+}
+
+# moments of the observed (y) and of the latent variables (eta) of one block
+normal_moments <- function(m, x = NULL) {
+  q <- ncol(m$lambda)
+  beta <- if (is.null(m$beta)) matrix(0, q, q) else m$beta
+  total <- solve(diag(q) - beta)
+  alpha <- if (is.null(m$alpha)) numeric(q) else as.numeric(m$alpha)
+  nu <- if (is.null(m$nu)) numeric(nrow(m$lambda)) else as.numeric(m$nu)
+  cov_eta <- total %*% m$psi %*% t(total)
+  mean_eta <- as.numeric(total %*% alpha)
+  list(mean = nu + as.numeric(m$lambda %*% mean_eta),
+       cov = m$lambda %*% cov_eta %*% t(m$lambda) + m$theta,
+       mean_eta = mean_eta, cov_eta = cov_eta,
+       cross = cov_eta %*% t(m$lambda),
+       slopes = if (!is.null(m$gamma)) total %*% m$gamma,
+       names = rownames(m$lambda), factors = colnames(m$lambda))
+}
+
+log_density <- function(y, mean, cov) {
+  if (!length(mean)) return(rep(0, NROW(y)))
+  r <- chol(cov)
+  z <- backsolve(r, t(y) - mean, transpose = TRUE)
+  -0.5 * length(mean) * log(2 * pi) - sum(log(diag(r))) - 0.5 * colSums(z^2)
+}
+
+# log-likelihood of each case (one level) given the covariates in 'x_names'
+case_logl <- function(moments, y, x_names = character(0)) {
+  y <- as.matrix(y)
+  part <- function(names) {
+    k <- match(names, moments$names)
+    values <- y[, names, drop = FALSE]
+    pattern <- apply(!is.na(values), 1, paste, collapse = " ")
+    out <- numeric(nrow(y))
+    for (p in unique(pattern)) {
+      rows <- which(pattern == p)
+      seen <- !is.na(values[rows[1], ])
+      out[rows] <- log_density(values[rows, seen, drop = FALSE],
+                               moments$mean[k[seen]],
+                               moments$cov[k[seen], k[seen], drop = FALSE])
+    }
+    out
+  }
+  part(moments$names) - if (length(x_names)) part(x_names) else 0
+}
+
+# all values of one cluster as one normal vector: the mean, the covariance
+# matrix, and the covariances with the factors of the two levels
+cluster_vector <- function(w, b, y) {
+  both <- c(w$names, setdiff(b$names, w$names))
+  n <- nrow(y)
+  only_b <- setdiff(b$names, w$names)
+  row <- c(rep(seq_len(n), length(w$names)), rep(1, length(only_b)))
+  name <- c(rep(w$names, each = n), only_b)
+  value <- y[cbind(row, match(name, colnames(y)))]
+  keep <- !is.na(value)
+  row <- row[keep]
+  name <- name[keep]
+  iw <- match(name, w$names)
+  ib <- match(name, b$names)
+  pick <- function(m, i, j) {
+    out <- m[cbind(c(i[row(diag(length(i)))]), c(j[col(diag(length(j)))]))]
+    out[is.na(out)] <- 0
+    matrix(out, length(i))
+  }
+  zero <- function(x) replace(x, is.na(x), 0)
+  list(value = value[keep], name = name, row = row,
+       mean = zero(w$mean[iw]) + zero(b$mean[ib]),
+       cov = pick(w$cov, iw, iw) * outer(row, row, "==") +
+         pick(b$cov, ib, ib),
+       cross_w = function(i) {
+         zero(w$cross[, iw, drop = FALSE]) *
+           rep(row == i, each = nrow(w$cross))
+       },
+       cross_b = zero(b$cross[, ib, drop = FALSE]))
+}
+
+cluster_logl <- function(w, b, y, cluster, x_names = character(0)) {
+  vapply(split(seq_len(nrow(y)), cluster), function(rows) {
+    v <- cluster_vector(w, b, y[rows, , drop = FALSE])
+    x <- v$name %in% x_names
+    log_density(rbind(v$value), v$mean, v$cov) -
+      log_density(rbind(v$value[x]), v$mean[x], v$cov[x, x, drop = FALSE])
+  }, 0)
+}
+
+# the log-likelihood of each case or cluster, for a fitted model
+unit_logl <- function(fit, data, x = NULL) {
+  options <- lavInspect(fit, "options")
+  blocks <- lapply(model_matrices(fit, x), normal_moments)
+  labels <- lavInspect(fit, "group.label")
+  groups <- if (length(labels)) lapply(labels, function(g) data[data$g == g, ])
+  else list(data)
+  x_names <- if (options$fixed.x) lavNames(fit, "ov.x") else character(0)
+  unlist(lapply(seq_along(groups), function(g) {
+    y <- groups[[g]]
+    if (lavInspect(fit, "nlevels") == 1) {
+      m <- blocks[[g]]
+      return(case_logl(m, y[m$names], intersect(x_names, m$names)))
+    }
+    w <- blocks[[2 * g - 1]]
+    b <- blocks[[2 * g]]
+    cluster_logl(w, b, as.matrix(y[union(w$names, b$names)]), y$id,
+                 intersect(x_names, union(w$names, b$names)))
+  }))
+}
+
+# log-likelihood, and standard errors from numerical derivatives of it
+rule_likelihood <- function(model, data, ..., se = TRUE) {
+  d <- bench_data(data)
+  fit <- quiet_fit(model, d, meanstructure = TRUE, information = "observed",
+                   ...)
+  out <- list(`log-likelihood` =
+                check(sum(unit_logl(fit, d)) - as.numeric(logLik(fit)), 1e-5))
+  if (se) {
+    x <- coef(fit)
+    logl <- function(x) unit_logl(fit, d, x)
+    bread <- solve(-numDeriv::hessian(function(x) sum(logl(x)), x,
+                                      method.args = list(r = 2)))
+    if (lavInspect(fit, "options")$se == "standard") {
+      expected <- sqrt(diag(bread))
+    } else {
+      scores <- numDeriv::jacobian(logl, x, method = "simple",
+                                   method.args = list(eps = 1e-5))
+      if (!is.null(list(...)$cluster) && nrow(scores) == nrow(d)) {
+        scores <- rowsum(scores, d$id)
+      }
+      n <- nrow(scores)
+      correction <- if (is.null(list(...)$cluster) ||
+                          lavInspect(fit, "nlevels") > 1) 1 else n / (n - 1)
+      expected <- sqrt(diag(bread %*% crossprod(scores) %*% bread) *
+                         correction)
+    }
+    out$`standard errors` <- check(sqrt(diag(vcov(fit))) / expected - 1, 1e-3)
+  }
+  out
+}
+
+# E(eta | y) and the maximum of p(y | eta), for a normal model
+rule_scores <- function(model, data, ...) {
+  d <- bench_data(data)
+  fit <- quiet_fit(model, d, meanstructure = TRUE, ...)
+  blocks <- lapply(model_matrices(fit), normal_moments)
+  labels <- lavInspect(fit, "group.label")
+  groups <- if (length(labels)) lapply(labels, function(g) d[d$g == g, ]) else
+    list(d)
+  out <- list()
+  as_list <- function(x) if (is.list(x)) x else list(x)
+  if (lavInspect(fit, "nlevels") == 1) {
+    s <- as_list(lavPredict(fit))
+    for (g in seq_along(groups)) {
+      m <- blocks[[g]]
+      y <- as.matrix(groups[[g]][m$names])
+      own <- t(apply(y, 1, function(v) {
+        k <- !is.na(v)
+        if (!any(k)) return(rep(NA_real_, length(m$mean_eta)))
+        m$mean_eta + m$cross[, k, drop = FALSE] %*%
+          solve(m$cov[k, k], v[k] - m$mean[k])
+      }))
+      colnames(own) <- m$factors
+      if (nrow(own) == 1) own <- t(own)
+      own <- own[, colnames(s[[g]]), drop = FALSE]
+      out[[paste("scores, group", g)]] <- check(unname(own) -
+                                                  unname(unclass(s[[g]])),
+                                                1e-5)
+    }
+    return(out)
+  }
+  s1 <- as_list(lavPredict(fit, level = 1))
+  s2 <- as_list(lavPredict(fit, level = 2))
+  for (g in seq_along(groups)) {
+    w <- blocks[[2 * g - 1]]
+    b <- blocks[[2 * g]]
+    y <- as.matrix(groups[[g]][union(w$names, b$names)])
+    id <- factor(groups[[g]]$id, unique(groups[[g]]$id))
+    own1 <- matrix(NA, nrow(y), length(w$factors), dimnames = list(NULL,
+                                                                   w$factors))
+    own2 <- matrix(NA, nlevels(id), length(b$factors),
+                   dimnames = list(NULL, b$factors))
+    for (j in seq_len(nlevels(id))) {
+      rows <- which(as.integer(id) == j)
+      v <- cluster_vector(w, b, y[rows, , drop = FALSE])
+      e <- solve(v$cov, v$value - v$mean)
+      own2[j, ] <- b$mean_eta + v$cross_b %*% e
+      for (i in seq_along(rows)) {
+        own1[rows[i], ] <- w$mean_eta + v$cross_w(i) %*% e
+      }
+    }
+    for (l in 1:2) {
+      own <- list(own1, own2)[[l]]
+      s <- list(s1, s2)[[l]][[g]]
+      if (ncol(s)) {
+        out[[paste0("scores, group ", g, ", level ", l)]] <-
+          check(unname(own[, colnames(s), drop = FALSE]) - unname(unclass(s)),
+                1e-5)
+      }
+    }
+  }
+  out
+}
+
+## ---------------------------------------------------------------------------
+## rules
+
+# integer weights are the same as replicated rows (not for the standard errors
+# and weight matrices of the WLS family: there they are sampling weights)
+rule_weights <- function(model, ..., test = FALSE, tolerance = 1e-4) {
+  standard <- if (test) list(se = "standard")
+  fit <- function(data, ...) {
+    do.call(quiet_fit, c(list(model, bench_data(data), ...), standard))
+  }
+  a <- fit("one", sampling.weights = "k",
+           sampling.weights.normalization = "none", ...)
+  b <- fit("one_replicated", ...)
+  out <- list(estimates = check(apart(estimates(a), estimates(b)), tolerance))
+  if (test) {
+    out$`standard errors` <- check(apart(estimates(a, "se"),
+                                         estimates(b, "se")), tolerance)
+    out$`chi-square` <- check(apart(chisq(a), chisq(b)), tolerance)
+  }
+  out
+}
+
+# with ML, conditional.x = TRUE and FALSE are the same model
+rule_condx <- function(model, data, ...) {
+  a <- quiet_fit(model, bench_data(data), conditional.x = TRUE, ...)
+  b <- quiet_fit(model, bench_data(data), conditional.x = FALSE,
+                 meanstructure = TRUE, ...)
+  out <- list(
+    estimates = check(apart(estimates(a), estimates(b)), 1e-3),
+    `standard errors` = check(apart(estimates(a, "se"), estimates(b, "se")),
+                              1e-3),
+    `chi-square` = check(apart(chisq(a), chisq(b)), 1e-3),
+    `log-likelihood` = check(as.numeric(logLik(a)) - as.numeric(logLik(b)),
+                             1e-3))
+  if (!length(lavNames(a, "lv"))) return(out)
+  # a case with covariates only has scores with conditional.x = FALSE (N110)
+  for (l in seq_len(lavInspect(a, "nlevels"))) for (m in c("EBM", "ML")) {
+    out[[paste("scores", m, "level", l)]] <-
+      check(apart(lavPredict(a, method = m, level = l),
+                  lavPredict(b, method = m, level = l)), 1e-2)
+  }
+  out
+}
+
+# the units of the variables do not change the fit, nor the standardized
+# solution
+rule_units <- function(model, data, factors, ...) {
+  d <- e <- bench_data(data)
+  for (v in names(factors)) e[[v]] <- d[[v]] * factors[[v]]
+  a <- quiet_fit(model, d, ...)
+  b <- quiet_fit(model, e, ...)
+  std <- function(f) {
+    s <- standardizedSolution(f)
+    s <- s[s$op != "~1", ]
+    stats::setNames(s$est.std, parameter_names(s))
+  }
+  list(`chi-square` = check(apart(chisq(a), chisq(b)), 1e-3),
+       standardized = check(apart(std(a), std(b)), 1e-3))
+}
+
+# the order of the rows and of the columns changes nothing
+rule_order <- function(model, data, ...) {
+  d <- bench_data(data)
+  set.seed(1)
+  rows <- sample(nrow(d))
+  labels <- if (!is.null(list(...)$group)) c("b", "a")
+  a <- quiet_fit(model, d, group.label = labels, ...)
+  b <- quiet_fit(model, d[rows, rev(names(d))], group.label = labels, ...)
+  list(estimates = check(apart(estimates(a), estimates(b)), 1e-4),
+       `standard errors` = check(apart(estimates(a, "se"),
+                                       estimates(b, "se")), 1e-3),
+       `chi-square` = check(apart(chisq(a), chisq(b)), 1e-3))
+}
+
+# without equal parameters, several groups are the same as separate models
+rule_groups <- function(model, data, labels = c("b", "a"), ...) {
+  d <- bench_data(data)
+  joint <- if (grepl("level:", model)) {
+    paste("group:", labels, "\n", model, collapse = "\n")
+  } else {
+    model
+  }
+  a <- quiet_fit(joint, d, group = "g", group.label = labels,
+                 meanstructure = TRUE, ...)
+  s <- lapply(labels, function(g) {
+    quiet_fit(model, d[d$g == g, ], meanstructure = TRUE, ...)
+  })
+  values <- function(what) {
+    unlist(lapply(1:2, function(g) {
+      e <- estimates(s[[g]], what)
+      stats::setNames(e, sub("/1/", paste0("/", g, "/"), names(e)))
+    }))
+  }
+  scores <- function(f) lapply(seq_len(lavInspect(f, "nlevels")), function(l) {
+    lavPredict(f, level = l)
+  })
+  joint <- scores(a)
+  apart_scores <- unlist(lapply(1:2, function(g) {
+    own <- scores(s[[g]])
+    vapply(seq_along(own), function(l) {
+      apart(unname(unclass(joint[[l]][[g]])), unname(unclass(own[[l]])))
+    }, 0)
+  }))
+  list(estimates = check(apart(estimates(a), values("est")), 1e-3),
+       `standard errors` = check(apart(estimates(a, "se"), values("se")),
+                                 1e-3),
+       `chi-square` = check(apart(chisq(a), chisq(s[[1]]) + chisq(s[[2]])),
+                            1e-3),
+       scores = check(apart_scores, 1e-2))
+}
+
+# scores of a case do not depend on the other rows of newdata
+rule_newdata <- function(model, data, ...) {
+  d <- bench_data(data)
+  fit <- quiet_fit(model, d, ...)
+  out <- list()
+  for (m in c("EBM", "ML", "EAP")) {
+    s <- unclass(lavPredict(fit, newdata = d, method = m))
+    value <- function(e) unname(unclass(lavPredict(fit, newdata = e,
+                                                   method = m)))
+    s <- unname(s)
+    attributes(s) <- attributes(s)["dim"]
+    apart_rows <- function(rows, e = d[rows, ]) {
+      v <- value(e)
+      attributes(v) <- attributes(v)["dim"]
+      apart(v, s[rows, , drop = FALSE])
+    }
+    rows <- c(400, 1, 7, 7, 200)
+    out[[paste(m, "some rows")]] <- check(apart_rows(rows), 1e-5)
+    out[[paste(m, "one row")]] <- check(apart_rows(11), 1e-5)
+    out[[paste(m, "columns")]] <-
+      check(apart_rows(1:400, d[rev(names(d))]), 1e-5)
+  }
+  out
+}
+
+# estimator = "MML" and EAP scores: integration over a fine grid
+rule_integration <- function() {
+  d <- bench_data("one")
+  y <- paste0("u", 1:3)
+  fit <- quiet_fit("f =~ u1 + u2 + u3", d, estimator = "MML", ordered = y,
+                   integration.ngh = 31)
+  m <- model_matrices(fit)[[1]]
+  link <- lavInspect(fit, "options")$link
+  cdf <- if (link == "logit") plogis else pnorm
+  eta <- seq(-10, 10, length.out = 4001) * sqrt(m$psi[1])
+  prior <- dnorm(eta, 0, sqrt(m$psi[1])) * (eta[2] - eta[1])
+  p <- matrix(prior, length(eta), nrow(d))
+  scale <- sqrt(diag(m$theta))
+  for (j in 1:3) {
+    tau <- c(-Inf, m$tau[startsWith(rownames(m$tau), y[j])], Inf)
+    at <- function(k) cdf(outer(-m$lambda[j, 1] * eta, tau[k], "+") / scale[j])
+    p <- p * (at(d[[y[j]]] + 1) - at(d[[y[j]]]))
+  }
+  list(`log-likelihood` = check(sum(log(colSums(p))) - as.numeric(logLik(fit)),
+                                1e-2))
+}
+
+rule_eap <- function() {
+  d <- bench_data("one")
+  y <- paste0("u", 1:3)
+  fit <- quiet_fit("f =~ u1 + u2 + u3", d, ordered = y,
+                   parameterization = "theta")
+  m <- model_matrices(fit)[[1]]
+  sd <- sqrt(m$psi[1])
+  eta <- seq(-12, 12, length.out = 6001) * sd
+  p <- matrix(dnorm(eta, 0, sd), length(eta), nrow(d))
+  for (j in 1:3) {
+    tau <- c(-Inf, m$tau[startsWith(rownames(m$tau), y[j])], Inf)
+    at <- function(k) pnorm(outer(-m$lambda[j, 1] * eta, tau[k], "+"))
+    p <- p * (at(d[[y[j]]] + 1) - at(d[[y[j]]]))
+  }
+  list(EAP = check(as.numeric(lavPredict(fit, method = "EAP")) -
+                     colSums(p * eta) / colSums(p), 1e-3))
+}
+
+# polychoric correlations: the maximum of the likelihood given the thresholds
+rule_polychoric <- function() {
+  d <- bench_data("one")
+  own <- function(a, b) {
+    n <- table(a, b)
+    cut <- function(v) c(-Inf, qnorm(cumsum(table(v)) / length(v)))
+    ta <- cut(a)
+    tb <- cut(b)
+    ta[length(ta)] <- tb[length(tb)] <- Inf
+    logl <- function(r) {
+      # P(b in a category | a), integrated over a
+      total <- 0
+      for (i in seq_len(nrow(n))) for (j in seq_len(ncol(n))) {
+        p <- integrate(function(z) {
+          dnorm(z) * (pnorm((tb[j + 1] - r * z) / sqrt(1 - r^2)) -
+                        pnorm((tb[j] - r * z) / sqrt(1 - r^2)))
+        }, ta[i], ta[i + 1], rel.tol = 1e-10)$value
+        total <- total + n[i, j] * log(p)
+      }
+      total
+    }
+    optimize(logl, c(-0.99, 0.99), maximum = TRUE, tol = 1e-8)$maximum
+  }
+  r <- lavCor(d[c("u1", "u3", "u4")], ordered = TRUE)
+  list(correlations = check(c(r[1, 2] - own(d$u1, d$u3),
+                              r[1, 3] - own(d$u1, d$u4)), 1e-4))
+}
+
+rule_cases <- function() {
+  one <- one_level_models()
+  u <- one_level_models("u")
+  two <- two_level_models()
+  out <- list()
+  add <- function(id, quick, rule, ...) {
+    out[[id]] <<- list(id = id, type = "rule", quick = quick, rule = rule,
+                       args = list(...))
+  }
+  # own likelihood
+  add("likelihood.cfa3", TRUE, "rule_likelihood", one[["cfa1b"]], "one")
+  add("likelihood.mimic", FALSE, "rule_likelihood", one[["mimic"]], "one")
+  add("likelihood.mimic.MLR", TRUE, "rule_likelihood", one[["direct1"]],
+      "one", estimator = "MLR")
+  add("likelihood.FIML", TRUE, "rule_likelihood", one[["cfa1b"]],
+      "one_missing", missing = "ml")
+  add("likelihood.FIMLR", FALSE, "rule_likelihood", one[["direct1"]],
+      "one_missing", missing = "ml", estimator = "MLR")
+  add("likelihood.cluster", TRUE, "rule_likelihood", one[["cfa1"]], "one",
+      cluster = "id", estimator = "MLR")
+  add("likelihood.clusterFIML", FALSE, "rule_likelihood", one[["cfa1"]],
+      "one_missing", cluster = "id", missing = "ml", estimator = "MLR")
+  add("likelihood.groups", FALSE, "rule_likelihood", one[["cfa1"]], "one",
+      group = "g")
+  add("likelihood.outcome", FALSE, "rule_likelihood", one[["outcome"]], "one",
+      se = FALSE)
+  for (m in c("two", "two_x", "two_both", "two_endo", "two_outcome")) {
+    add(paste0("likelihood.", m), m == "two_x", "rule_likelihood", two[[m]],
+        "two", cluster = "id", se = FALSE)
+  }
+  add("likelihood.two.se", FALSE, "rule_likelihood", two[["two"]], "two",
+      cluster = "id")
+  add("likelihood.two.MLR", FALSE, "rule_likelihood", two[["two"]], "two",
+      cluster = "id", estimator = "MLR")
+  add("likelihood.two.FIML", TRUE, "rule_likelihood", two[["two_x"]],
+      "two_missing", cluster = "id", missing = "ml", se = FALSE)
+  add("likelihood.two_groups", FALSE, "rule_likelihood", two[["two_groups_x"]],
+      "two", cluster = "id", group = "g", group.label = c("b", "a"),
+      se = FALSE)
+  # own scores
+  for (m in c("cfa3", "rescov", "second", "bifactor", "mimic", "direct",
+              "outcome", "predictor", "single")) {
+    add(paste0("scores.", m), m %in% c("direct", "predictor"), "rule_scores",
+        one[[m]], "one")
+  }
+  add("scores.FIML", TRUE, "rule_scores", one[["direct"]], "one_missing",
+      missing = "ml")
+  add("scores.groups", TRUE, "rule_scores", one[["groups"]], "one",
+      group = "g", group.label = c("b", "a"))
+  for (m in c("two", "two_x", "two_both", "two_endo", "two_outcome")) {
+    add(paste0("scores.", m), m == "two_both", "rule_scores", two[[m]], "two",
+        cluster = "id")
+  }
+  add("scores.two_groups", TRUE, "rule_scores", two[["two_groups_x"]], "two",
+      cluster = "id", group = "g", group.label = c("b", "a"))
+  # frequency weights
+  add("weights.ML", TRUE, "rule_weights", one[["mimic"]], test = TRUE)
+  add("weights.ML.condx", TRUE, "rule_weights", one[["mimic"]],
+      conditional.x = TRUE, test = TRUE)
+  add("weights.GLS", FALSE, "rule_weights", one[["cfa3"]], estimator = "GLS")
+  add("weights.groups", FALSE, "rule_weights", one[["cfa3"]], group = "g",
+      test = TRUE)
+  add("weights.correlation", FALSE, "rule_weights", one[["cfa3"]],
+      correlation = TRUE)
+  add("weights.composite", FALSE, "rule_weights", one[["composite"]],
+      test = TRUE)
+  for (e in c("WLSMV", "PML", "MML")) {
+    add(paste0("weights.", e), e != "WLSMV", "rule_weights", u[["cfa1"]],
+        estimator = e, ordered = paste0("u", 1:3), tolerance = 1e-3)
+  }
+  add("weights.ULSMV.x", TRUE, "rule_weights", u[["mimic"]],
+      estimator = "ULSMV", ordered = paste0("u", 1:6), tolerance = 1e-3)
+  # conditional.x
+  for (m in c("mimic", "direct", "path", "outcome", "predictor", "growth")) {
+    add(paste0("condx.", m), m %in% c("direct", "outcome"), "rule_condx",
+        one[[m]], "one", fun = if (m == "growth") "growth" else "sem")
+  }
+  add("condx.FIML", FALSE, "rule_condx", one[["direct"]], "one_missing",
+      missing = "ml")
+  add("condx.groups", FALSE, "rule_condx", one[["groups_x"]], "one",
+      group = "g", group.label = c("a", "b"))
+  add("condx.two_x", TRUE, "rule_condx", two[["two_x"]], "two",
+      cluster = "id")
+  # units
+  big <- list(y1 = 1000, y2 = 0.01, y6 = 100, x = 50)
+  add("units.cfa3", FALSE, "rule_units", one[["cfa3"]], "one", big)
+  add("units.mimic", TRUE, "rule_units", one[["mimic"]], "one", big)
+  add("units.FIML", FALSE, "rule_units", one[["mimic"]], "one_missing", big,
+      missing = "ml")
+  add("units.composite", TRUE, "rule_units", one[["composite"]], "one", big)
+  add("units.composites", FALSE, "rule_units", one[["composites"]], "one", big)
+  add("units.GLS", FALSE, "rule_units", one[["cfa3"]], "one", big,
+      estimator = "GLS")
+  add("units.two", TRUE, "rule_units", two[["two_x"]], "two",
+      list(y1 = 10, y3 = 0.2, z = 5, w = 0.5), cluster = "id")
+  # order
+  add("order.cfa3", TRUE, "rule_order", one[["direct"]], "one",
+      estimator = "MLR")
+  add("order.FIML", FALSE, "rule_order", one[["mimic"]], "one_missing",
+      missing = "ml", estimator = "MLR")
+  add("order.WLSMV", FALSE, "rule_order", u[["mimic"]], "one",
+      ordered = paste0("u", 1:6))
+  add("order.groups", TRUE, "rule_order", one[["groups"]], "one", group = "g")
+  add("order.two", FALSE, "rule_order", two[["two_both"]], "two",
+      cluster = "id")
+  add("order.two.condx", FALSE, "rule_order", two[["two_both"]], "two",
+      cluster = "id", conditional.x = TRUE)
+  # groups
+  add("groups.ML", TRUE, "rule_groups", one[["mimic"]], "one")
+  add("groups.MLR", FALSE, "rule_groups", one[["mimic"]], "one", c("a", "b"),
+      estimator = "MLR")
+  add("groups.FIML", FALSE, "rule_groups", one[["mimic"]], "one_missing",
+      missing = "ml")
+  add("groups.condx", FALSE, "rule_groups", one[["mimic"]], "one",
+      conditional.x = TRUE)
+  add("groups.WLSMV", FALSE, "rule_groups", u[["cfa1b"]], "one",
+      ordered = paste0("u", 1:5), test = "standard")
+  add("groups.composite", FALSE, "rule_groups", one[["composite"]], "one")
+  add("groups.two", TRUE, "rule_groups", two[["two_x"]], "two",
+      cluster = "id")
+  add("groups.two.condx", FALSE, "rule_groups", two[["two_x"]], "two",
+      cluster = "id", conditional.x = TRUE)
+  # new data
+  add("newdata.cfa3", TRUE, "rule_newdata", one[["cfa3"]], "one")
+  add("newdata.FIML", FALSE, "rule_newdata", one[["cfa3"]], "one_missing",
+      missing = "ml")
+  add("newdata.ordered", FALSE, "rule_newdata", u[["cfa1b"]], "one",
+      ordered = paste0("u", 1:5))
+  # integration
+  add("integration.MML", TRUE, "rule_integration")
+  add("integration.EAP", TRUE, "rule_eap")
+  add("integration.polychoric", TRUE, "rule_polychoric")
+  out
+}
+
+run_rule_case <- function(case) {
+  start <- proc.time()[["elapsed"]]
+  value <- attempt(do.call(case$rule, case$args))
+  out <- if (inherits(value, "failed")) {
+    list(rule = structure(unclass(value), error = TRUE))
+  } else {
+    stats::setNames(value, paste("rule:", names(value)))
+  }
+  list(outputs = out, warnings = character(0),
+       seconds = proc.time()[["elapsed"]] - start)
+}

@@ -1,0 +1,92 @@
+# Test series
+
+Many types of models, settings and data, to see whether a change of the package
+changes a result, and whether the results are right. Run it for **every** change.
+
+```sh
+Rscript dev/bench/run.R --version=worktree --set=quick   # 2 minutes
+Rscript dev/bench/run.R --version=master --set=quick     # only new cases
+Rscript dev/bench/compare.R worktree master --set=quick
+```
+
+Before a merge, the same with `--set=full` (about 7 minutes for `master`, 20 for
+`original`; run it in the background, and do not edit the scripts meanwhile).
+Set `LAVAAN_DEV_LIBS` to a folder outside the repository first: the installed
+versions and the results are stored there. The results of a version are only
+computed again if the code of the version or the definition of a case changes, so
+an interrupted run can be continued, and `original` is computed once until the
+official version moves.
+
+## What it contains
+
+| File | Cases | Quick | What is checked |
+|---|---|---|---|
+| [cases.R](cases.R) | 217 fitted models: 23 one-level and 10 two-level models with 49 settings (estimators, missing values, weights, clusters, covariates, groups) | 102 | all outputs are the same in two versions |
+| [scores.R](scores.R) | 372 models with known parameters for `lavPredict()`: a grid of structures and types of items, awkward parameters, random models | 25 | the scores (EBM, ML, EAP) are the same; the EBM scores of eight cases are those of [reference.R](reference.R) |
+| [rules.R](rules.R) | 81 checks with an independent computation or a rule | 31 | the result is right |
+| `../repro/` | 136 examples of known bugs | 0 | the bug does not show |
+
+[data.R](data.R) simulates the data, and [outputs.R](outputs.R) collects the
+results of a model: estimates, standard errors, tests, fit measures, implied and
+sample moments, R-square, residuals, modification indices, factor scores with
+standard errors, predictions, reliabilities, distances, warnings and errors.
+
+### The rules
+
+| Rule | Checks |
+|---|---|
+| `likelihood.*` | the log-likelihood from the model matrices and the raw data (one level, missing values, groups, clusters as one normal vector), and the standard errors from its numerical derivatives |
+| `scores.*` | the factor scores as conditional expectations, one and two levels |
+| `weights.*` | integer weights = replicated rows |
+| `condx.*` | ML: `conditional.x = TRUE` = `FALSE` |
+| `units.*` | other units of the variables: the same chi-square and standardized solution |
+| `order.*` | another order of rows and columns changes nothing |
+| `groups.*` | several groups = separate models |
+| `newdata.*` | the scores of a case do not depend on the other cases |
+| `integration.*` | MML, EAP scores and polychoric correlations by numerical integration |
+
+## Reading the comparison
+
+- Differences larger than the tolerance are listed: 1e-4 for estimates, moments
+  and scores, 1e-3 for standard errors, tests, fit measures and modification
+  indices, relative to the largest of 1 and the two values.
+- [known.csv](known.csv) explains the differences between `original` and
+  `master`, and the rules that both break, by the numbers in
+  [findings.md](../findings.md). For another version everything is listed.
+- `broken only by worktree` is always a problem.
+- Times are only comparable if both versions were run on the same, otherwise
+  idle, computer. Repeat a slower case with `--only=<case> --again`.
+
+**Every difference must be explained**, in the pull request, before the merge.
+
+## Adding cases
+
+- A combination of a model, a setting and data: one row in `case_table` in
+  `cases.R` (a star marks the quick set).
+- A new kind of check: a function in `rules.R` that returns differences and
+  tolerances, and a line in `rule_cases()`.
+- A new bug: an example in `dev/repro/`; it is a case of the full set
+  automatically. If no other case detects the bug, add one that does.
+- Keep the quick set below two minutes.
+
+## State (2026-12-28)
+
+`original` (d9384df1) against `master` (bfccedf6): 2821 outputs of 573 cases are
+different, and `known.csv` explains all of them. `original` breaks 301 rules
+(master: 29).
+Without the examples, `master` breaks two: N109 and N110.
+
+All bugs that were fixed in the fork are detected in `original` by their
+examples. These are detected only by their example, so a similar bug in another
+model would not be noticed by the other cases: L6, L21, L22, N6, N8, N9, N11,
+N15, N21, N26, N33, N35, N40 to N43, N48, N51, N55, N61, N63, N67, N69, N101 to
+N103. The series can not detect slow code (E4, E5, E9, E10) by a rule; look
+at the times in the comparison.
+
+Sensitivity: with N - 1 instead of N in the standard errors (0.13%), four rules
+of the quick set are broken, and the comparison lists the standard errors of
+several models.
+
+**Not covered:** `efa()`, `sam()`, `lavaanList()`, bootstrap tests, random slopes,
+nonlinear constraints, plots and printed output, and two-level categorical models
+with several groups. `R CMD check` and the examples cover a part of this.

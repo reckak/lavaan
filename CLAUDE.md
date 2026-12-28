@@ -69,8 +69,9 @@ Local paths, and other notes about one computer, are in `CLAUDE.local.md`
    `TRUE` if the bug shows. The expected value comes from an independent
    computation or a rule, not from saved output.
 2. **Both versions:** run it for the fork and for the official version.
-3. **Record it** in `dev/findings.dcf`, also if you do not fix it, and tell the
-   user. Numbers are never used twice.
+3. **Record it** in `dev/findings.dcf` (copy the fields of another entry), also if
+   you do not fix it, and tell the user. The ID is the next free number;
+   numbers are never used twice.
 4. **Impact:** `Rscript dev/scripts/callgraph.R impact <function>` lists the
    callers and the exported functions that can change. Also read the notes about
    slots and traps in `dev/architecture.md`.
@@ -79,8 +80,10 @@ Local paths, and other notes about one computer, are in `CLAUDE.local.md`
 7. **Check** (see below).
 8. **Pull request** to `reckak/lavaan`, and merge it when all the checks pass.
 9. **After the merge:** set `Fork`, `Fork-PR` and `Fork-Commit` in
-   `dev/findings.dcf`, assign a unit of `dev/upstream-plan.md`, and regenerate
-   `dev/findings.md`.
+   `dev/findings.dcf`, assign a unit (a planned pull request, U01, U02, ...) of
+   `dev/upstream-plan.md`, and regenerate `dev/findings.md`. This goes into
+   `master` with the next pull request; if only `dev/` changes, `check_docs.R` and
+   the check on GitHub are enough.
 
 Keep commits narrow: one problem per commit, with its test in a separate
 commit if possible, so that they can be moved to the official version later
@@ -99,8 +102,10 @@ For every change, even a small one:
    simulation, or another estimator.
 3. **The tests detect an error:** break the new code on purpose; the tests must
    fail.
-4. **`R CMD check`** locally, and on GitHub (runs for every pull request).
-5. **Speed:** the series also compares the time with `master`.
+4. **`R CMD check`** locally, without new errors, warnings or notes, and on GitHub
+   (runs for every pull request).
+5. **Speed:** the series also compares the time with `master`; explain every case
+   that is listed as slower.
 6. `Rscript dev/scripts/check_docs.R`, if anything in `dev/` or this file
    changed, or if functions were renamed or removed.
 
@@ -110,7 +115,8 @@ users, and the results of these checks, including what was not checked.
 ## Commands
 
 ```sh
-# install versions side by side (in LAVAAN_DEV_LIBS), print the libraries
+# install versions side by side (in the folder of the
+# environment variable LAVAAN_DEV_LIBS), print the libraries
 Rscript dev/scripts/libs.R original master worktree
 # examples: which bugs show?
 Rscript dev/scripts/run_repro.R --version=worktree [--verbose] [N61 N70 ...]
@@ -118,9 +124,10 @@ Rscript dev/scripts/run_repro.R --version=worktree [--verbose] [N61 N70 ...]
 Rscript dev/scripts/findings.R
 Rscript dev/scripts/callgraph.R
 Rscript dev/scripts/check_docs.R
-# test series: quick (2 minutes) or full
+# test series: --set=quick (2 minutes) or --set=full (in the background)
 Rscript dev/bench/run.R --version=worktree --set=quick
-Rscript dev/bench/compare.R worktree master
+Rscript dev/bench/run.R --version=master --set=quick
+Rscript dev/bench/compare.R worktree master --set=quick
 ```
 
 - "worktree" is the current state of the files, committed or not.

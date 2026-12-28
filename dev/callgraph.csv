@@ -71,6 +71,7 @@ lavBootstrap,lav_object_check_version,call,lav_bootstrap.R,lav_object_check_vers
 lavBootstrap,lav_options_bootstrap,call,lav_bootstrap.R,lav_options.R
 lavBootstrap,lav_verbose,call,lav_bootstrap.R,lav_options_default.R
 lavCompareGroups,lav_msg_stop,call,lav_compare_groups.R,lav_msg.R
+lavCompareGroups,lav_pt_group_idx,call,lav_compare_groups.R,lav_partable_utils.R
 lavCompareGroups,parameterEstimates,call,lav_compare_groups.R,lav_object_methods.R
 lavCor,lav_object_cor,alias,lav_cor.R,lav_cor.R
 lavEffects,lavInspect,call,lav_effects.R,00generic.R
@@ -289,6 +290,7 @@ lavTest,lav_test_rename,call,lav_test.R,lav_test.R
 lavTestAlignment,lavInspect,call,lav_test_alignment.R,00generic.R
 lavTestAlignment,lav_msg_stop,call,lav_test_alignment.R,lav_msg.R
 lavTestAlignment,lav_object_check_version,call,lav_test_alignment.R,lav_object_check_version.R
+lavTestAlignment,lav_pt_group_idx,call,lav_test_alignment.R,lav_partable_utils.R
 lavTestAlignment,lav_pt_vnames,call,lav_test_alignment.R,lav_partable_vnames.R
 lavTestLRT,lavInspect,name,lav_test_LRT.R,00generic.R
 lavTestLRT,lavTablesFitCf,name,lav_test_LRT.R,ctr_pairwise_fit.R
@@ -815,6 +817,7 @@ lav_data_simulate_sl,lav_model_th,call,lav_data_simulate.R,lav_model_compute.R
 lav_data_simulate_sl,lav_msg_stop,call,lav_data_simulate.R,lav_msg.R
 lav_data_simulate_sl,lav_msg_warn,call,lav_data_simulate.R,lav_msg.R
 lav_data_simulate_sl,lav_mvrnorm,call,lav_data_simulate.R,lav_utils.R
+lav_data_simulate_sl,lav_pt_group_values,call,lav_data_simulate.R,lav_partable_utils.R
 lav_data_simulate_sl,lav_pt_ngroups,call,lav_data_simulate.R,lav_partable_utils.R
 lav_data_simulate_sl,lav_pt_vnames,call,lav_data_simulate.R,lav_partable_vnames.R
 lav_data_simulate_sl,lav_unstandardize_ov,call,lav_data_simulate.R,lav_standardize.R
@@ -952,6 +955,9 @@ lav_export_lavaan,lav_export_lavaan_block,call,lav_export.R,lav_export.R
 lav_export_lavaan,lav_export_lavaan_constraints,call,lav_export.R,lav_export.R
 lav_export_lavaan,lav_export_lavaan_labels,call,lav_export.R,lav_export.R
 lav_export_lavaan,lav_msg_stop,call,lav_export.R,lav_msg.R
+lav_export_lavaan,lav_pt_group_idx,call,lav_export.R,lav_partable_utils.R
+lav_export_lavaan,lav_pt_group_values,call,lav_export.R,lav_partable_utils.R
+lav_export_lavaan,lav_pt_ngroups,call,lav_export.R,lav_partable_utils.R
 lav_export_lavaan_block,lav_export_num,call,lav_export.R,lav_export.R
 lav_export_lavaan_constraints,lav_export_constraints_df,call,lav_export.R,lav_export.R
 lav_export_lisrel,lav_export_check,call,lav_export.R,lav_export.R
@@ -966,6 +972,7 @@ lav_export_mplus,lav_export_mplus_header,call,lav_export_mplus.R,lav_export_mplu
 lav_export_mplus,lav_export_mplus_label,name,lav_export_mplus.R,lav_export_mplus.R
 lav_export_mplus,lav_export_mplus_lv_rename,call,lav_export_mplus.R,lav_export_mplus.R
 lav_export_mplus,lav_export_mplus_var,call,lav_export_mplus.R,lav_export_mplus.R
+lav_export_mplus,lav_pt_group_idx,call,lav_export_mplus.R,lav_partable_utils.R
 lav_export_mplus,lav_pt_ngroups,call,lav_export_mplus.R,lav_partable_utils.R
 lav_export_mplus,lav_pt_vnames,call,lav_export_mplus.R,lav_partable_vnames.R
 lav_export_mplus_block,lav_export_mplus_mod,call,lav_export_mplus.R,lav_export_mplus.R
@@ -1176,6 +1183,7 @@ lav_h1_output,lav_inspect_sampstat_gamma,call,lav_lavh1.R,lav_object_inspect.R
 lav_h1_output,lav_inspect_wls_v,call,lav_lavh1.R,lav_object_inspect.R
 lav_hc1_factor,lav_msg_warn,call,lav_vcov_hc.R,lav_msg.R
 lav_hc_design,lav_msg_stop,call,lav_vcov_hc.R,lav_msg.R
+lav_hc_equations,lav_pt_group_idx,call,lav_vcov_hc.R,lav_partable_utils.R
 lav_hc_gamma_rows,lav_gamma_recipe,call,lav_vcov_hc.R,lav_samplestats_gamma_recipe.R
 lav_hc_gamma_rows,lav_samp_gamma_zc,call,lav_vcov_hc.R,lav_samplestats_gamma.R
 lav_hc_leverage,lav_msg_warn,call,lav_vcov_hc.R,lav_msg.R
@@ -2500,6 +2508,7 @@ lav_model_pt,lav_penalty_mod_expand,call,lav_partable.R,lav_penalty.R
 lav_model_pt,lav_pt_dv,call,lav_partable.R,lav_partable_dv.R
 lav_model_pt,lav_pt_efa_con,call,lav_partable.R,lav_partable_efa.R
 lav_model_pt,lav_pt_flat,call,lav_partable.R,lav_partable_flat.R
+lav_model_pt,lav_pt_group_idx,call,lav_partable.R,lav_partable_utils.R
 lav_model_pt,lav_pt_group_values,call,lav_partable.R,lav_partable_utils.R
 lav_model_pt,lav_pt_labels,call,lav_partable.R,lav_partable_labels.R
 lav_model_pt,lav_pt_level_values,call,lav_partable.R,lav_partable_utils.R
@@ -3315,6 +3324,7 @@ lav_object_extended_blocks,lav_msg_view,call,lav_object_generate.R,lav_msg.R
 lav_object_extended_blocks,lav_pt_group_values,call,lav_object_generate.R,lav_partable_utils.R
 lav_object_extended_blocks,lav_pt_level_values,call,lav_object_generate.R,lav_partable_utils.R
 lav_object_fit_by_level,lav_msg_warn,call,lav_fit_by_level.R,lav_msg.R
+lav_object_fit_by_level,lav_pt_df,call,lav_fit_by_level.R,lav_partable_utils.R
 lav_object_fit_by_level,lav_pt_partial_saturation,call,lav_fit_by_level.R,lav_fit_by_level.R
 lav_object_fit_by_level,lavaan,call,lav_fit_by_level.R,xxx_lavaan.R
 lav_object_gamma,lav_gamma_recipe,call,lav_samplestats_gamma.R,lav_samplestats_gamma_recipe.R
@@ -4315,6 +4325,7 @@ lav_pt_dv_unmoderated,lav_pt_con_parse,call,lav_partable_dv.R,lav_partable_const
 lav_pt_efa_con,lav_msg_stop,call,lav_partable_efa.R,lav_msg.R
 lav_pt_efa_con,lav_msg_warn,call,lav_partable_efa.R,lav_msg.R
 lav_pt_efa_con,lav_pt_efa_values,call,lav_partable_efa.R,lav_partable_utils.R
+lav_pt_efa_con,lav_pt_group_values,call,lav_partable_efa.R,lav_partable_utils.R
 lav_pt_efa_con,lav_pt_nblocks,call,lav_partable_efa.R,lav_partable_utils.R
 lav_pt_flat,lav_msg_stop,call,lav_partable_flat.R,lav_msg.R
 lav_pt_flat,lav_msg_view,call,lav_partable_flat.R,lav_msg.R
@@ -4326,14 +4337,15 @@ lav_pt_from_lm,lav_msg_stop,call,lav_partable_from_lm.R,lav_msg.R
 lav_pt_full,lav_pt_attributes,call,lav_partable_full.R,lav_partable_attributes.R
 lav_pt_full,lav_pt_group_values,call,lav_partable_full.R,lav_partable_utils.R
 lav_pt_full,lav_pt_level_values,call,lav_partable_full.R,lav_partable_utils.R
+lav_pt_group_idx,lav_pt_group_values,call,lav_partable_utils.R,lav_partable_utils.R
 lav_pt_indep_or_unrestricted,lav_mat_sym_force_pd,call,lav_partable_unrestricted.R,lav_matrix.R
 lav_pt_indep_or_unrestricted,lav_mat_vec,call,lav_partable_unrestricted.R,lav_matrix.R
 lav_pt_indep_or_unrestricted,lav_mat_vech,call,lav_partable_unrestricted.R,lav_matrix.R
 lav_pt_independence,lav_pt_indep_or_unrestricted,call,lav_partable_unrestricted.R,lav_partable_unrestricted.R
 lav_pt_labels,lav_msg_stop,call,lav_partable_labels.R,lav_msg.R
 lav_pt_labels,lav_msg_warn,call,lav_partable_labels.R,lav_msg.R
+lav_pt_labels,lav_pt_group_values,call,lav_partable_labels.R,lav_partable_utils.R
 lav_pt_labels,lav_pt_level_values,call,lav_partable_labels.R,lav_partable_utils.R
-lav_pt_labels,lav_pt_ngroups,call,lav_partable_labels.R,lav_partable_utils.R
 lav_pt_labels,lav_pt_vnames,call,lav_partable_labels.R,lav_partable_vnames.R
 lav_pt_map_id_p1_in_p2,lav_msg_stop,call,lav_partable_utils.R,lav_msg.R
 lav_pt_marker_adapt,lav_pt_vnames,call,lav_partable_marker.R,lav_partable_vnames.R
@@ -4349,6 +4361,7 @@ lav_pt_nlevels,lav_pt_level_values,call,lav_partable_utils.R,lav_partable_utils.
 lav_pt_ov_from_data,lav_msg_stop,call,lav_partable_ov_from_data.R,lav_msg.R
 lav_pt_ov_from_data,lav_msg_view,call,lav_partable_ov_from_data.R,lav_msg.R
 lav_pt_ov_from_data,lav_pt_vnames,call,lav_partable_ov_from_data.R,lav_partable_vnames.R
+lav_pt_partial_saturation,lav_fit_by_level_means,call,lav_fit_by_level.R,lav_fit_by_level.R
 lav_pt_partial_saturation,lav_fit_by_level_sat_rows,call,lav_fit_by_level.R,lav_fit_by_level.R
 lav_pt_partial_saturation,lav_pt_group_values,call,lav_fit_by_level.R,lav_partable_utils.R
 lav_pt_partial_saturation,lav_pt_independence,call,lav_fit_by_level.R,lav_partable_unrestricted.R
@@ -4359,6 +4372,7 @@ lav_pt_random,lav_pt_block_values,call,lav_partable_random.R,lav_partable_utils.
 lav_pt_random,lav_pt_nblocks,call,lav_partable_random.R,lav_partable_utils.R
 lav_pt_random,lav_start_check_cov,call,lav_partable_random.R,lav_start.R
 lav_pt_random,lav_warn,call,lav_partable_random.R,lav_options_default.R
+lav_pt_reorder_groups,lav_pt_remove_cache,call,lav_partable_utils.R,lav_partable_cache.R
 lav_pt_set_cache,lav_pt_attributes,call,lav_partable_cache.R,lav_partable_attributes.R
 lav_pt_subset_mm,lav_pt_add,call,lav_partable_subset.R,lav_partable_utils.R
 lav_pt_subset_mm,lav_pt_add_exo_reg,call,lav_partable_subset.R,lav_partable_subset.R
@@ -4411,6 +4425,7 @@ lav_rescale_estimate,lav_rescale_data,call,lav_rescale.R,lav_rescale.R
 lav_rescale_estimate,lav_rescale_fixed,call,lav_rescale.R,lav_rescale.R
 lav_rescale_estimate,lav_rescale_pt,call,lav_rescale.R,lav_rescale.R
 lav_rescale_estimate,lavaan,call,lav_rescale.R,xxx_lavaan.R
+lav_rescale_mono,lav_pt_group_idx,call,lav_rescale.R,lav_partable_utils.R
 lav_rescale_prep,lav_msg_warn,call,lav_rescale.R,lav_msg.R
 lav_rescale_prep,lav_options_estimatorgroup,call,lav_rescale.R,lav_options.R
 lav_rescale_prep,lav_pt_vnames,call,lav_rescale.R,lav_partable_vnames.R
@@ -4494,6 +4509,7 @@ lav_residuals_table_block,lav_residuals_table_rows,call,lav_residuals.R,lav_resi
 lav_residuals_table_rows,lav_mat_vech_idx,call,lav_residuals.R,lav_matrix.R
 lav_residuals_uncond_2l_object,lav_model_implied_cond2uncond,call,lav_residuals.R,lav_model_implied.R
 lav_residuals_uncond_2l_object,lav_residuals_uncond_2l,call,lav_residuals.R,lav_residuals.R
+lav_sam_attenuation,lav_pt_group_idx,call,lav_sam_utils.R,lav_partable_utils.R
 lav_sam_attenuation,lav_sam_atten_h,call,lav_sam_utils.R,lav_sam_utils.R
 lav_sam_block_vcov_unbounded,lav_model_vcov,call,lav_sam_step1.R,lav_model_vcov.R
 lav_sam_block_vcov_unbounded,lav_sam_block_unbound,call,lav_sam_step1.R,lav_sam_step1.R
@@ -4626,6 +4642,7 @@ lav_sam_step1,lav_msg_stop,call,lav_sam_step1.R,lav_msg.R
 lav_sam_step1,lav_msg_view,call,lav_sam_step1.R,lav_msg.R
 lav_sam_step1,lav_msg_warn,call,lav_sam_step1.R,lav_msg.R
 lav_sam_step1,lav_options_set,call,lav_sam_step1.R,lav_options.R
+lav_sam_step1,lav_pt_group_values,call,lav_sam_step1.R,lav_partable_utils.R
 lav_sam_step1,lav_pt_labels,call,lav_sam_step1.R,lav_partable_labels.R
 lav_sam_step1,lav_pt_subset_mm,call,lav_sam_step1.R,lav_partable_subset.R
 lav_sam_step1,lav_pt_vnames,call,lav_sam_step1.R,lav_partable_vnames.R
@@ -5273,6 +5290,7 @@ lav_sem_miiv_vcov_th,lav_sem_miiv_delta,call,lav_sem_miiv.R,lav_sem_miiv.R
 lav_sem_miiv_vcov_th,lav_sem_miiv_th_wls,call,lav_sem_miiv.R,lav_sem_miiv.R
 lav_sem_miiv_weak,lav_msg_warn,call,lav_sem_miiv.R,lav_msg.R
 lav_sem_miiv_weak,lav_sem_miiv_aug_moments,call,lav_sem_miiv.R,lav_sem_miiv.R
+lav_shrink_blocks,lav_pt_group_idx,call,lav_shrink.R,lav_partable_utils.R
 lav_shrink_check,lav_args_canonical,call,lav_shrink.R,lav_utils.R
 lav_shrink_check,lav_msg_stop,call,lav_shrink.R,lav_msg.R
 lav_shrink_check,lav_msg_view,call,lav_shrink.R,lav_msg.R
@@ -5437,6 +5455,12 @@ lav_step01_ovnames_group,lav_msg_stop,call,lav_lavaan_step01_ovnames.R,lav_msg.R
 lav_step01_ovnames_group,lav_pt_group_values,call,lav_lavaan_step01_ovnames.R,lav_partable_utils.R
 lav_step01_ovnames_group,lav_pt_ngroups,call,lav_lavaan_step01_ovnames.R,lav_partable_utils.R
 lav_step01_ovnames_group,lav_pt_vnames,call,lav_lavaan_step01_ovnames.R,lav_partable_vnames.R
+lav_step01_ovnames_grouporder,lav_msg_stop,call,lav_lavaan_step01_ovnames.R,lav_msg.R
+lav_step01_ovnames_grouporder,lav_msg_view,call,lav_lavaan_step01_ovnames.R,lav_msg.R
+lav_step01_ovnames_grouporder,lav_msg_warn,call,lav_lavaan_step01_ovnames.R,lav_msg.R
+lav_step01_ovnames_grouporder,lav_pt_group_values,call,lav_lavaan_step01_ovnames.R,lav_partable_utils.R
+lav_step01_ovnames_grouporder,lav_pt_reorder_groups,call,lav_lavaan_step01_ovnames.R,lav_partable_utils.R
+lav_step01_ovnames_grouporder,lav_syntax_reorder_groups,call,lav_lavaan_step01_ovnames.R,lav_syntax.R
 lav_step01_ovnames_initflat,lavParseModelString,call,lav_lavaan_step01_ovnames.R,lav_syntax.R
 lav_step01_ovnames_initflat,lav_msg_stop,call,lav_lavaan_step01_ovnames.R,lav_msg.R
 lav_step01_ovnames_initflat,lav_msg_view,call,lav_lavaan_step01_ovnames.R,lav_msg.R
@@ -5576,6 +5600,7 @@ lav_step14_test,lav_verbose,call,lav_lavaan_step14_test.R,lav_options_default.R
 lav_step15_baseline,lav_msg_warn,call,lav_lavaan_step15_baseline.R,lav_msg.R
 lav_step15_baseline,lav_object_independence,call,lav_lavaan_step15_baseline.R,lav_object_generate.R
 lav_step15_baseline,lav_verbose,call,lav_lavaan_step15_baseline.R,lav_options_default.R
+lav_step16_mark_efa_variances,lav_pt_group_idx,call,lav_lavaan_step16_rotation.R,lav_partable_utils.R
 lav_step16_mark_efa_variances,lav_pt_vnames,call,lav_lavaan_step16_rotation.R,lav_partable_vnames.R
 lav_step16_rotation,lav_align_check_free_means,call,lav_lavaan_step16_rotation.R,lav_model_align.R
 lav_step16_rotation,lav_align_check_starts,call,lav_lavaan_step16_rotation.R,lav_model_align.R
@@ -5595,6 +5620,7 @@ lav_step16_rotation,lav_model_vcov,call,lav_lavaan_step16_rotation.R,lav_model_v
 lav_step16_rotation,lav_model_vcov_se,call,lav_lavaan_step16_rotation.R,lav_model_vcov.R
 lav_step16_rotation,lav_msg_stop,call,lav_lavaan_step16_rotation.R,lav_msg.R
 lav_step16_rotation,lav_msg_warn,call,lav_lavaan_step16_rotation.R,lav_msg.R
+lav_step16_rotation,lav_pt_group_idx,call,lav_lavaan_step16_rotation.R,lav_partable_utils.R
 lav_step16_rotation,lav_pt_labels,call,lav_lavaan_step16_rotation.R,lav_partable_labels.R
 lav_step16_rotation,lav_pt_vnames,call,lav_lavaan_step16_rotation.R,lav_partable_vnames.R
 lav_step16_rotation,lav_step16_mark_efa_variances,call,lav_lavaan_step16_rotation.R,lav_lavaan_step16_rotation.R
@@ -5625,6 +5651,8 @@ lav_summary_print,lav_test_print,call,lav_print.R,lav_test_print.R
 lav_syntax_get_modifier,lav_msg_stop,call,lav_syntax.R,lav_msg.R
 lav_syntax_parse_rhs,lav_msg_stop,call,lav_syntax.R,lav_msg.R
 lav_syntax_parse_rhs,lav_syntax_get_modifier,call,lav_syntax.R,lav_syntax.R
+lav_syntax_reorder_groups,lav_syntax_permute_rows,call,lav_syntax.R,lav_syntax.R
+lav_syntax_reorder_levels,lav_syntax_permute_rows,call,lav_syntax.R,lav_syntax.R
 lav_tables_cells_format,lav_msg_stop,call,lav_tables.R,lav_msg.R
 lav_tables_oneway,lav_msg_warn,call,lav_tables.R,lav_msg.R
 lav_tables_oneway,lav_tables_stat_g2,call,lav_tables.R,lav_tables.R
@@ -5711,6 +5739,7 @@ lav_test_diff_af_h1,lav_msg_stop,call,lav_test_diff.R,lav_msg.R
 lav_test_diff_af_h1,lav_msg_warn,call,lav_test_diff.R,lav_msg.R
 lav_test_diff_af_h1,lav_pt_con_ceq,call,lav_test_diff.R,lav_partable_constraints.R
 lav_test_diff_af_h1,lav_pt_full,call,lav_test_diff.R,lav_partable_full.R
+lav_test_diff_af_h1,lav_pt_group_idx,call,lav_test_diff.R,lav_partable_utils.R
 lav_test_diff_af_h1,lav_pt_map_id_p1_in_p2,call,lav_test_diff.R,lav_partable_utils.R
 lav_test_diff_af_h1,lav_pt_merge,call,lav_test_diff.R,lav_partable_merge.R
 lav_test_diff_af_h1,lav_pt_set_cache,call,lav_test_diff.R,lav_partable_cache.R
@@ -6047,6 +6076,8 @@ lavaan,lav_step01_ovnames_checklv,call,xxx_lavaan.R,lav_lavaan_step01_ovnames.R
 lavaan,lav_step01_ovnames_composites,call,xxx_lavaan.R,lav_lavaan_step01_ovnames.R
 lavaan,lav_step01_ovnames_condx,call,xxx_lavaan.R,lav_lavaan_step01_ovnames.R
 lavaan,lav_step01_ovnames_group,call,xxx_lavaan.R,lav_lavaan_step01_ovnames.R
+lavaan,lav_step01_ovnames_grouplabel,call,xxx_lavaan.R,lav_lavaan_step01_ovnames.R
+lavaan,lav_step01_ovnames_grouporder,call,xxx_lavaan.R,lav_lavaan_step01_ovnames.R
 lavaan,lav_step01_ovnames_initflat,call,xxx_lavaan.R,lav_lavaan_step01_ovnames.R
 lavaan,lav_step01_ovnames_namesl,call,xxx_lavaan.R,lav_lavaan_step01_ovnames.R
 lavaan,lav_step01_ovnames_ordered,call,xxx_lavaan.R,lav_lavaan_step01_ovnames.R
