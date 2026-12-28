@@ -382,6 +382,56 @@ lav_sam_step2_se_perm <- function(fit_pa = NULL, step2 = NULL,
   list(perm = perm, rm_idx = rm_idx)
 }
 
+# invert the step 2 block of the (unit) information matrix of the joint model,
+# taking the constraints of the structural model (FIT.PA) into account
+#
+# rm_idx: 'extra' FIT.PA parameters that are not free in the joint model; they
+# must be removed from the constraints of FIT.PA
+lav_sam_step2_se_info_inv <- function(information = NULL, fit_pa = NULL,
+                                      step2 = NULL, pts_free = NULL,
+                                      pt_free = NULL, step2_free_idx = NULL,
+                                      rm_idx = integer(0L)) {
+  # the rows/cols of I.22 follow the parameter order of the JOINT model,
+  # but the constraints (con.jac, ceq.simple.K) of FIT.PA follow the
+  # parameter order of the structural model; they differ if (for example)
+  # the user-specified latent covariances precede the latent variances in
+  # the joint model, and the constraints were then imposed on the wrong
+  # parameters. Map each free parameter of FIT.PA to its position in
+  # step2_free_idx: I.22 is permuted to the FIT.PA order before the
+  # (augmented) inversion, and the result is permuted back. FIT.PA
+  # parameters without a counterpart in step2_free_idx are removed (this
+  # includes the 'extra' parameters, and any other column of con.jac that
+  # is not a step 2 parameter of the joint model).
+  fitpa_perm <- lav_sam_step2_se_perm(
+    fit_pa = fit_pa, step2 = step2, pts_free = pts_free,
+    pt_free = pt_free, step2_free_idx = step2_free_idx
+  )
+  if (is.null(fitpa_perm)) {
+    return(lav_model_info_augment_invert(
+      lavmodel = fit_pa@Model,
+      information = information,
+      inverted = TRUE,
+      use_ginv = FALSE, # if interaction, SEs end up smaller than naive...
+      rm_idx = rm_idx
+    ))
+  }
+  perm <- fitpa_perm$perm
+  tmp_inv <- lav_model_info_augment_invert(
+    lavmodel = fit_pa@Model,
+    information = information[perm, perm, drop = FALSE],
+    inverted = TRUE,
+    use_ginv = FALSE,
+    rm_idx = fitpa_perm$rm_idx
+  )
+  if (inherits(tmp_inv, "try-error")) {
+    return(tmp_inv)
+  }
+  out <- tmp_inv
+  out[perm, perm] <- tmp_inv
+  dimnames(out) <- dimnames(information)
+  out
+}
+
 lav_sam_step2_se <- function(fit = NULL, joint = NULL,
                              step1 = NULL, step2 = NULL,
                              local_options = list()) {
@@ -585,52 +635,11 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
   # new in 0.6-16 (otherwise, eq constraints in struc part are ignored)
   if (lavoptions$se %in% c("standard", "twostep", "twostep.robust",
                            "twostep.huber.white")) {
-    # 'extra' FIT.PA parameters that are not free in the JOINT model must be
-    # removed from the constraints of FIT.PA; note that this adjustment is
-    # only relevant for the augmented-inverse path below; it must NOT be
-    # added to step2_rm_idx itself, because the naive/local path reads the
-    # FIT.PA vcov directly
-    aug_rm_idx <- step2_rm_idx
-    # the rows/cols of I.22 follow the parameter order of the JOINT model,
-    # but the constraints (con.jac, ceq.simple.K) of FIT.PA follow the
-    # parameter order of the structural model; they differ if (for example)
-    # the user-specified latent covariances precede the latent variances in
-    # the joint model, and the constraints were then imposed on the wrong
-    # parameters. Map each free parameter of FIT.PA to its position in
-    # step2_free_idx: I.22 is permuted to the FIT.PA order before the
-    # (augmented) inversion, and the result is permuted back. FIT.PA
-    # parameters without a counterpart in step2_free_idx are removed (this
-    # includes the 'extra' parameters, and any other column of con.jac that
-    # is not a step 2 parameter of the joint model).
-    fitpa_perm <- lav_sam_step2_se_perm(
-      fit_pa = fit_pa, step2 = step2, pts_free = pts_free,
-      pt_free = pt_free_joint, step2_free_idx = step2_free_idx
+    i_22_inv <- lav_sam_step2_se_info_inv(
+      information = i_22, fit_pa = fit_pa, step2 = step2,
+      pts_free = pts_free, pt_free = pt_free_joint,
+      step2_free_idx = step2_free_idx, rm_idx = step2_rm_idx
     )
-    if (!is.null(fitpa_perm)) {
-      aug_rm_idx <- fitpa_perm$rm_idx
-      i_22_inv <- lav_model_info_augment_invert(
-        lavmodel = fit_pa@Model,
-        information = i_22[fitpa_perm$perm, fitpa_perm$perm, drop = FALSE],
-        inverted = TRUE,
-        use_ginv = FALSE,
-        rm_idx = aug_rm_idx
-      )
-      if (!inherits(i_22_inv, "try-error")) {
-        tmp_inv <- i_22_inv
-        tmp_inv[fitpa_perm$perm, fitpa_perm$perm] <- i_22_inv
-        dimnames(tmp_inv) <- dimnames(i_22)
-        i_22_inv <- tmp_inv
-      }
-    } else {
-      i_22_inv <-
-        lav_model_info_augment_invert(
-          lavmodel = fit_pa@Model,
-          information = i_22,
-          inverted = TRUE,
-          use_ginv = FALSE, # if interaction, SEs end up smaller than naive...
-          rm_idx = aug_rm_idx
-        )
-    }
     if (inherits(i_22_inv, "try-error")) {
       # hm, not good
       if (lavoptions$se != "naive") {

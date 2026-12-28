@@ -1550,7 +1550,21 @@ lav_sam_global_test <- function(joint = NULL, step1 = NULL, step2 = NULL,
         wd <- lav_sam_wls_delta(wls_v[[g]], delta_theta_list[[g]])
         a_theta <- a_theta + fg[g] * crossprod(delta_theta_list[[g]], wd)
       }
-      e_theta_inv <- solve(a_theta)
+      # (with the equality constraints of the structural part)
+      fit_pa <- step2$FIT.PA
+      pts_free <- fit_pa@ParTable$free
+      if (fit_pa@Model@ceq.simple.only) {
+        pts_free[pts_free > 0L] <- seq_len(fit_pa@Model@nx.unco)
+      }
+      e_theta_inv <- lav_sam_step2_se_info_inv(
+        information = a_theta, fit_pa = fit_pa, step2 = step2,
+        pts_free = pts_free, pt_free = step1$PT.free,
+        step2_free_idx = step2_free_idx
+      )
+      if (inherits(e_theta_inv, "try-error")) {
+        lav_msg_stop(gettext(
+          "the information matrix of the structural part is singular"))
+      }
 
       # D (stacked) = I - Delta.gamma P ; Gamma.tilde = D Gamma D'
       delta_gamma_all <- do.call(rbind, delta_gamma_list)
