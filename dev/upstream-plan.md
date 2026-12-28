@@ -1,8 +1,9 @@
 # Plan of pull requests for the official version
 
-A plan only. **Nothing here is sent without an explicit order of the user**, and
-no branches exist yet. The units are ordered: small and undisputed fixes first,
-then larger ones, and at the end faster code and changes of a definition.
+A plan only. **Nothing here is sent without an explicit order of the user**.
+Only U28 has a branch, with a draft in the fork. The units are ordered: small and
+undisputed fixes first, then larger ones, and at the end faster code and changes of
+a definition.
 
 State of the official version: d9384df1 (2026-12-28). All findings with a unit
 were checked there with the examples in `dev/repro/`
@@ -33,7 +34,7 @@ those that the fork changed.
 | [U01](#u01-probability-of-a-pair-with-a-strong-residual-correlation) | probability of a pair with a strong residual correlation | L11 | none | ready to be prepared |
 | [U02](#u02-fiml-with-sampling-weights-and-fixed-covariates) | FIML with sampling weights and fixed covariates | N11 | none | ready to be prepared |
 | [U03](#u03-messages-from-functions-that-are-called-as-getname) | messages from functions that are called as get("name")(...) | N67 | none | ready to be prepared |
-| [U04](#u04-lavpredict-clear-messages-for-wrong-input) | lavPredict(): clear messages for wrong input | L6, L20, L21, L22, N6 | none | ready to be prepared |
+| [U04](#u04-lavpredict-clear-messages-for-wrong-input) | lavPredict(): clear messages for wrong input | L20, L21, L22, N6 | none | ready to be prepared |
 | [U05](#u05-lavpredict-two-levels-the-right-block-and-the-means) | lavPredict(), two levels: the right block, and the means | L10, L13, L14, L15, N17, N26 | none | ready to be prepared |
 | [U06](#u06-lavpredict-ordered-data-mixed-items-in-several-groups-and-direct-effects) | lavPredict(), ordered data: mixed items in several groups, and direct effects | L7, L8 | none | ready to be prepared |
 | [U07](#u07-labels-of-group-blocks) | labels of "group:" blocks | N61 | none | ready to be prepared |
@@ -57,11 +58,11 @@ those that the fork changed.
 | [U25](#u25-lavpredictmethod--ml-ordered-data-infinite-scores) | lavPredict(method = "ML"), ordered data: infinite scores | L4, L5, N22 | an answer to the question; U28 | waits for the user (question first) |
 | [U26](#u26-lavpredicttransform--true) | lavPredict(transform = TRUE) | N58 | an answer to the question; U13, U16 | waits for the user (question first) |
 | [U27](#u27-speed-missing--ml) | speed: missing = "ml" | E4, E5 | U02 | ready to be prepared |
-| [U28](#u28-speed-factor-scores-for-ordered-data) | speed: factor scores for ordered data | E6, E7, L1, L3, L12, N111 | none | ready to be prepared |
+| [U28](#u28-speed-factor-scores-for-ordered-data) | speed: factor scores for ordered data | E6, E7, L1, L3, L6, L12, N111 | none | draft in the fork, waits for the user |
 | [U29](#u29-speed-modindices) | speed: modindices() | E9, E10 | none | ready to be prepared |
 
-The findings N71 to N90 and N104 to N110 are still open in the fork and have
-no unit yet.
+The findings N71 to N90, N104 to N110 and N112 are still open in the fork and
+have no unit yet.
 
 ## Units
 
@@ -135,14 +136,13 @@ Draft:
 
 ### U04 lavPredict(): clear messages for wrong input
 
-Empty `newdata`, an unknown `optim_method`, a wrong `eta`, or scores that are
+Empty `newdata`, a wrong `eta`, or scores that are
 not available stop with technical errors.
 
-- **Findings:** L6, L20, L21, L22, N6
-- **Example:** `dev/repro/L6.R`
+- **Findings:** L20, L21, L22, N6
+- **Example:** `dev/repro/L20.R`
 - **Commits:** 1. `newdata` with empty rows (NA) or without rows; 2. `eta`
-  with a wrong number of columns; 3. ordered two-level models; 4. unknown
-  `optim_method`
+  with a wrong number of columns; 3. ordered two-level models
 - **Files:** R/lav_predict.R, R/lav_data.R
 - **Size:** 30 lines
 - **Needs:** none
@@ -735,26 +735,24 @@ Draft:
 `lavPredict()` calls `optim()` for every response pattern, and evaluates all
 the items in every node for EAP scores.
 
-- **Findings:** E6, E7, L1, L3, L12, N111
+- **Findings:** E6, E7, L1, L3, L6, L12, N111
 - **Example:** `dev/repro/E6.R`
-- **Commits:** 1. `optim_method = "newton"` for all patterns at once; 2.
-  residual covariances; 3. EAP scores; 4. `parallel=`; 5. make it the default
+- **Commits:** 1. `optim_method = "newton"` for all patterns at once, and a clear
+  message for an unknown method; 2. EAP scores; 3. residual covariances, pairs;
+  4. residual covariances, three or more ordered items; 5. `parallel=`
 - **Files:** R/lav_predict.R, man/lavPredict.Rd
-- **Size:** about 1100 lines
+- **Size:** about 930 lines
 - **Needs:** none
 - **Source in the fork:** pull requests 5, 7, 10, 13
-- **State:** ready to be prepared
-- **Note:** A new option: ask first. L1, L3 and L12 were bugs of the first
-  version of this code in the fork; the pull request contains only the
-  corrected code. The last commit changes the default and can be left out.
+- **State:** draft in the fork: pull request 37, branch
+  `upstream-u28-newton`. Its target is `original`: only for a review,
+  never merge it
+- **Note:** The maintainer has seen the first version of the five commits and wants
+  a pull request. The draft addresses the remarks. The default
+  stays "bfgs"; the accuracy of the EAP scores (U24) and infinite ML scores (U25)
+  are not a part of it.
 
-Draft:
-
-> A new optim_method = "newton" computes the EBM and ML scores of all
-> response patterns at the same time with Newton steps. 1000 cases with 10
-> items need less than 0.1 s instead of 4 s. The scores differ from the
-> current ones by up to 0.001, because they are closer to the maximum
-> (checked with an independent computation).
+The description is in the draft pull request.
 
 ### U29 speed: modindices()
 
