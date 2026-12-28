@@ -269,3 +269,67 @@ for (test in names(fits[[1]]@test)[-1]) {
        fits[[2]]@test[[test]]$scaling.factor, 1e-4)
 }
 near(sqrt(diag(vcov(fits[[1]]))), sqrt(diag(vcov(fits[[2]]))), 1e-5)
+
+## missing = "ml" and clusters ----------------------------------------------
+
+# effect of the clusters: the rows are sorted within blocks
+Cl <- Data[order(rep(1:4, each = 60), Data$y1 + Data$y2), ]
+Cl$cl <- rep(1:60, each = 4)
+Miss <- Cl
+Miss$y1[seq(3, n, 7)] <- NA
+Miss$y3[Miss$y2 > quantile(Miss$y2, 0.8)] <- NA
+# loglikelihood of the observed values of each row (saturated model)
+logl_mi <- function(p, y) {
+  v <- matrix(0, 5, 5)
+  v[lower.tri(v, TRUE)] <- p[-(1:5)]
+  v <- v + t(v) - diag(diag(v))
+  out <- numeric(nrow(y))
+  pattern <- apply(!is.na(y), 1, paste, collapse = " ")
+  for (i in split(seq_along(pattern), pattern)) {
+    o <- !is.na(y[i[1], ])
+    res <- sweep(y[i, o, drop = FALSE], 2, p[1:5][o])
+    out[i] <- -0.5 * (sum(o) * log(2 * pi) + log(det(v[o, o])) +
+      rowSums((res %*% solve(v[o, o])) * res))
+  }
+  out
+}
+fit_mi <- function(model, data, missing = "ml", ...) {
+  cfa(model, data, estimator = "MLR", cluster = "cl", missing = missing, ...)
+}
+fits <- lapply(c(model1, model0), fit_mi, data = Miss)
+y <- as.matrix(Miss[paste0("y", 1:5)])
+h1 <- lavInspect(fits[[1]], "h1")
+h1 <- c(h1$mean, h1$cov[lower.tri(h1$cov, TRUE)])
+score <- jacobian(function(p) logl_mi(p, y), h1)
+near(colSums(score), rep(0, 20), 0.05)
+hess <- jacobian(function(p) {
+  colSums(jacobian(function(q) logl_mi(q, y), p))
+}, h1)
+gamma <- n * solve(hess, t(solve(hess, crossprod(rowsum(score, Miss$cl))))) *
+  60 / 59
+near(lavInspect(fits[[1]], "gamma") / max(gamma), gamma / max(gamma), 1e-4)
+# the difference test, for the restriction that two loadings are equal
+diff_mi <- function(fits) {
+  lavTestLRT(fits[[1]], fits[[2]], method = "satorra.2000",
+             scaled_shifted = FALSE)[2, "Chisq diff"]
+}
+restr <- as.numeric(names(coef(fits[[1]])) == "f=~y2") -
+  as.numeric(names(coef(fits[[1]])) == "f=~y3")
+scale_ref <- drop(restr %*% vcov(fits[[1]]) %*% restr) * n /
+  drop(restr %*% lavInspect(fits[[1]], "inverted.information") %*% restr)
+stat <- sapply(fits, function(fit) fit@test[[1]]$stat)
+near(diff_mi(fits) * scale_ref / (stat[2] - stat[1]), 1, 0.05)
+# without missing values: the same as missing = "listwise"
+for (group in list(NULL, "g")) {
+  fits <- lapply(c("ml", "listwise"), function(missing) {
+    lapply(c(model1, if (is.null(group)) model0 else
+      gsub("a*", "c(a, a)*", model0, fixed = TRUE)), fit_mi, data = Cl,
+      missing = missing, group = group, information = "expected")
+  })
+  for (what in c("gamma", "ugamma")) {
+    v <- lapply(fits, function(x) unlist(lavInspect(x[[1]], what)))
+    near(v[[1]] / max(v[[2]]), v[[2]] / max(v[[2]]), 1e-3)
+  }
+  v <- sapply(fits, diff_mi)
+  near(v[1] / v[2], 1, 1e-3)
+}

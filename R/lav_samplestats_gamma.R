@@ -344,7 +344,6 @@ lav_object_gamma <- function(lavobject = NULL,
             y = lavdata@X[[g]], exo = lavdata@eXo[[g]],
             mp = lavdata@Mp[[g]],
             yp = lavsamplestats@missing[[g]], wt = lavdata@weights[[g]],
-            # FIXME: also if conditional.x = FALSE (see below)
             cluster_idx = if (length(lavdata@cluster) > 0L) {
               lavdata@Lp[[g]]$cluster.idx[[2]]
             },
@@ -378,6 +377,9 @@ lav_object_gamma <- function(lavobject = NULL,
         gamma_g <- lav_mvn_mi_h1_omega_sw(
           y = lavdata@X[[g]], mp = lavdata@Mp[[g]],
           yp = lavsamplestats@missing[[g]], wt = lavdata@weights[[g]],
+          cluster_idx = if (length(lavdata@cluster) > 0L) {
+            lavdata@Lp[[g]]$cluster.idx[[2]]
+          },
           mu = mu_g, sigma_1 = sigma_g, x_idx = x_idx_g,
           information = "observed"
         )
