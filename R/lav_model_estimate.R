@@ -18,6 +18,9 @@ lav_model_est <- function(lavmodel = NULL,
                                lavoptions = NULL,
                                lavcache = list(),
                                start = "model",
+                               # if start = "model": use the h1 estimates
+                               # for the levels that are saturated?
+                               h1_start = TRUE,
                                do_fit = TRUE) {
   lavpartable <- lav_pt_set_cache(lavpartable)
   estimator <- lavoptions$estimator
@@ -136,11 +139,12 @@ lav_model_est <- function(lavmodel = NULL,
     }
   }
 
-  # new in 0.7-1: multilevel models where a whole block (level) is
-  # saturated: the h1 estimates for this block are already available;
-  # temporarily fix these parameters at their h1 values, so they do not
-  # enter the optimization again as free parameters (this often helps
-  # convergence); after optimization, they are free parameters again
+  # new in 0.7-1: multilevel models where a whole block (level) is saturated
+  # - all the levels (of a group) are saturated: the h1 estimates are the ML
+  #   estimates; temporarily fix the parameters at these values; after the
+  #   optimization, they are free parameters again
+  # - there is a model for the other level: the ML estimates of the saturated
+  #   level depend on this model; the h1 estimates are only starting values
   h1_sat_idx <- integer(0L)
   h1_sat_ok <- lavoptions$optim.fix.saturated
   if (is.null(h1_sat_ok)) { # backwards compatibility
@@ -159,10 +163,9 @@ lav_model_est <- function(lavmodel = NULL,
       lavmodel = lavmodel, lavpartable = lavpartable,
       lavdata = lavdata, lavh1 = lavh1
     )
-    if (length(tmp$x.idx) > 0L) {
-      h1_sat_idx <- tmp$x.idx
-      x_unpack[h1_sat_idx] <- tmp$value
-    }
+    h1_sat_idx <- tmp$x.idx[tmp$fixed]
+    set_idx <- tmp$fixed | (start == "model" & h1_start)
+    x_unpack[tmp$x.idx[set_idx]] <- tmp$value[set_idx]
   }
 
   # 1. parameter scaling (new in 0.6-2, rewritten in 0.7-2)
@@ -404,7 +407,7 @@ lav_model_est <- function(lavmodel = NULL,
     }
   }
 
-  # new in 0.7-1: fix the parameters of saturated blocks at their h1
+  # new in 0.7-1: fix the parameters of a saturated model at their h1
   # values during optimization, by forcing lower == upper == start
   if (length(h1_sat_idx) > 0L) {
     lower <- rep(lower, length.out = length(start_x))
@@ -1851,8 +1854,8 @@ lav_model_est <- function(lavmodel = NULL,
         if (!is.null(lavpartable$upper)) {
           bound_idx <- c(bound_idx, which(upper == x))
         }
-        # parameters fixed at their h1 values (saturated blocks) were
-        # not part of the search
+        # parameters fixed at their h1 values (all levels saturated)
+        # were not part of the search
         if (length(h1_sat_idx) > 0L) {
           bound_idx <- c(bound_idx, h1_sat_idx)
         }
@@ -1991,21 +1994,26 @@ lav_model_est <- function(lavmodel = NULL,
 #
 # a block is considered to be saturated if it only contains (free,
 # unconstrained) variances/covariances -- and means/intercepts -- of the
-# observed variables of that block; in that case, the 'estimated' values of
-# these parameters are already available in lavh1$implied, and they do not
-# need to enter the optimization again as free parameters: they are
-# (temporarily) fixed at their h1 values during optimization only; once
-# model estimation is over, they are treated as free parameters again
-# (eg to compute standard errors)
+# observed variables of that block; the h1 estimates of these parameters are
+# available in lavh1$implied
+# - if all the levels of a group are saturated, they are the ML estimates, and
+#   the parameters do not need to enter the optimization: they are
+#   (temporarily) fixed at their h1 values during optimization only; once
+#   model estimation is over, they are treated as free parameters again
+#   (eg to compute standard errors)
+# - if another level is not saturated, they are not the ML estimates: the
+#   likelihood does not factorize across levels, and the estimates for one
+#   level depend on the model for the other level
 #
-# returns a list with two elements:
+# returns a list with three elements:
 #   - x.idx: positions of these parameters in the (packed) parameter vector
 #   - value: the corresponding h1 estimates
+#   - fixed: TRUE if all the levels of the group are saturated
 lav_model_est_h1_saturated <- function(lavmodel = NULL,
                                        lavpartable = NULL,
                                        lavdata = NULL,
                                        lavh1 = NULL) {
-  empty <- list(x.idx = integer(0L), value = numeric(0L))
+  empty <- list(x.idx = integer(0L), value = numeric(0L), fixed = logical(0L))
 
   # multilevel only (for now), and we need the h1 estimates
   if (lavdata@nlevels == 1L || length(lavh1) == 0L ||
@@ -2040,6 +2048,7 @@ lav_model_est_h1_saturated <- function(lavmodel = NULL,
 
   x_idx <- integer(0L)
   value <- numeric(0L)
+  fixed <- logical(0L)
 
   # the h1 estimates put the (total) means of the variables that are
   # shared by both levels in the between block, while their within-level
@@ -2077,6 +2086,8 @@ lav_model_est_h1_saturated <- function(lavmodel = NULL,
 
   for (g in seq_len(ngroups)) {
     no_pin_mean <- shared_mean_free(g)
+    g_idx <- integer(0L)
+    g_nsat <- 0L
     for (l in seq_len(nlevels)) {
       b <- (g - 1L) * nlevels + l
       ovn <- lavdata@ov.names.l[[g]][[l]]
@@ -2165,12 +2176,22 @@ lav_model_est_h1_saturated <- function(lavmodel = NULL,
           b_value[i] <- mean_h1[match(lhs[r], ovn)]
         }
       }
-      x_idx <- c(x_idx, match(free[b_free], uid))
+      g_idx <- c(g_idx, match(free[b_free], uid))
+      g_nsat <- g_nsat + 1L
       value <- c(value, b_value)
     } # levels
+
+    # is everything in this group saturated? (a level without free
+    # parameters is not; and see no_pin_mean)
+    g_free <- lavpartable$free[lavpartable$block %in%
+                                 ((g - 1L) * nlevels + seq_len(nlevels))]
+    g_all <- g_nsat == nlevels &&
+      all(match(g_free[g_free > 0L], uid) %in% g_idx)
+    x_idx <- c(x_idx, g_idx)
+    fixed <- c(fixed, rep(g_all, length(g_idx)))
   } # groups
 
-  list(x.idx = x_idx, value = value)
+  list(x.idx = x_idx, value = value, fixed = fixed)
 }
 
 

@@ -270,7 +270,14 @@ Observed sample statistics:
          SampleStats slot. In that case, pairwise deletion is used for the
          elements of the covariance matrix (or correlation matrix), and
          listwise deletion for all univariate statistics (means, intercepts,
-         and thresholds).}
+         and thresholds). For two-level models with ordered variables, the
+         statistics are those that are used by the estimator (they are also
+         part of \code{"wls_obs"}), and if there are covariates, they are
+         conditional on these covariates (\code{res.cov}, \code{res.int},
+         \code{res.th}, \code{res.slopes}): the ordered variables have a
+         (residual) variance of one at the within level, and the statistics
+         of both levels are on this scale. The thresholds are part of the
+         between level, and zero at the within level.}
     \item{\code{"sampstat_std"}:}{Standardized observed sample statistics.
          The covariance matrix is rescaled to a correlation matrix. Aliases:
          \code{"obs_std"}, \code{"observed_std"}, \code{"samp_std"},
@@ -312,7 +319,8 @@ Observed sample statistics:
         thresholds returned by \code{"sampstat"}; if no covariates are
         used, they are identical to the \code{th} element of
         \code{"sampstat"}. In the case of multiple groups: a list of
-        vectors. Alias: \code{"th_nox"}.}
+        vectors. Not available for two-level models with covariates.
+        Alias: \code{"th_nox"}.}
     \item{\code{"wls_obs"}:}{The observed sample statistics (covariance
         elements, intercepts/thresholds, etc.) in a single vector. See
         \code{"delta_rownames"} for the order of the elements. For
@@ -369,7 +377,10 @@ Model-implied sample statistics:
     \item{\code{"implied"}:}{The model-implied summary statistics.
         Alias: \code{"fitted"}, \code{"expected"}, \code{"exp"}.}
     \item{\code{"resid"}:}{The difference between observed and model-implied
-        summary statistics.
+        summary statistics. For two-level models with ordered variables, both
+        are on the scale of \code{"sampstat"} and \code{"wls_est"} (in the
+        \code{"implied"} output, the ordered variables have a variance of one
+        at both levels).
         Alias: \code{"residuals"}, \code{"residual"}, \code{"res"}.}
     \item{\code{"cov_lv"}:}{The model-implied variance-covariance matrix
         of the latent variables. Alias: \code{"veta"} [for V(eta)].}
@@ -424,10 +435,12 @@ Model-implied sample statistics:
     \item{\code{"icc"}:}{The intraclass correlation coefficients for clustered
        data with multilevel models. Computed from the model-implied (H1)
        within-group and between-group covariance matrices. Only available
-       for models with clustered data and multiple levels.}
+       for models with clustered data and multiple levels. The covariates are
+       not partialled out, also not if \code{conditional_x = TRUE}.}
     \item{\code{"ranef"}:}{The random effects (empirical Bayes predictions of
        the cluster-level latent variables). Only available for clustered data
-       (in the long format) with multiple levels.}
+       (in the long format) with multiple levels, and not (yet) if there are
+       ordered variables.}
     \item{\code{"sampstat_2l"}:}{The intermediate (sufficient) sample
        statistics of the two-level data, as used by the multilevel
        estimation routines. A list with the following components:

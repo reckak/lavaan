@@ -60,9 +60,18 @@ those that the fork changed.
 | [U27](#u27-speed-missing--ml) | speed: missing = "ml" | E4, E5 | U02 | ready to be prepared |
 | [U28](#u28-speed-factor-scores-for-ordered-data) | speed: factor scores for ordered data | E6, E7, L1, L3, L6, L12, N111, N120, N121 | none | draft in the fork, waits for the user |
 | [U29](#u29-speed-modindices) | speed: modindices() | E9, E10 | none | ready to be prepared |
+| [U30](#u30-sampling-weights-and-clusters-gamma-and-the-robust-tests) | sampling weights and clusters: Gamma and the robust tests | N75, N76, N77, N78 | U09 | ready to be prepared |
+| [U31](#u31-two-level-ml-u-and-gamma-on-the-same-scale) | two-level ML: U and Gamma on the same scale | N71, N116 | U10, U12 | ready to be prepared |
+| [U32](#u32-lavtestlrtmethod--satorrabentler2010-with-conditionalx--true) | lavTestLRT(method = "satorra.bentler.2010") with conditional.x = TRUE | N79 | none | ready to be prepared |
+| [U33](#u33-estimator--pml-weights-missing-values-covariates-in-the-test) | estimator = "PML": weights, missing values, covariates in the test | N80, N90, N117, N118 | U09 | ready to be prepared |
+| [U34](#u34-sam-covariates-with-a-nonzero-mean-two-levels-yuan-chan-test) | sam(): covariates with a nonzero mean, two levels, Yuan-Chan test | N74, N82, N113, N114 | none | ready to be prepared |
+| [U35](#u35-sam-standard-errors-with-sampling-weights-and-clusters) | sam(): standard errors with sampling weights and clusters | N81 | U30, U34 | ready to be prepared |
+| [U36](#u36-a--b-and-b--a-are-the-same-parameter) | a ~~ b and b ~~ a are the same parameter | N84 | none | ready to be prepared |
+| [U37](#u37-the-order-of-the-groups-in-lists-of-data-sets-and-in-sample-statistics) | the order of the groups in lists of data sets and in sample statistics | N85, N86 | U07 | ready to be prepared |
+| [U38](#u38-update-any-expression-as-the-model-argument) | update(): any expression as the model argument | N87 | none | ready to be prepared |
 
-The findings N71 to N90, N104 to N110 and N112 are still open in the fork and
-have no unit yet.
+The findings N72, N73, N83, N88, N89, N104 to N110, N112, N119 and N122 to N129 are
+still open in the fork and have no unit yet.
 
 ## Units
 
@@ -748,10 +757,9 @@ the items in every node for EAP scores.
   `upstream-u28-newton`. Its target is `original`: only for a review,
   never merge it
 - **Note:** The maintainer has seen the first version of the five commits and wants
-  a pull request. The draft addresses the remarks. The commits
-  after 5/5 are corrections after a review: put them into the five commits before
-  it is sent. The default stays "bfgs"; the accuracy of the EAP scores (U24) and infinite ML scores (U25)
-  are not a part of it.
+  a pull request. The draft addresses the remarks: five commits, and one
+  with tests. The default stays "bfgs"; the accuracy of the EAP scores (U24) and
+  infinite ML scores (U25) are not a part of it.
 
 The description is in the draft pull request.
 
@@ -778,6 +786,202 @@ Draft:
 > use only the nonzero elements. The results agree with the current ones
 > (tolerance 1e-8, 36 types of models). For 60 items with estimator = "MLR",
 > it needs 2.2 s instead of 6.0 s.
+
+### U30 sampling weights and clusters: Gamma and the robust tests
+
+Several robust tests ignore the sampling weights or the clusters, or use them
+only in a part of the computation.
+
+- **Findings:** N75, N76, N77, N78
+- **Example:** `dev/repro/N76.R`
+- **Commits:** 1. tests based on Gamma do not depend on the default `se=`; 2.
+  `likelihood = "wishart"`; 3. FIML with clusters; 4. `correlation = TRUE`
+- **Files:** R/lav_options.R, R/lav_samplestats_gamma.R, R/lav_test.R,
+  R/lav_test_fmg.R, R/lav_test_utils.R, R/lav_mvnorm_h1.R,
+  R/lav_model_h1_information.R, R/lav_samplestats.R, R/lav_data.R
+- **Size:** about 200 lines
+- **Needs:** U09
+- **Source in the fork:** pull request 39
+- **State:** ready to be prepared
+
+Draft:
+
+> With integer sampling weights (sampling.weights.type = "frequency"), the
+> robust tests are now the same as with replicated rows. The clusters are
+> used in Gamma with missing = "ml" too.
+
+### U31 two-level ML: U and Gamma on the same scale
+
+For two-level models, U is expressed per cluster and Gamma per observation, so
+that everything that is based on U Gamma is wrong.
+
+- **Findings:** N71, N116
+- **Example:** `dev/repro/N71.R`
+- **Commits:** 1. the units of U and Gamma; 2. `start =` a fitted model matches
+  the levels
+- **Files:** R/lav_test_satorra_bentler.R, R/lav_test_diff.R, R/lav_test_fmg.R,
+  R/lav_test_utils.R, R/lav_samplestats_gamma.R, R/lav_model_h1_information.R,
+  R/lav_start.R
+- **Size:** about 130 lines
+- **Needs:** U10, U12
+- **Source in the fork:** pull request 39
+- **State:** ready to be prepared
+
+Draft:
+
+> For two-level models, lavTestLRT(method = "satorra.2000") and lavInspect(,
+> "ugamma") combined matrices with different units (clusters and
+> observations). The trace of U Gamma divided by the degrees of freedom is
+> now the scaling factor of the Yuan-Bentler test.
+
+### U32 lavTestLRT(method = "satorra.bentler.2010") with conditional.x = TRUE
+
+The extended model contains regressions of the covariates, which stop.
+
+- **Findings:** N79
+- **Example:** `dev/repro/N79.R`
+- **Commits:** one
+- **Files:** R/lav_test_diff.R
+- **Size:** about 5 lines
+- **Needs:** none
+- **Source in the fork:** pull request 39
+- **State:** ready to be prepared
+
+Draft:
+
+> The parameter table of the extended model no longer contains regressions of
+> the exogenous covariates if conditional.x = TRUE.
+
+### U33 estimator = "PML": weights, missing values, covariates in the test
+
+The gradient ignores the sampling weights for pairs of numeric variables, and
+the test statistic depends on the origin of the covariates.
+
+- **Findings:** N80, N90, N117, N118
+- **Example:** `dev/repro/N90.R`
+- **Commits:** 1. weights for numeric pairs; 2. casewise scores with missing
+  values; 3. weights with "available.cases"; 4. slopes in the test statistic
+- **Files:** R/lav_model_gradient_pml.R, R/lav_bvmix.R,
+  R/lav_lavaan_step10_cache.R, R/lav_pml_plrt.R, R/lav_pml_plrt2.R
+- **Size:** about 60 lines
+- **Needs:** U09
+- **Source in the fork:** pull request 39
+- **State:** ready to be prepared
+- **Note:** N119 (the variance formula of the test) is not part of it: ask
+  first.
+
+Draft:
+
+> The saturated model that is evaluated at the moments under H0 had slopes of
+> zero, so that the test statistic changed with the origin of the covariates.
+> With sampling weights, the gradient is now the one of the weighted
+> objective function.
+
+### U34 sam(): covariates with a nonzero mean, two levels, Yuan-Chan test
+
+With a mean structure and covariates with a nonzero mean, the global approach
+gives wrong regression coefficients, and the local one wrong twostep standard
+errors.
+
+- **Findings:** N74, N82, N113, N114
+- **Example:** `dev/repro/N82.R`
+- **Commits:** 1. equality constraints in the Yuan-Chan test; 2. intercepts in
+  step 2 of the global approach; 3. standard errors of the local approach; 4.
+  two levels with `conditional.x = TRUE`
+- **Files:** R/lav_sam_step0.R, R/lav_sam_step2.R, R/lav_sam_step2_se.R,
+  R/lav_sam_utils.R, R/lav_partable_subset.R
+- **Size:** about 310 lines
+- **Needs:** none
+- **Source in the fork:** pull request 40
+- **State:** ready to be prepared
+
+Draft:
+
+> In step 1, the latent means are zero, but the joint model implies other
+> means if a covariate has a nonzero mean. The intercepts of the items are
+> now estimated again in step 2 of the global approach. The results no longer
+> depend on the origin of the covariates.
+
+### U35 sam(): standard errors with sampling weights and clusters
+
+The standard errors ignore the sampling weights, and with missing values also
+the clusters.
+
+- **Findings:** N81
+- **Example:** `dev/repro/N81.R`
+- **Commits:** one
+- **Files:** R/lav_sam_step0.R, R/lav_sam_step1_local.R, R/lav_sam_step2.R,
+  R/lav_sam_utils.R, R/xxx_sam.R
+- **Size:** about 130 lines
+- **Needs:** U30, U34
+- **Source in the fork:** pull request 40
+- **State:** ready to be prepared
+
+Draft:
+
+> With sampling weights, sam() now uses a weighted Gamma matrix, and
+> "twostep.robust" instead of "twostep". In simulations, the standard errors
+> were 25 to 35% too small.
+
+### U36 a ~~ b and b ~~ a are the same parameter
+
+In the second block, a covariance that is written in another order than the
+default one is added twice.
+
+- **Findings:** N84
+- **Example:** `dev/repro/N84.R`
+- **Commits:** one
+- **Files:** R/lav_partable_flat.R
+- **Size:** about 20 lines
+- **Needs:** none
+- **Source in the fork:** pull request 40
+- **State:** ready to be prepared
+
+Draft:
+
+> Duplicated rows of the parameter table are now also found if the two
+> variables of a covariance are in another order. Until now, a covariance
+> could be in the model twice, and a fixed value was ignored.
+
+### U37 the order of the groups in lists of data sets and in sample statistics
+
+lavaanList() assumes that the groups have the same order in all the data sets,
+and the names of sample statistics are ignored.
+
+- **Findings:** N85, N86
+- **Example:** `dev/repro/N85.R`
+- **Commits:** 1. lavaanList(); 2. named sample statistics
+- **Files:** R/xxx_lavaanList.R, R/lav_lavaanList_methods.R,
+  R/lav_lavaan_step01_ovnames.R, R/lav_data.R, R/xxx_lavaan.R
+- **Size:** about 180 lines
+- **Needs:** U07
+- **Source in the fork:** pull request 40
+- **State:** ready to be prepared
+
+Draft:
+
+> lavaanList() now uses the order of the groups in the first data set for all
+> the data sets. Named sample statistics (sample.cov, sample.nobs, ...) are
+> matched with the groups by name.
+
+### U38 update(): any expression as the model argument
+
+update() stops, or loses options, if the model is not a string or the name of a
+variable.
+
+- **Findings:** N87
+- **Example:** `dev/repro/N87.R`
+- **Commits:** one
+- **Files:** R/lav_object_methods.R
+- **Size:** about 40 lines
+- **Needs:** none
+- **Source in the fork:** pull request 40
+- **State:** ready to be prepared
+
+Draft:
+
+> The model argument is now evaluated in the environment of the caller, so
+> that paste0(), list elements, and calls inside functions work.
 
 ## Fixed in both versions
 

@@ -105,7 +105,7 @@ In this order:
 | estimator.args$rbm_method | `lav_model_est_rbm()` (R/lav_model_estimate_rbm.R) |
 | everything else | `lav_model_est()` (R/lav_model_estimate.R): nlminb, L-BFGS-B (`lav_optim_auto_lbfgsb()`, many parameters), BFGS, or `nlminb_constr()` (R/lav_optim_nlminb_constr.R) with nonlinear or general inequality constraints. Up to 4 attempts, then rstarts |
 
-Extras inside `lav_model_est()`: penalties (`lav_penalty_setup()`, R/lav_penalty.R), pd.lv (`lav_model_pd_setup()`, R/lav_model_pd.R), fixing saturated two-level parameters at h1 (`lav_model_est_h1_saturated()`).
+Extras inside `lav_model_est()`: penalties (`lav_penalty_setup()`, R/lav_penalty.R), pd.lv (`lav_model_pd_setup()`, R/lav_model_pd.R), saturated two-level parameters: h1 values as start, or fixed if all levels are saturated (`lav_model_est_h1_saturated()`).
 
 ## 2. Data between the steps: the slots
 
@@ -171,7 +171,7 @@ write a slot.
 | complete, one level | copy of @SampleStats | `lav_mvn_h1_loglik_samp()` (R/lav_mvnorm_h1.R) |
 | missing "ml" | @SampleStats@missing.h1 | `lav_mvn_mi_loglik_samp()`; conditional.x `lav_mvreg_mi_loglik_samp()` |
 | missing with zero coverage | `lav_mvn_mi_h1_est_moments_chol()` (fits a saturated Cholesky model through `lavaan()`) | same |
-| two-level complete | `lav_mvn_cl_em_sat()` (R/lav_mvnorm_cluster.R) | from the EM |
+| two-level complete | `lav_mvn_cl_em_sat()` (R/lav_mvnorm_cluster.R) | from the EM; `lav_mvn_cl_sat_refine()` continues with nlminb() if this is not the maximum |
 | two-level missing | `lav_mvn_cl_mi_em_sat()` (R/lav_mvnorm_cluster_missing.R); h1.missing.method = "fiml": `lav_pt_unrestricted_chol()` + `lavaan()` | from the EM / fit |
 | two-level categorical | `lav_samp_wls_2l_cat()` | - |
 
@@ -491,11 +491,11 @@ change, and in the series of `dev/bench/`.
 | **Labels in the group column** | With `group:` blocks, the column `group` of a parameter table contains the labels of the syntax, also numbers, not positions. Use `lav_pt_group_idx()` for the positions and `lav_pt_group_values()` for the values | N61 |
 | **N or N - 1** | See section 4. The factor depends on the estimator, `likelihood=`, weights and groups | N69, N77 |
 | **Units of the total** | The sum over all cases, the mean per case, per group, or per cluster: matrices with different scales are combined | N28, N71 |
-| **Weights and clusters** | A new branch forgets `wt`, `cluster_idx`, or both. Rule: frequency weights equal replicated rows | N11, N54, N70, N75, N76, N78, N80, N81 |
+| **Weights and clusters** | A new branch forgets `wt`, `cluster_idx`, or both. Rule: frequency weights equal replicated rows | N11, N54, N70, N75, N76, N78, N80, N81, N115, N118 |
 | **Dummy latent variables** | Observed variables in regressions are rows of psi, beta and alpha. Their loadings of 1 are not measurement; their residuals are not in theta | L23 to L27, N1, N12, N40 |
 | **Conditional or joint moments** | With conditional.x = TRUE the moments are given the covariates. Rule for ML: the results are those of conditional.x = FALSE | L8, N34, N47, N64, N70 |
 | **Covariates in several roles** | At both levels, dependent at one of them, with a variance in the syntax, or missing | N42, N48, N50, N51, N57, N58, N60 |
-| **Nonzero means** | Data with means of 0 hide a missing intercept | L10, L27, N2, N31, N82, N90 |
+| **Nonzero means** | Data with means of 0 hide a missing intercept | L10, L27, N2, N31, N82, N90, N113, N126, N127 |
 | **Scaling factors (delta)** | Ordered variables have a latent response with variance 1 / delta^2; it is not 1 in several groups or with the theta parameterization | L28, N83 |
 | **Fixed thresholds in the code** | A limit such as 1e-6 that ignores the units of the variables or N | N28, N41, N45 |
 | **Very small probabilities** | Compute on the log scale; do not replace them by a floor | L1, L2, N8, N9 |

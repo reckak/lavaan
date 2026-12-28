@@ -895,6 +895,9 @@ lav_mvn_cl_mi_em_sat <- function(y1 = NULL,
   if (is.null(fused)) {
     fused <- TRUE
   }
+  if (is.null(loglik_x)) {
+    loglik_x <- 0
+  }
   engine <- lav_mvn_cl_mi_em_engine(
     y1 = y1, y2 = y2, lp = lp, mp = mp,
     loglik_x = loglik_x, min_variance = min_variance
@@ -1011,9 +1014,18 @@ lav_mvn_cl_mi_em_sat <- function(y1 = NULL,
   # final implied matrices
   implied2 <- engine$implied(theta)
 
-  list(
-    Sigma.W = implied2$Sigma.W, Sigma.B = implied2$Sigma.B,
-    Mu.W = implied2$Mu.W, Mu.B = implied2$Mu.B, logl = fx
+  # is this the maximum?
+  lav_mvn_cl_sat_refine(c(implied2, logl = as.numeric(fx)),
+    lp = lp, tol = tol, min_variance = min_variance,
+    logl_fn = function(...) {
+      lav_mvn_cl_mi_loglik_samp_2l(
+        y1 = y1, y2 = y2, lp = lp, mp = mp, ...,
+        loglik_x = loglik_x, log2pi = TRUE, minus_two = FALSE
+      )
+    },
+    dlogl_fn = function(...) {
+      lav_mvn_cl_mi_dlogl_2l_samp(y1 = y1, y2 = y2, lp = lp, mp = mp, ...)
+    }
   )
 }
 
