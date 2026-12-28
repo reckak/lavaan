@@ -971,9 +971,13 @@ Estimation options:
       the parameter values is smaller than \code{tol}), and to 5000 and
       1e-04 respectively in the multilevel setting (where the EM algorithm
       stops when the change in the loglikelihood is smaller than
-      \code{tol}). The \code{min_variance} element sets the minimum value
-      a variance can take during the EM iterations (multilevel only):
-      whenever a within-level variance drops below this value, it is fixed
+      \code{tol}). In the multilevel setting, the gradient is then used to
+      check if the loglikelihood can still increase by more than \code{tol}
+      (this may happen if a covariance matrix is nearly singular); if so,
+      it is maximized by a quasi-Newton optimizer, starting from the
+      solution of the EM algorithm. The \code{min_variance} element sets
+      the minimum value a variance can take during the EM iterations
+      (multilevel only): whenever a within-level variance drops below this value, it is fixed
       to this value (and the corresponding covariances are set to zero).
       If the \code{warn} element is \code{TRUE} (the default),
       a warning is produced if the EM algorithm reaches \code{max_iter}

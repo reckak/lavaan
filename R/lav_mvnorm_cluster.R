@@ -930,12 +930,217 @@ lav_mvn_cl_em_sat <- function(ylp = NULL,
     mu_y = NULL, mu_w = th$mu_w, mu_b = th$mu_b
   )
 
-  list(
-    Sigma.W = implied2$Sigma.W, Sigma.B = implied2$Sigma.B,
-    Mu.W = implied2$Mu.W, Mu.B = implied2$Mu.B, logl = fx
+  # is this the maximum?
+  lav_mvn_cl_sat_refine(c(implied2, logl = fx),
+    lp = lp, tol = tol, min_variance = min_variance,
+    logl_fn = function(...) {
+      lav_mvn_cl_loglik_samp_2l(
+        ylp = ylp, lp = lp, ...,
+        sinv_method = "eigen", log2pi = TRUE, minus_two = FALSE
+      )
+    },
+    dlogl_fn = function(...) lav_mvn_cl_dlogl_2l_samp(ylp = ylp, lp = lp, ...)
   )
 }
 
+# the last step of the EM algorithms for the saturated (h1) model: check if
+# the solution is the maximum of the likelihood, and improve it if it is not
+#
+# The change of the loglikelihood is not enough to decide if the EM iterations
+# have converged if a covariance matrix is (nearly) singular: the steps become
+# very small long before the maximum. Moreover, the EM steps can not leave a
+# point where sigma_b is singular (the rank of sigma_b never increases), even
+# if this is not the maximum; the acceleration schemes may end up in such a
+# point.
+#
+# The variables of each level are transformed so that the total covariance
+# matrix (the sum of both levels) is the identity matrix. Then, the information
+# about the elements of the covariance matrices of both levels is at least
+# that of J (the number of clusters) observations, and the gradient gives an
+# upper bound for the possible increase of the loglikelihood (only matrices
+# that are positive semidefinite are considered). If this bound is larger than
+# tol, the loglikelihood is maximized by nlminb(). The parameters are the
+# elements of the cholesky factors of the (transformed) covariance matrices.
+#
+# out: a list with Mu.W, Sigma.W, Mu.B, Sigma.B and logl
+# logl_fn, dlogl_fn: functions of (mu_w, sigma_w, mu_b, sigma_b): the
+#   loglikelihood, and the gradient of -2 times the loglikelihood with respect
+#   to c(Mu.W, vech(Sigma.W), Mu.B, vech(Sigma.B))
+lav_mvn_cl_sat_refine <- function(out, lp = NULL, logl_fn = NULL,
+                                  dlogl_fn = NULL, tol = 1e-04,
+                                  min_variance = 1e-05, max_rounds = 5L) {
+  # a variance at the lower bound: the likelihood has no maximum
+  if (any(diag(out$Sigma.W) <= 1.01 * min_variance)) {
+    return(out)
+  }
+  ov_idx <- lp$ov.idx
+  p <- length(unique(unlist(ov_idx[1:2])))
+  nw <- length(ov_idx[[1]])
+  nb <- length(ov_idx[[2]])
+
+  # the means of the variables that are part of both levels: only the sum of
+  # the within and the between part is identified
+  mu <- numeric(p)
+  mu[ov_idx[[1]]] <- out$Mu.W
+  mu[ov_idx[[2]]] <- mu[ov_idx[[2]]] + out$Mu.B
+
+  # the transformation: Sigma = t(r) %*% S %*% r
+  total <- matrix(0, p, p)
+  total[ov_idx[[1]], ov_idx[[1]]] <- out$Sigma.W
+  total[ov_idx[[2]], ov_idx[[2]]] <- total[ov_idx[[2]], ov_idx[[2]]] +
+    out$Sigma.B
+  r_w <- try(chol(total[ov_idx[[1]], ov_idx[[1]]]), silent = TRUE)
+  r_b <- try(chol(total[ov_idx[[2]], ov_idx[[2]]]), silent = TRUE)
+  if (inherits(r_w, "try-error") || inherits(r_b, "try-error")) {
+    return(out)
+  }
+  mu_sd <- sqrt(diag(total))
+  whiten <- function(sigma, r) {
+    s <- backsolve(r, t(backsolve(r, sigma, transpose = TRUE)),
+                   transpose = TRUE)
+    (s + t(s)) / 2
+  }
+
+  # the untransformed parameters
+  to_model <- function(par) {
+    mu_w <- par$mu[ov_idx[[1]]] * mu_sd[ov_idx[[1]]]
+    mu_w[ov_idx[[1]] %in% ov_idx[[2]]] <- 0
+    list(
+      mu_w = mu_w,
+      sigma_w = crossprod(r_w, par$s_w %*% r_w),
+      mu_b = par$mu[ov_idx[[2]]] * mu_sd[ov_idx[[2]]],
+      sigma_b = crossprod(r_b, par$s_b %*% r_b)
+    )
+  }
+  # loglikelihood, or -Inf
+  logl <- function(par) {
+    fx <- try(do.call(logl_fn, to_model(par)), silent = TRUE)
+    if (inherits(fx, "try-error") || !is.finite(fx)) -Inf else as.numeric(fx)
+  }
+  # gradient of the loglikelihood with respect to the transformed parameters
+  # (covariance matrices: every element, also of the upper triangle)
+  gradient <- function(par) {
+    dx <- -0.5 * do.call(dlogl_fn, to_model(par))
+    sym <- function(x) {
+      g <- lav_mat_vech_rev(x)
+      (g + diag(diag(g), nrow = nrow(g))) / 2
+    }
+    nw_star <- nw * (nw + 1) / 2
+    d_mu <- numeric(p)
+    d_mu[ov_idx[[1]]] <- dx[seq_len(nw)]
+    d_mu[ov_idx[[2]]] <- dx[nw + nw_star + seq_len(nb)]
+    list(
+      mu = d_mu * mu_sd,
+      s_w = r_w %*% sym(dx[nw + seq_len(nw_star)]) %*% t(r_w),
+      s_b = r_b %*% sym(dx[-seq_len(nw + nw_star + nb)]) %*% t(r_b)
+    )
+  }
+
+  # the step that maximizes the lower bound of the information, and the
+  # corresponding upper bound for the increase of the loglikelihood
+  step_size <- 2 / lp$nclusters[[2]]
+  best_step <- function(par) {
+    dx <- gradient(par)
+    new <- par
+    new$mu <- par$mu + step_size * dx$mu
+    for (el in c("s_w", "s_b")) {
+      ev <- eigen(par[[el]] + step_size * dx[[el]], symmetric = TRUE)
+      new[[el]] <- ev$vectors %*% (pmax(ev$values, 0) * t(ev$vectors))
+    }
+    d <- unlist(new) - unlist(par)
+    list(par = new, gain = sum(unlist(dx) * d) - sum(d * d) / (2 * step_size))
+  }
+
+  # the parameter vector of the optimizer
+  low_w <- lower.tri(diag(nw), diag = TRUE)
+  low_b <- lower.tri(diag(nb), diag = TRUE)
+  factor_of <- function(s) {
+    ev <- eigen(s, symmetric = TRUE)
+    t(qr.R(qr(sqrt(pmax(ev$values, 0)) * t(ev$vectors))))
+  }
+  pack <- function(par) {
+    c(par$mu, factor_of(par$s_w)[low_w], factor_of(par$s_b)[low_b])
+  }
+  unpack <- function(x) {
+    l_w <- matrix(0, nw, nw)
+    l_b <- matrix(0, nb, nb)
+    l_w[low_w] <- x[p + seq_len(sum(low_w))]
+    l_b[low_b] <- x[p + sum(low_w) + seq_len(sum(low_b))]
+    list(mu = x[seq_len(p)], s_w = tcrossprod(l_w), s_b = tcrossprod(l_b),
+         l_w = l_w, l_b = l_b)
+  }
+
+  par <- list(mu = mu / mu_sd, s_w = whiten(out$Sigma.W, r_w),
+              s_b = whiten(out$Sigma.B, r_b))
+  # with acceleration = "qn", sigma_b may be indefinite: not a valid solution
+  ev <- eigen(par$s_b, symmetric = TRUE)
+  valid <- all(ev$values > -1e-06)
+  if (!valid) {
+    par$s_b <- ev$vectors %*% (pmax(ev$values, 0) * t(ev$vectors))
+  }
+  fx0 <- fx <- logl(par)
+  if (!is.finite(fx0)) {
+    return(out)
+  }
+  # (the constant: the relative tolerance of nlminb() is an absolute one)
+  objective <- function(x) 10 + fx0 - logl(unpack(x))
+  gradient_x <- function(x) {
+    par_x <- unpack(x)
+    dx <- gradient(par_x[c("mu", "s_w", "s_b")])
+    -c(dx$mu, (2 * dx$s_w %*% par_x$l_w)[low_w],
+       (2 * dx$s_b %*% par_x$l_b)[low_b])
+  }
+  for (i in seq_len(max_rounds)) {
+    step <- try(best_step(par), silent = TRUE)
+    if (inherits(step, "try-error") || !is.finite(step$gain) ||
+        step$gain < tol) {
+      break
+    }
+    # start with a part of this step: it leaves a singular matrix, if
+    # necessary, and the loglikelihood increases if the part is small enough
+    par_start <- step$par
+    for (part in 0.25^(1:6)) {
+      if (logl(par_start) > fx) {
+        break
+      }
+      par_start <- Map(function(a, b) a + part * (b - a), par, step$par)
+    }
+    # (strict: only a few more iterations, and the moments of variables
+    # without missing values are almost exact)
+    fit <- try(stats::nlminb(pack(par_start), objective, gradient_x,
+      control = list(eval.max = 2000L, iter.max = 1000L,
+                     rel.tol = min(tol, 1e-04) / 1e+07)
+    ), silent = TRUE)
+    if (inherits(fit, "try-error") || !is.finite(fit$objective)) {
+      break
+    }
+    par_new <- unpack(fit$par)[c("mu", "s_w", "s_b")]
+    fx_new <- logl(par_new)
+    if (lav_verbose()) {
+      cat("EM solution refined: fx =", sprintf("%17.10f", fx_new),
+          " (", fit$iterations, "iterations)\n")
+    }
+    if (fx_new <= fx) {
+      break
+    }
+    increase <- fx_new - fx
+    par <- par_new
+    fx <- fx_new
+    if (increase < tol / 10) {
+      break
+    }
+  }
+  if (valid && fx <= fx0) {
+    return(out)
+  }
+
+  model <- to_model(par)
+  list(
+    Sigma.W = (model$sigma_w + t(model$sigma_w)) / 2,
+    Sigma.B = (model$sigma_b + t(model$sigma_b)) / 2,
+    Mu.W = model$mu_w, Mu.B = model$mu_b, logl = fx
+  )
+}
 
 # the split of the means of the variables that appear at both levels, for
 # the E-step of the EM algorithm of the fitted (h0) model

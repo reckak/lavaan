@@ -192,3 +192,92 @@ for (parameterization in c("delta", "theta")) {
   near(lavInspect(fit, "cor.all")[[2]][1:6, 7:8],
        cov_yf / sqrt(outer(diag(sigma), diag(phi))), 1e-10)
 }
+
+## the saturated model, nearly singular covariance matrices ------------------
+
+# complete data and clusters of equal size: the maximum of the loglikelihood,
+# with positive semidefinite covariance matrices (S = LL')
+own_h1 <- function(data, id) {
+  data <- as.matrix(data)
+  p <- ncol(data)
+  n <- nrow(data)
+  nj <- length(unique(id))
+  size <- n / nj
+  means <- rowsum(data, id) / size
+  ss_w <- crossprod(data - means[match(id, rownames(means)), ])
+  ss_b <- size * crossprod(sweep(means, 2, colMeans(means)))
+  low <- lower.tri(diag(p), TRUE)
+  parts <- function(x) {
+    l_w <- l_b <- matrix(0, p, p)
+    l_w[low] <- x[seq_len(sum(low))]
+    l_b[low] <- x[-seq_len(sum(low))]
+    w <- tcrossprod(l_w)
+    list(l_w = l_w, l_b = l_b, w = w, v = w + size * tcrossprod(l_b))
+  }
+  minus_2_logl <- function(x) {
+    s <- parts(x)
+    n * p * log(2 * pi) + (n - nj) * log(det(s$w)) + nj * log(det(s$v)) +
+      sum(solve(s$w) * ss_w) + sum(solve(s$v) * ss_b)
+  }
+  gradient <- function(x) {
+    s <- parts(x)
+    w1 <- solve(s$w)
+    v1 <- solve(s$v)
+    g_w <- (n - nj) * w1 - w1 %*% ss_w %*% w1
+    g_v <- nj * v1 - v1 %*% ss_b %*% v1
+    c((2 * (g_w + g_v) %*% s$l_w)[low], (2 * size * g_v %*% s$l_b)[low])
+  }
+  fit <- lapply(c(0.2, 0.5, 1), function(s) {
+    nlminb(c(t(chol(ss_w / n))[low], (s * t(chol(ss_w / n)))[low]),
+           minus_2_logl, gradient,
+           control = list(rel.tol = 1e-13, iter.max = 2000, eval.max = 4000))
+  })
+  -min(vapply(fit, `[[`, numeric(1L), "objective")) / 2
+}
+logl_h1 <- function(fit) fit@h1$logl$loglik
+small_model <- two_level("fw =~ y1 + y2 + y3 + y4", "fb =~ y1 + y2 + y3 + y4")
+Sing_2 <- NULL
+for (seed in 1:4) {
+  set.seed(seed)
+  id <- rep(1:50, each = 5)
+  f <- rnorm(250) + rnorm(50, 0, 0.5)[id]
+  y4 <- as.data.frame(lapply(1:4, function(i) f + rnorm(250)))
+  names(y4) <- paste0("y", 1:4)
+  data <- cbind(y4, cluster = id + 100 * seed, g = seed)
+  Sing_2 <- rbind(Sing_2, data)
+  fit <- quiet(fit_1(small_model, data, do.fit = FALSE))
+  # (twice the loglikelihood is on the scale of the chi-square)
+  near(2 * logl_h1(fit), 2 * own_h1(y4, id), 1e-03)
+  stopifnot(min(eigen(lavInspect(fit, "h1")[[2]]$cov)$values) > -1e-10)
+}
+# several groups
+Sing_2 <- Sing_2[Sing_2$g < 3, ]
+fit <- quiet(fit_1(paste("group: 1 \n", small_model, "group: 2 \n",
+                         small_model), Sing_2, group = "g", do.fit = FALSE))
+near(2 * logl_h1(fit), 2 * sum(vapply(split(Sing_2, Sing_2$g), function(d) {
+  own_h1(d[1:4], d$cluster)
+}, numeric(1L))), 1e-03)
+
+# missing values: the loglikelihood does not increase in the direction of the
+# gradient, if this is a direction with positive semidefinite matrices
+set.seed(1)
+data <- Sing_2[Sing_2$g == 1, c(paste0("y", 1:3), "cluster")]
+data[y] <- lapply(data[y], function(x) replace(x, runif(length(x)) < 0.1, NA))
+fit <- quiet(fit_1(two_level("fw =~ y1 + y2 + y3", "fb =~ y1 + y2 + y3"), data,
+                   missing = "ml", do.fit = FALSE))
+h1 <- lavInspect(fit, "h1")
+at <- function(mu, w, b) ref_logl(data[y], data$cluster, mu, w, b)
+best <- at(h1[[2]]$mean, h1[[1]]$cov, h1[[2]]$cov)
+near(logl_h1(fit), best, 1e-06)
+vech <- function(s) s[lower.tri(s, TRUE)]
+x <- c(h1[[2]]$mean, vech(h1[[1]]$cov), vech(h1[[2]]$cov))
+g <- ref_grad(function(x) at(x[1:3], unvech(x[4:9]), unvech(x[10:15])), x,
+              h = 1e-05)
+half <- function(s) (s + diag(diag(s))) / 2
+step <- function(size) {
+  b <- eigen(h1[[2]]$cov + size * half(unvech(g[10:15])), symmetric = TRUE)
+  at(h1[[2]]$mean + size * g[1:3],
+     h1[[1]]$cov + size * half(unvech(g[4:9])),
+     b$vectors %*% (pmax(b$values, 0) * t(b$vectors)))
+}
+stopifnot(vapply(10^(-6:-1), step, numeric(1L)) < best + 5e-04)
