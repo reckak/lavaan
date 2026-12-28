@@ -73,7 +73,7 @@ lav_test_diff_satorra2000 <- function(m1, m0, h1 = TRUE, a_method = "delta",
   if (h1) {
     wls_v <- lavTech(m1, "WLS.V")
     m_pi <- lav_model_delta(m1@Model)
-    p <- lavTech(m1, "information")
+    p <- lavTech(lav_test_diff_info_object(m1), "information")
     # needed? (yes, if h1 already has eq constraints)
     p_inv <- lav_model_info_augment_invert(m1@Model,
       information = p,
@@ -214,6 +214,17 @@ lav_test_diff_satorra2000 <- function(m1, m0, h1 = TRUE, a_method = "delta",
     trace.ugamma = trace_ugamma, trace.ugamma2 = trace_ugamma2,
     a = a, b = b
   )
+}
+
+# the difference tests use the information matrix of the standard errors; but
+# with sampling weights, and se= not set by the user, this is the observed
+# information only because se = "robust.huber.white" is then the default: use
+# the information of the test statistic (see lav_test_info_default())
+lav_test_diff_info_object <- function(object, test = object@Options$test) {
+  if (isTRUE(object@Options$.information.test.default)) {
+    object@Options$information[1] <- lav_test_info_default(test)
+  }
+  object
 }
 
 lav_test_diff_sb2001 <- function(m1, m0, test = 2) {

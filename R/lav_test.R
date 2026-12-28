@@ -571,18 +571,29 @@ lav_model_test <- function(lavobject = NULL,
         test_1[[unscaled_test$test]] <- unscaled_test
       }
 
+      # information for this test statistic (see below)
+      lavoptions_t <- lavoptions
+      if (isTRUE(lavoptions$.information.test.default)) {
+        lavoptions_t$information[2] <- lav_test_info_default(this_test)
+        if (!is.null(lavobject)) {
+          lavobject@Options$information <- lavoptions_t$information
+        }
+      }
+      reuse_flag <- identical(lavoptions_t$information,
+                              lavoptions$information)
+
       test_1[[this_test]] <- lav_test_fmg(
         lavobject = lavobject,
         lavsamplestats = lavsamplestats,
         lavmodel = lavmodel,
         lavdata = lavdata,
-        lavoptions = lavoptions,
+        lavoptions = lavoptions_t,
         lavimplied = lavimplied,
         test_unscaled = test_1[[1]],
         test_chisq = unscaled_test,
-        e_inv = attr(vcov_1, "E.inv"),
-        delta = attr(vcov_1, "Delta"),
-        wls_v = attr(vcov_1, "WLS.V"),
+        e_inv = if (reuse_flag) attr(vcov_1, "E.inv") else NULL,
+        delta = if (reuse_flag) attr(vcov_1, "Delta") else NULL,
+        wls_v = if (reuse_flag) attr(vcov_1, "WLS.V") else NULL,
         gamma = attr(vcov_1, "Gamma"),
         test = this_test
       )
@@ -686,8 +697,8 @@ lav_model_test <- function(lavobject = NULL,
       # set by the user); the stored E.inv/Delta/WLS.V can only be reused
       # if they were computed with the same setting
       lavoptions_t <- lav_test_obsinfo_options(lavoptions, test = this_test)
-      reuse_flag <- identical(lavoptions_t$observed.information,
-                              lavoptions$observed.information)
+      info_names <- c("information", "observed.information")
+      reuse_flag <- identical(lavoptions_t[info_names], lavoptions[info_names])
 
       out <- lav_test_sb(
         lavobject = NULL,
@@ -721,8 +732,8 @@ lav_model_test <- function(lavobject = NULL,
       # user); the stored E.inv can only be reused if it was computed with
       # the same setting
       lavoptions_t <- lav_test_obsinfo_options(lavoptions, test = this_test)
-      reuse_flag <- identical(lavoptions_t$observed.information,
-                              lavoptions$observed.information)
+      info_names <- c("information", "observed.information")
+      reuse_flag <- identical(lavoptions_t[info_names], lavoptions[info_names])
 
       out <- lav_test_yb(
         lavobject = NULL,

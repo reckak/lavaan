@@ -49,7 +49,13 @@ lav_test_info_attr <- function(lavdata = NULL, lavoptions = NULL) {
 # "hessian" for yuan.bentler.mplus, and "h1" for all the other ones; in all
 # the other cases (set by the user, estimator PML, or an object that was
 # created by an older version of lavaan), the options are returned as is
+#
+# the same holds for the information option, if it was set by the default se=
+# for sampling weights (the hidden .information.test.default flag)
 lav_test_obsinfo_options <- function(lavoptions = NULL, test = "standard") {
+  if (isTRUE(lavoptions$.information.test.default)) {
+    lavoptions$information[2] <- lav_test_info_default(test)
+  }
   if (!isTRUE(lavoptions$.observed.information.test.default) ||
       lavoptions$estimator == "PML" ||
       length(lavoptions$observed.information) < 2L) {
@@ -59,6 +65,18 @@ lav_test_obsinfo_options <- function(lavoptions = NULL, test = "standard") {
     if (test[1] == "yuan.bentler.mplus") "hessian" else "h1"
 
   lavoptions
+}
+
+# sampling weights, and se= was not set by the user: the information for a
+# test statistic is the expected one if the (first scaled) test statistic is
+# based on Gamma, and the observed one otherwise
+lav_test_info_default <- function(test = "standard") {
+  gamma_based <- test %in% c(
+    "satorra.bentler", "mean.var.adjusted", "mean.var.adjusted.corrected",
+    "scaled.shifted", "scaled.shifted.corrected"
+  ) | vapply(test, lav_test_fmg_is_fmg, logical(1L))
+  scaled <- gamma_based | test %in% c("yuan.bentler", "yuan.bentler.mplus")
+  if (any(scaled) && gamma_based[scaled][1]) "expected" else "observed"
 }
 
 # do the test-specific information options (second element) match the ones

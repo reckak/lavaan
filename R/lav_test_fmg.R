@@ -577,6 +577,40 @@ lav_test_fmg <- function(lavobject = NULL,
 # ugamma computation
 # =====================================================
 
+#' The unbiased gamma (Du & Bentler, 2022), a list with one matrix per group
+#'
+#' @keywords internal
+lav_test_fmg_gamma_unbiased <- function(lavdata = NULL, lavmodel = NULL,
+                                        lavoptions = NULL) {
+  if (lavmodel@conditional.x) {
+    lav_msg_stop(gettext(
+      "the unbiased Gamma matrix is not available if
+       conditional_x = TRUE."))
+  }
+  # the estimator is a function of the number of cases: frequency weights
+  # count them, but there is no such number for design weights
+  swt_type <- lavoptions$sampling.weights.type
+  if (!all(vapply(lavdata@weights, is.null, logical(1L))) &&
+      !identical(swt_type, "frequency")) {
+    lav_msg_stop(gettext(
+      "the unbiased Gamma matrix is not available if sampling weights are
+       used, unless sampling_weights_type = \"frequency\"."))
+  }
+  lapply(seq_len(lavdata@ngroups), function(g) {
+    lav_samp_gamma(
+      m_y = lavdata@X[[g]],
+      # (not available for clustered data: lav_samp_gamma() stops)
+      cluster_idx = if (length(lavdata@cluster) > 0L) {
+        lavdata@Lp[[g]]$cluster.idx[[2]]
+      },
+      meanstructure = lavoptions$meanstructure,
+      unbiased = TRUE,
+      wt = lavdata@weights[[g]],
+      sampling_weights_type = swt_type
+    )
+  })
+}
+
 #' Get ugamma matrix with optional unbiased gamma
 #'
 #' @param lavobject A lavaan object
@@ -606,23 +640,11 @@ lav_test_fmg_ugamma <- function(lavobject = NULL,
     }
   }
 
-  ngroups <- lavdata@ngroups
-
   if (unbiased) {
-    if (lavmodel@conditional.x) {
-      lav_msg_stop(gettext(
-        "the unbiased Gamma matrix is not available if
-         conditional_x = TRUE."))
-    }
     # Recompute gamma with unbiased = TRUE
-    gamma <- vector("list", ngroups)
-    for (g in seq_len(ngroups)) {
-      gamma[[g]] <- lav_samp_gamma(
-        m_y = lavdata@X[[g]],
-        meanstructure = lavoptions$meanstructure,
-        unbiased = TRUE
-      )
-    }
+    gamma <- lav_test_fmg_gamma_unbiased(
+      lavdata = lavdata, lavmodel = lavmodel, lavoptions = lavoptions
+    )
   } else {
     if (is.null(gamma)) {
       # stored NACOV, else recompute with the fit-time settings
@@ -1034,23 +1056,12 @@ lav_test_fmg_nested <- function(m0, m1, test = "pall") {
 #' @keywords internal
 lav_test_fmg_ugamma_nested <- function(m0, m1, unbiased = FALSE) {
   lavdata <- m1@Data
-  ngroups <- lavdata@ngroups
 
   # Get gamma from m1 (with optional unbiased)
   if (unbiased) {
-    if (m1@Model@conditional.x) {
-      lav_msg_stop(gettext(
-        "the unbiased Gamma matrix is not available if
-         conditional_x = TRUE."))
-    }
-    gamma <- vector("list", ngroups)
-    for (g in seq_len(ngroups)) {
-      gamma[[g]] <- lav_samp_gamma(
-        m_y = lavdata@X[[g]],
-        meanstructure = m1@Options$meanstructure,
-        unbiased = TRUE
-      )
-    }
+    gamma <- lav_test_fmg_gamma_unbiased(
+      lavdata = lavdata, lavmodel = m1@Model, lavoptions = m1@Options
+    )
   } else {
     gamma <- lavTech(m1, "gamma")
     if (is.null(gamma)) {
@@ -1070,7 +1081,8 @@ lav_test_fmg_ugamma_nested <- function(m0, m1, unbiased = FALSE) {
 
   wls_v <- lavTech(m1, "WLS.V")
   PI <- lav_model_delta(m1@Model)
-  p_inv <- lavTech(m1, "inverted.information")
+  p_inv <- lavTech(lav_test_diff_info_object(m1, test = "pall"),
+                  "inverted.information")
 
   if (is.null(p_inv)) {
     return(NULL)
