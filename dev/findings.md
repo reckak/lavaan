@@ -13,18 +13,18 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 
 | Type | Open | Fixed | Fixed in the fork only |
 |---|---|---|---|
-| wrong result | 7 | 70 | 66 |
-| wrong inference | 6 | 17 | 15 |
-| crash | 5 | 25 | 22 |
-| unclear message | 2 | 13 | 10 |
-| inaccuracy | 3 | 4 | 3 |
-| slow | 0 | 10 | 6 |
-| **Total** | 23 | 139 | 122 |
+| wrong result | 5 | 74 | 70 |
+| wrong inference | 6 | 20 | 18 |
+| crash | 5 | 28 | 25 |
+| unclear message | 1 | 14 | 11 |
+| inaccuracy | 4 | 5 | 4 |
+| slow | 0 | 11 | 6 |
+| **Total** | 21 | 152 | 134 |
 
 | Official version | Findings |
 |---|---|
-| present | 145 |
-| absent | 4 |
+| present | 155 |
+| absent | 5 |
 | fixed | 13 |
 | unverified | 0 |
 
@@ -35,29 +35,27 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 
 | ID | Type | Area | Problem | Impact | Official |
 |---|---|---|---|---|---|
-| N83 | wrong result | lavInspect | "cov.all": the covariances of ordered items with the factors are not rescaled | 1.51 instead of 0.94 | present |
-| N89 | wrong result | two levels | a saturated level is fixed at the h1 values, which is not the maximum of the likelihood | a chi-square of 199.96 instead of 197.90, without a warning | present |
-| N104 | wrong result | groups | fixed covariates of a group are not used as such if the first group has no covariate | the log-likelihood (AIC, BIC) depends on the order of the groups: -1572.2 or -1338.6; with conditional.x = TRUE an error | present |
 | N112 | wrong result | lavPredict: ordered data | BFGS and nlminb, ordered items with residual covariances: the objective function is still flat for extremely improbable answers | a score of exactly 0 with the prior standard error, without a warning; for example 0 instead of 2.11 | present |
-| N115 | wrong result | missing data | missing = "ml", sampling weights, and a case without any observed value: the weights are shifted | wrong estimates without a message, even if all the weights are 1 (a loading of 0.84 instead of 1.06) | present |
 | N126 | wrong result | sam | local sam(): the intercepts of the items are those for latent means of zero | the implied means are not the sample means (they differ by 0.2) | present |
 | N127 | wrong result | sam | local sam() with "f ~ 0*1" in the model: the slopes of covariates with a nonzero mean are about zero | a slope of 0.003 instead of 0.042, without a message | present |
-| N105 | wrong inference | missing data | missing = "ml.x": wrong chi-square if two variables are never observed together | 1364.5 instead of 44.1 in an example, without a warning | present |
-| N107 | wrong inference | two levels | h1.missing.method = "fiml" with several groups: wrong saturated model | the moments of the first group and the total log-likelihood are used for every group | present |
+| N141 | wrong result | other | std.ov = TRUE and a fixed covariate: the log-likelihood has the wrong units | logLik, AIC and BIC (24282.8 instead of -1224.2); the chi-square is right | present |
+| N147 | wrong result | lavInspect | two levels and ordered items: the implied covariance matrix of the between level is scaled to variances of 1 | "implied", "cov.ov", "th" and "cov.all" do not agree with "sampstat" and with the estimates (0.44 or 0.58 instead of 1) | present |
 | N119 | wrong inference | PML | PML: the mean and the variance of the test statistic are only approximated | a model with one degree of freedom has 1.14 or 1.96 adjusted degrees of freedom; the variance can be negative (NA) if the model does not fit | present |
 | N123 | wrong inference | missing data | missing = "two.stage" or "robust.two.stage" with GLS, WLS or ULS ignores the clusters | standard errors that ignore the clusters, without a message | present |
 | N125 | wrong inference | PML | PML: lavTestLRT() depends on how the larger model is written | a test of -0.43 instead of 0.40, without a message; an obscure error if the larger model has no factors | present |
 | N129 | wrong inference | weights and clusters | sampling.weights.type = "frequency" is ignored by the robust standard errors and tests of ML | standard errors of 0.08 more or less than those of the replicated rows, without a message | present |
-| N72 | crash | lavInspect | two-level models with ordered variables: "sampstat", "resid", "h1", "th_nox" and lavResiduals() stop | errors; with a covariate also "icc" | present |
-| N73 | crash | lavInspect | "h1.information" stops for categorical data | "attempt to set 'rownames' on an object with no dimensions" | present |
-| N106 | crash | missing data | several groups stop if two variables are never observed together | "subscript out of bounds" | present |
+| N145 | wrong inference | missing data | missing = "two.stage", two items that are never observed together: their arbitrary covariance is used as data | a much too large chi-square, wrong estimates, without a message | present |
+| N148 | wrong inference | missing data | lavResiduals() with sampling weights, clusters and missing = "ml": a huge z value for a mean without a residual | 5e13 instead of 0 or NA | present |
 | N122 | crash | two levels | lavTestLRT(method = "satorra.2000", A.method = "exact") stops for two levels | "the condition has length > 1" | present |
 | N128 | crash | fit measures | tests of Foldnes, Moss and Gronneberg: a failing numerical integration stops the whole fit | "roundoff error was detected" | present |
-| N108 | unclear message | other | parts of two messages are lost | the length of nacov=, and the number of the group in the message about a small sample for Gamma, are not shown | present |
+| N142 | crash | groups | lavScores() stops if group.label selects only a later group | "subscript out of bounds" | present |
+| N143 | crash | groups | lavScores() stops for ordered data and several groups | "number of items to replace is not a multiple of replacement length" | present |
+| N144 | crash | weights and clusters | missing = "ml" stops if all the cases with one missing pattern have a sampling weight of zero | "weights must be non-negative and not all zero" | present |
 | N124 | unclear message | lavInspect | lavInspect(, "ugamma") stops with an obscure message if test = "none" | "missing value where TRUE/FALSE needed" | present |
-| N88 | inaccuracy | two levels | the saturated model is not estimated precisely with nearly singular data | the chi-square is wrong by up to about 0.1 | present |
 | N109 | inaccuracy | two levels | two levels and a covariate of both levels: the log-likelihood contains the density of this covariate | logLik(), AIC and BIC depend on the units of x (-2021 or -2712), and models with another set of covariates can not be compared; chi-square and estimates are right | present |
 | N110 | inaccuracy | lavPredict: covariates | a case without any item has factor scores with conditional.x = FALSE, but NA with conditional.x = TRUE | NA instead of the expected value given the covariates | present |
+| N146 | inaccuracy | missing data | missing = "ml", two items that are never observed together: the degrees of freedom include a covariance without information | the test is conservative: 3.3% instead of 5% rejections (one pair of five items) | present |
+| N149 | inaccuracy | other | man/lavOptions.Rd: the default of non_pd_action (em.h1.args) is "warn", not "stop" | documentation only | present |
 
 ## All findings, by area
 
@@ -90,6 +88,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N63 | the chi-square of a single level depends on the way the model is written | wrong inference | PR [32](https://github.com/reckak/lavaan/pull/32) | present | U23 |
 | N128 | tests of Foldnes, Moss and Gronneberg: a failing numerical integration stops the whole fit | crash | **open** | present |  |
 | E2 | the robust (FIML-corrected) fit measures are computed three times | slow | PR [2](https://github.com/reckak/lavaan/pull/2) | fixed |  |
+| E11 | two levels, estimator = "MLR": the tests of the auxiliary models for the fit measures per level | slow | PR [43](https://github.com/reckak/lavaan/pull/43) | absent |  |
 
 ### groups
 
@@ -98,7 +97,9 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N61 | the labels of "group:" blocks are ignored: the parameters go to the wrong group | wrong result | PR [32](https://github.com/reckak/lavaan/pull/32) | present | U07 |
 | N85 | lavaanList(), semList(): the parameters of the groups are mixed up | wrong result | PR [40](https://github.com/reckak/lavaan/pull/40) | present | U37 |
 | N86 | sample.cov as a named list: the names are ignored if group.label gives another order | wrong result | PR [40](https://github.com/reckak/lavaan/pull/40) | present | U37 |
-| N104 | fixed covariates of a group are not used as such if the first group has no covariate | wrong result | **open** | present |  |
+| N104 | fixed covariates of a group are not used as such if the first group has no covariate | wrong result | PR [44](https://github.com/reckak/lavaan/pull/44) | present | U43 |
+| N142 | lavScores() stops if group.label selects only a later group | crash | **open** | present |  |
+| N143 | lavScores() stops for ordered data and several groups | crash | **open** | present |  |
 
 ### lavInspect
 
@@ -108,10 +109,11 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N64 | "cov.all" with conditional.x = TRUE mixes residual and total covariances | wrong result | PR [29](https://github.com/reckak/lavaan/pull/29) | present | U12 |
 | N65 | "patterns" stops for two-level models if the groups have different covariates | crash | PR [29](https://github.com/reckak/lavaan/pull/29) | present | U12 |
 | N66 | two-level models with conditional.x = TRUE: "gamma", "sampstat.nacov", "wls.obs" and "ugamma" stop | unclear message | PR [29](https://github.com/reckak/lavaan/pull/29) | present | U12 |
-| N72 | two-level models with ordered variables: "sampstat", "resid", "h1", "th_nox" and lavResiduals() stop | crash | **open** | present |  |
-| N73 | "h1.information" stops for categorical data | crash | **open** | present |  |
-| N83 | "cov.all": the covariances of ordered items with the factors are not rescaled | wrong result | **open** | present |  |
+| N72 | two-level models with ordered variables: "sampstat", "resid", "h1", "th_nox" and lavResiduals() stop | crash | PR [43](https://github.com/reckak/lavaan/pull/43) | present | U40 |
+| N73 | "h1.information" stops for categorical data | crash | PR [43](https://github.com/reckak/lavaan/pull/43) | present | U40 |
+| N83 | "cov.all": the covariances of ordered items with the factors are not rescaled | wrong result | PR [43](https://github.com/reckak/lavaan/pull/43) | present | U40 |
 | N124 | lavInspect(, "ugamma") stops with an obscure message if test = "none" | unclear message | **open** | present |  |
+| N147 | two levels and ordered items: the implied covariance matrix of the between level is scaled to variances of 1 | wrong result | **open** | present |  |
 
 ### lavPredict: covariates
 
@@ -221,10 +223,14 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 |---|---|---|---|---|---|
 | N11 | FIML with sampling weights and a fixed covariate stops if a missing pattern has a single case with a weight above 1 | crash | PR [19](https://github.com/reckak/lavaan/pull/19) | present | U02 |
 | N101 | badly scaled covariates: the model-implied covariances of the fixed covariates are zero | wrong result | PR [24](https://github.com/reckak/lavaan/pull/24) | present | U19 |
-| N105 | missing = "ml.x": wrong chi-square if two variables are never observed together | wrong inference | **open** | present |  |
-| N106 | several groups stop if two variables are never observed together | crash | **open** | present |  |
-| N115 | missing = "ml", sampling weights, and a case without any observed value: the weights are shifted | wrong result | **open** | present |  |
+| N105 | missing = "ml.x": wrong chi-square if two variables are never observed together | wrong inference | PR [44](https://github.com/reckak/lavaan/pull/44) | present | U42 |
+| N106 | several groups stop if two variables are never observed together | crash | PR [44](https://github.com/reckak/lavaan/pull/44) | present | U42 |
+| N115 | missing = "ml", sampling weights, and a case without any observed value: the weights are shifted | wrong result | PR [44](https://github.com/reckak/lavaan/pull/44) | present | U41 |
 | N123 | missing = "two.stage" or "robust.two.stage" with GLS, WLS or ULS ignores the clusters | wrong inference | **open** | present |  |
+| N140 | missing = "ml", two strongly related items that are never observed together: the saturated model does not reach its maximum | wrong inference | PR [44](https://github.com/reckak/lavaan/pull/44) | present | U42 |
+| N145 | missing = "two.stage", two items that are never observed together: their arbitrary covariance is used as data | wrong inference | **open** | present |  |
+| N146 | missing = "ml", two items that are never observed together: the degrees of freedom include a covariance without information | inaccuracy | **open** | present |  |
+| N148 | lavResiduals() with sampling weights, clusters and missing = "ml": a huge z value for a mean without a residual | wrong inference | **open** | present |  |
 | E1 | observed information of the saturated model with many missing patterns | slow | PR [1](https://github.com/reckak/lavaan/pull/1) | fixed |  |
 | E3 | numerical Hessian with a loop over the missing patterns | slow | PR [3](https://github.com/reckak/lavaan/pull/3) | fixed |  |
 | E4 | FIML: objective function and gradient loop over the patterns separately | slow | PR [4](https://github.com/reckak/lavaan/pull/4) | present | U27 |
@@ -261,7 +267,9 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N79 | lavTestLRT(method = "satorra.bentler.2010") stops with conditional.x = TRUE | crash | PR [39](https://github.com/reckak/lavaan/pull/39) | present | U32 |
 | N87 | update() stops if the model was an expression in the call | crash | PR [40](https://github.com/reckak/lavaan/pull/40) | present | U38 |
 | N103 | pd.lv = TRUE with equality constraints: a bound is NA and the optimizer stops | crash | PR [28](https://github.com/reckak/lavaan/pull/28) | present | U22 |
-| N108 | parts of two messages are lost | unclear message | **open** | present |  |
+| N108 | parts of two messages are lost | unclear message | PR [44](https://github.com/reckak/lavaan/pull/44) | present | U45 |
+| N141 | std.ov = TRUE and a fixed covariate: the log-likelihood has the wrong units | wrong result | **open** | present |  |
+| N149 | man/lavOptions.Rd: the default of non_pd_action (em.h1.args) is "warn", not "stop" | inaccuracy | **open** | present |  |
 | E9 | full matrix products with a sparse Jacobian | slow | PR [8](https://github.com/reckak/lavaan/pull/8) | present | U29 |
 | E10 | DESCRIPTION is read from disk for every call; full products for the loadings | slow | PR [9](https://github.com/reckak/lavaan/pull/9) | present | U29 |
 
@@ -296,9 +304,9 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N62 | several groups with different covariates and fixed.x = FALSE: wrong degrees of freedom | wrong inference | PR [32](https://github.com/reckak/lavaan/pull/32) | present | U08 |
 | N71 | "satorra.2000" difference test and lavInspect(, "ugamma"): wrong scale | wrong inference | PR [39](https://github.com/reckak/lavaan/pull/39) | present | U31 |
 | N84 | a covariance that lavaan writes in another order is added twice | wrong inference | PR [40](https://github.com/reckak/lavaan/pull/40) | present | U36 |
-| N88 | the saturated model is not estimated precisely with nearly singular data | inaccuracy | **open** | present |  |
-| N89 | a saturated level is fixed at the h1 values, which is not the maximum of the likelihood | wrong result | **open** | present |  |
-| N107 | h1.missing.method = "fiml" with several groups: wrong saturated model | wrong inference | **open** | present |  |
+| N88 | the saturated model is not estimated precisely with nearly singular data | inaccuracy | PR [43](https://github.com/reckak/lavaan/pull/43) | present | U39 |
+| N89 | a saturated level is fixed at the h1 values, which is not the maximum of the likelihood | wrong result | PR [43](https://github.com/reckak/lavaan/pull/43) | present | U39 |
+| N107 | h1.missing.method = "fiml" with several groups: wrong saturated model | wrong inference | PR [44](https://github.com/reckak/lavaan/pull/44) | present | U44 |
 | N109 | two levels and a covariate of both levels: the log-likelihood contains the density of this covariate | inaccuracy | **open** | present |  |
 | N116 | start = <fit>, two levels: a parameter with the same name at both levels gets the default start value | inaccuracy | PR [39](https://github.com/reckak/lavaan/pull/39) | present | U31 |
 | N122 | lavTestLRT(method = "satorra.2000", A.method = "exact") stops for two levels | crash | **open** | present |  |
@@ -322,6 +330,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N77 | MLR with sampling weights and likelihood = "wishart": wrong scaling factor | wrong inference | PR [39](https://github.com/reckak/lavaan/pull/39) | present | U30 |
 | N78 | missing = "ml" with clusters: "satorra.2000" and lavInspect(, "gamma") ignore the clusters | wrong inference | PR [39](https://github.com/reckak/lavaan/pull/39) | present | U30 |
 | N129 | sampling.weights.type = "frequency" is ignored by the robust standard errors and tests of ML | wrong inference | **open** | present |  |
+| N144 | missing = "ml" stops if all the cases with one missing pattern have a sampling weight of zero | crash | **open** | present |  |
 
 ## Fixed in the fork only
 
@@ -367,6 +376,13 @@ The official version still has these problems. "Unit" is the planned pull reques
 | U36 | N84 |
 | U37 | N85, N86 |
 | U38 | N87 |
+| U39 | N88, N89 |
+| U40 | N72, N73, N83 |
+| U41 | N115 |
+| U42 | N105, N106, N140 |
+| U43 | N104 |
+| U44 | N107 |
+| U45 | N108 |
 
 ## Index of functions
 
@@ -374,7 +390,7 @@ The official version still has these problems. "Unit" is the planned pull reques
 |---|---|
 | `efa()` | L33 |
 | `lav_bvmix_cor_sc_cache()` | N117 |
-| `lav_data_full()` | L21, N110 |
+| `lav_data_full()` | L21, N110, N141 |
 | `lav_data_simulate_sl()` | L28 |
 | `lav_fit()` | L30, E2 |
 | `lav_fit_fiml_corrected()` | E2 |
@@ -405,6 +421,7 @@ The official version still has these problems. "Unit" is the planned pull reques
 | `lav_model_h1_info_ed()` | N47 |
 | `lav_model_h1_info_firstorder()` | N47, N70, N129 |
 | `lav_model_hessian()` | E3 |
+| `lav_model_implied()` | N147 |
 | `lav_model_implied_cond2uncond()` | N52 |
 | `lav_model_implied_cond2uncond_jac()` | N47 |
 | `lav_model_info()` | E9 |
@@ -422,13 +439,14 @@ The official version still has these problems. "Unit" is the planned pull reques
 | `lav_mvn_cl_em_sat()` | N88 |
 | `lav_mvn_cl_loglik_samp_2l()` | N109 |
 | `lav_mvn_mi_h1_est_moments()` | E5 |
-| `lav_mvn_mi_h1_est_moments_chol()` | N106 |
+| `lav_mvn_mi_h1_est_moments_chol()` | N106, N140 |
 | `lav_mvn_mi_loglik_samp()` | N11 |
 | `lav_mvnorm_missing_logl_hessian_samplestats()` | E1 |
 | `lav_mvreg_cl_sc_2l()` | N47 |
-| `lav_object_fit_by_level()` | N63 |
+| `lav_object_fit_by_level()` | N63, E11 |
 | `lav_object_gamma()` | N78 |
 | `lav_object_check_version()` | E10 |
+| `lav_options_default()` | N149 |
 | `lav_options_est_mml()` | N68 |
 | `lav_options_set()` | L29, L34, N55, N68 |
 | `lav_pml_dploglik_dimplied()` | N80, N117 |
@@ -454,6 +472,7 @@ The official version still has these problems. "Unit" is the planned pull reques
 | `lav_predict_solve()` | N29 |
 | `lav_predict_theta_block_logp()` | L2, N112 |
 | `lav_predict_yhat()` | N1, N2, N12, N16, N22, N42 |
+| `lav_pt_df()` | N146 |
 | `lav_pt_flat()` | N57, N61, N84 |
 | `lav_pt_ndat()` | N62 |
 | `lav_pt_partial_saturation()` | N63 |
@@ -461,6 +480,7 @@ The official version still has these problems. "Unit" is the planned pull reques
 | `lav_rescale_estimate()` | N101 |
 | `lav_rescale_mono()` | N45 |
 | `lav_rescale_prep()` | N45 |
+| `lav_residuals_acov()` | N148 |
 | `lav_residuals_casewise()` | N33 |
 | `lav_sam_global_test()` | N114 |
 | `lav_sam_step1()` | N81, N82 |
@@ -469,9 +489,12 @@ The official version still has these problems. "Unit" is the planned pull reques
 | `lav_sam_step2_se()` | N81, N113 |
 | `lav_sam_step3_joint()` | N126 |
 | `lav_samp_cl_patterns()` | N109 |
-| `lav_samp_from_data()` | N70, N75, N104, N108, N115 |
+| `lav_samp_from_data()` | N70, N75, N104, N108, N115, N141, N145 |
 | `lav_samp_from_moments()` | L32 |
 | `lav_samp_gamma()` | N75 |
+| `lav_samp_mi_patterns()` | N144 |
+| `lav_sc()` | N142 |
+| `lav_sc_wls()` | N143 |
 | `lav_start()` | N25, N44, N46, N116 |
 | `lav_step01_ovnames_group()` | N57, N61 |
 | `lav_step03_data()` | L32 |
