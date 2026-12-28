@@ -636,8 +636,11 @@ lav_model_h1_info_firstorder <- function(lavobject = NULL,
       if (isTRUE(clustered)) {
         # For clustered data, need to compute (centred) crossprod within each
         # cluster and sum them all up.
-        clusters     <- lavdata@Lp[[g]]$cluster.id[[2]]  # why list of 2?
+        # (ignore the clusters with only empty cases)
         clusters_idx <- lavdata@Lp[[g]]$cluster.idx[[2]]
+        clusters     <- unique(
+          clusters_idx[!seq_along(clusters_idx) %in% lavdata@Mp[[g]]$empty.idx]
+        )
         nclust       <- length(clusters)
         zb <- list()
 
@@ -645,8 +648,8 @@ lav_model_h1_info_firstorder <- function(lavobject = NULL,
 
         for (b in seq_along(clusters)) {
           # drop = FALSE: a single-observation cluster must stay a matrix
-          sc_b <- sc[clusters_idx == b, , drop = FALSE]
-          wt_b <- wt[clusters_idx == b]
+          sc_b <- sc[clusters_idx == clusters[b], , drop = FALSE]
+          wt_b <- wt[clusters_idx == clusters[b]]
           zb[[b]] <- colSums(sc_b * wt_b)
         }
         zbar <- apply(do.call(cbind, zb), 1, mean)

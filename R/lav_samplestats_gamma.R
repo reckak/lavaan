@@ -277,7 +277,7 @@ lav_object_gamma <- function(lavobject = NULL,
       nobs_g <- lavsamplestats@nobs[[g]]
       if (!is.null(cat_1$WLS.W.cluster)) {
         # cluster-robust meat + G/(G-1) correction, as at fit time
-        nc <- lavdata@Lp[[g]]$nclusters[[2]]
+        nc <- lav_data_cl_nused(lavdata, g)
         gamma_g <- cat_1$WLS.W.cluster * nobs_g * (nc / (nc - 1))
       } else {
         gamma_g <- cat_1$WLS.W * nobs_g
@@ -952,6 +952,18 @@ lav_samp_gamma <- function(m_y, # Y+X if cond!
                                   sampling_weights_type = "design") {
   # coerce to matrix
   m_y <- unname(as.matrix(m_y))
+  # ignore the empty cases, without any observed y (they are not part of nobs
+  # either)
+  y_obs <- !is.na(m_y)
+  if (conditional_x && length(x_idx) > 0L) {
+    y_obs <- y_obs[, -x_idx, drop = FALSE]
+  }
+  empty_idx <- which(rowSums(y_obs) == 0L)
+  if (length(empty_idx) > 0L) {
+    m_y <- m_y[-empty_idx, , drop = FALSE]
+    wt <- wt[-empty_idx]
+    cluster_idx <- cluster_idx[-empty_idx]
+  }
   n <- nrow(m_y)
   p <- ncol(m_y)
 

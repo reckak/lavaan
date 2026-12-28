@@ -98,6 +98,16 @@ lav_data_mi_patterns <- function(y, sort_freq = FALSE, coverage = FALSE,
   mp
 }
 
+# zero coverage: are there two variables that are never observed together (in
+# the groups g)? Then their covariance is not identified, and the EM algorithm
+# is not used to estimate the saturated (h1) model
+lav_data_zero_coverage <- function(lavdata = NULL,
+                                   g = seq_len(lavdata@ngroups)) {
+  any(vapply(lavdata@Mp[g], function(mp) {
+    any(lav_mat_vech(mp$coverage, diagonal = FALSE) == 0)
+  }, NA))
+}
+
 # get response patterns (ignore empty cases!)
 lav_data_resp_patterns <- function(y) {
   # construct TRUE/FALSE matrix: TRUE if value is observed

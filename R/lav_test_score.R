@@ -416,11 +416,8 @@ lavTestScore <- function(object, add = NULL, release = NULL,       # nolint
   # unit scale (see lav_model_info_firstorder()); rescale the score so
   # that both are on the same (unit) scale
   if (object@Model@estimator %in% c("PML", "MML")) {
-    if (length(object@Data@sampling.weights) == 0L) {
-      score <- score / object@SampleStats@ntotal
-    } else {
-      score <- score / sum(unlist(object@Data@weights))
-    }
+    # (ntotal is the sum of the sampling weights, if any)
+    score <- score / object@SampleStats@ntotal
   }
 
   if (object@Data@nlevels == 1L) {

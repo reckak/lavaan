@@ -2670,10 +2670,10 @@ lav_inspect_grad <- function(object,
         # the group-specific counts were used for the parameters of each
         # group, which is only correct if all groups have the same
         # average cluster size)
-        tmp_n <- 0
+        # (without the empty cases, as in the objective function)
+        tmp_n <- lavsamplestats@ntotal
         nclusters <- 0
         for (g in seq_len(lavdata@ngroups)) {
-          tmp_n <- tmp_n + lavdata@Lp[[g]]$nclusters[[1]]
           nclusters <- nclusters + lavdata@Lp[[g]]$nclusters[[2]]
         }
         dx <- dx * (2 * tmp_n) / nclusters

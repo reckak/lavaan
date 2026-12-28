@@ -143,14 +143,14 @@ lav_data_update <- function(lavdata = NULL,
           unit_wt <- old_lp$unit_weights
         }
         newdata@Lp[[g]]$unit_weights <- unit_wt
-        if (old_lp$unit_weights_scaling == "cluster") {
-          newdata@Lp[[g]]$cluster_size_eff <-
-            as.numeric(new_lp$cluster.size[[2]])
-        } else {
-          newdata@Lp[[g]]$cluster_size_eff <- as.numeric(tapply(unit_wt,
-            factor(new_lp$cluster.idx[[2]],
-                   levels = seq_len(new_lp$nclusters[[2]])), sum))
+        # the effective size of each (new) cluster
+        size_obs <- old_lp$cluster_size_eff[old_lp$cluster.idx[[2]]]
+        if (!is.null(boot_idx)) {
+          size_obs <- size_obs[boot_idx[[g]]]
         }
+        first_idx <- match(seq_len(new_lp$nclusters[[2]]),
+                           new_lp$cluster.idx[[2]])
+        newdata@Lp[[g]]$cluster_size_eff <- size_obs[first_idx]
         newdata@Lp[[g]]$unit_weights_scaling <- old_lp$unit_weights_scaling
         newdata@Lp[[g]]$unit_weights_name <- old_lp$unit_weights_name
       }
@@ -159,6 +159,26 @@ lav_data_update <- function(lavdata = NULL,
 
   # return updated data object
   newdata
+}
+
+# keep the data of a single group (g)
+lav_data_select_group <- function(lavdata = NULL, g = 1L) {
+  if (lavdata@ngroups == 1L) {
+    return(lavdata)
+  }
+  for (el in c("nobs", "norig", "ov.names", "ov.names.x", "ov.names.l",
+               "ov.names.aux", "weights", "case.idx", "Mp", "Rp", "Lp", "eXo",
+               "aux", "X")) {
+    if (length(slot(lavdata, el)) == lavdata@ngroups) {
+      slot(lavdata, el) <- slot(lavdata, el)[g]
+    }
+  }
+  lavdata@ngroups <- 1L
+  lavdata@group <- character(0L)
+  lavdata@group.label <- character(0L)
+  lavdata@block.label <- lavdata@level.label
+
+  lavdata
 }
 
 # update lavdata, keeping only a subset of the observed variables

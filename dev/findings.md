@@ -13,17 +13,17 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 
 | Type | Open | Fixed | Fixed in the fork only |
 |---|---|---|---|
-| wrong result | 8 | 70 | 66 |
+| wrong result | 9 | 70 | 66 |
 | wrong inference | 6 | 17 | 15 |
 | crash | 5 | 25 | 22 |
 | unclear message | 2 | 13 | 10 |
 | inaccuracy | 3 | 4 | 3 |
 | slow | 0 | 10 | 6 |
-| **Total** | 24 | 139 | 122 |
+| **Total** | 25 | 139 | 122 |
 
 | Official version | Findings |
 |---|---|
-| present | 144 |
+| present | 145 |
 | absent | 6 |
 | fixed | 13 |
 | unverified | 0 |
@@ -39,6 +39,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N89 | wrong result | two levels | a saturated level is fixed at the h1 values, which is not the maximum of the likelihood | a chi-square of 199.96 instead of 197.90, without a warning | present |
 | N104 | wrong result | groups | fixed covariates of a group are not used as such if the first group has no covariate | the log-likelihood (AIC, BIC) depends on the order of the groups: -1572.2 or -1338.6; with conditional.x = TRUE an error | present |
 | N112 | wrong result | lavPredict: ordered data | BFGS and nlminb, ordered items with residual covariances: the objective function is still flat for extremely improbable answers | a score of exactly 0 with the prior standard error, without a warning; for example 0 instead of 2.11 | present |
+| N115 | wrong result | missing data | missing = "ml", sampling weights, and a case without any observed value: the weights are shifted | wrong estimates without a message, even if all the weights are 1 (a loading of 0.84 instead of 1.06) | present |
 | N126 | wrong result | sam | local sam(): the intercepts of the items are those for latent means of zero | the implied means are not the sample means (they differ by 0.2) | present |
 | N127 | wrong result | sam | local sam() with "f ~ 0*1" in the model: the slopes of covariates with a nonzero mean are about zero | a slope of 0.003 instead of 0.042, without a message | present |
 | N120 | wrong result | lavPredict: ordered data | optim_method = "newton", three or more ordered items with residual covariances: the simulated probability of extremely improbable answers is zero | the case is left to BFGS without a warning, and BFGS is wrong (N112): 1.69 instead of 1.18 | absent |
@@ -226,6 +227,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N101 | badly scaled covariates: the model-implied covariances of the fixed covariates are zero | wrong result | PR [24](https://github.com/reckak/lavaan/pull/24) | present | U19 |
 | N105 | missing = "ml.x": wrong chi-square if two variables are never observed together | wrong inference | **open** | present |  |
 | N106 | several groups stop if two variables are never observed together | crash | **open** | present |  |
+| N115 | missing = "ml", sampling weights, and a case without any observed value: the weights are shifted | wrong result | **open** | present |  |
 | N123 | missing = "two.stage" or "robust.two.stage" with GLS, WLS or ULS ignores the clusters | wrong inference | **open** | present |  |
 | E1 | observed information of the saturated model with many missing patterns | slow | PR [1](https://github.com/reckak/lavaan/pull/1) | fixed |  |
 | E3 | numerical Hessian with a loop over the missing patterns | slow | PR [3](https://github.com/reckak/lavaan/pull/3) | fixed |  |
@@ -471,7 +473,7 @@ The official version still has these problems. "Unit" is the planned pull reques
 | `lav_sam_step2_se()` | N81, N113 |
 | `lav_sam_step3_joint()` | N126 |
 | `lav_samp_cl_patterns()` | N109 |
-| `lav_samp_from_data()` | N70, N75, N104, N108 |
+| `lav_samp_from_data()` | N70, N75, N104, N108, N115 |
 | `lav_samp_from_moments()` | L32 |
 | `lav_samp_gamma()` | N75 |
 | `lav_start()` | N25, N44, N46, N116 |

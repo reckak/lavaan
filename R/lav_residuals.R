@@ -1038,7 +1038,7 @@ lav_residuals <- function(object, type = "raw", h1 = TRUE,
       # and est (like the intercepts), so the slope residual is in the
       # standardized metric. For categorical endogenous variables s.y = 1
       # (unit-variance latent response), so the factor reduces to s.x.
-      # (two levels: perhaps no covariates at this level)
+      # (no slopes for a group, or a level, without covariates)
       if (condx_flag && !is.null(obs_list[[b]][["res.slopes"]])) {
         s_x <- sqrt(diag(obs_list[[b]][["cov.x"]]))
         scale_sl <- outer(1 / sqrt(var_obs), s_x) # [j, k] = s.x[k] / s.y[j]
@@ -2149,6 +2149,9 @@ lav_residuals_se <- function(object, type = "raw", z_type = "standardized",
           res.cov.se = cov_se, res.int.se = mean_se, res.th.se = th_se,
           res.slopes.se = slopes_se, cov.x.se = covx_se, mean.x.se = meanx_se
         )
+        if (nexo == 0L) { # no slopes, as in lav_inspect_sampstat()
+          se_list[[g]][c("res.slopes.se", "cov.x.se", "mean.x.se")] <- NULL
+        }
       } else {
         if (add_class) {
           class(cov_se) <- c("lavaan.matrix.symmetric", "matrix")
@@ -2220,6 +2223,9 @@ lav_residuals_se <- function(object, type = "raw", z_type = "standardized",
             res.cov.se = cov_se, res.slopes.se = slopes_se,
             cov.x.se = covx_se, mean.x.se = meanx_se
           )
+        }
+        if (nexo == 0L) { # no slopes, as in lav_inspect_sampstat()
+          se_list[[g]][c("res.slopes.se", "cov.x.se", "mean.x.se")] <- NULL
         }
       } else {
         if (lavmodel@meanstructure) {
@@ -2496,6 +2502,11 @@ lav_residuals_summary <- function(object, type = c("rmr", "srmr", "crmr"),
     slope_idx <- setdiff(seq_len(n_intsl), int_idx) # vecr (row-major) order
     cov_idx <- n_intsl + seq_len(pstar_cov)
 
+    # no covariates in this group: no slopes
+    if (nexo == 0L) {
+      rms_list_g[["res.slopes"]] <- matrix(0, nvar_b, 0L)
+    }
+
     specs <- list()
     # res.cov
     stats <- lav_mat_vech(rms_list_g[["res.cov"]])
@@ -2618,6 +2629,10 @@ lav_residuals_summary <- function(object, type = c("rmr", "srmr", "crmr"),
   # build one summary table from a list of column specs, slicing the block's
   # ACOV (block_acov) with the (local) indices stored in each spec
   finalize_block_table <- function(specs, block_acov, ty) {
+    # (no column for the slopes of a group without covariates)
+    if (length(specs[["res.slopes"]]$stats) == 0L) {
+      specs[["res.slopes"]] <- NULL
+    }
     cols <- lapply(specs, function(sp) {
       acov <- if (!is.null(block_acov)) {
         block_acov[sp$lidx, sp$lidx, drop = FALSE]

@@ -10,7 +10,7 @@ importFrom("graphics",
 importFrom("grDevices", "dev.off", "png", "col2rgb")
 
 importFrom("methods",
-           "is", "new", "slot", "slotNames", ".hasSlot",
+           "is", "new", "slot", "slot<-", "slotNames", ".hasSlot",
            "setClass", "representation", "setGeneric",
            "setRefClass", "setMethod",
            # generics,
