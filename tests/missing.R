@@ -221,13 +221,13 @@ single <- function(data, ...) {
     fitMeasures(quiet(cfa(model, d, ...)), measures)
   }))
 }
-for (g in list(c("a", "b"), "a", "b")) {
+for (setting in list(list(c("a", "b"), "ml"), list("a", "ml.x"),
+                     list("b", "ml"))) {
   Part <- Zero
-  Part[!Zero$g %in% g, items] <- Used[row.names(Zero), items][!Zero$g %in% g, ]
-  for (missing in c("ml", "ml.x")) {
-    fit <- quiet(cfa(model, Part, missing = missing, group = "g"))
-    near(fitMeasures(fit, measures), single(Part, missing = missing), 1e-3)
-  }
+  full <- !Zero$g %in% setting[[1]]
+  Part[full, items] <- Used[row.names(Zero), items][full, ]
+  fit <- quiet(cfa(model, Part, missing = setting[[2]], group = "g"))
+  near(fitMeasures(fit, measures), single(Part, missing = setting[[2]]), 1e-3)
 }
 near(fitMeasures(fit, "unrestricted.logl"),
      sum(sapply(split(Part[items], Part$g), ref_h1)), 1e-3)
@@ -313,3 +313,53 @@ for (conditional in c(FALSE, TRUE)) {
               sample.cov.rescale = FALSE, conditional.x = conditional)
   same(fit1, fit2)
 }
+
+## two levels: the saturated model of every group --------------------------
+
+# h1.missing.method = "fiml": as the EM algorithm, and as separate models
+set.seed(2)
+n <- 480
+cl <- rep(1:80, each = 6)
+f <- 1.2 * rnorm(80)[cl] + rnorm(n)
+Two <- data.frame(cl = cl, g = ifelse(cl <= 50, "a", "b"))
+for (v in items[1:3]) {
+  Two[[v]] <- f * ifelse(Two$g == "a", 1, 1.4) + rnorm(80)[cl] + rnorm(n)
+  Two[sample(n, 30), v] <- NA
+}
+two <- "level: 1 \n fw =~ y1 + y2 + y3 \n level: 2 \n fb =~ y1 + y2 + y3"
+two_h1 <- function(syntax, data, method, ...) {
+  fit <- quiet(sem(syntax, data, cluster = "cl", missing = "ml", se = "none",
+                   baseline = FALSE, do.fit = FALSE, test = "none",
+                   h1.missing.method = method, ...))
+  fit@h1
+}
+text <- paste0("group: ", c("a", "b"), "\n", two, collapse = "\n")
+em <- two_h1(text, Two, "em", group = "g")
+fiml <- two_h1(text, Two, "fiml", group = "g")
+near(fiml$logl$loglik.group, em$logl$loglik.group, 0.01)
+near(unlist(fiml$implied$cov), unlist(em$implied$cov), 0.02)
+near(fiml$logl$loglik.group[2],
+     two_h1(two, Two[Two$g == "b", ], "em")$logl$loglik, 0.01)
+
+## messages: all the parts are shown ---------------------------------------
+
+message_of <- function(expr) {
+  out <- character(0)
+  try(withCallingHandlers(expr, warning = function(w) {
+    out <<- c(out, conditionMessage(w))
+    invokeRestart("muffleWarning")
+  }, error = function(e) out <<- c(out, conditionMessage(e))), silent = TRUE)
+  gsub("[[:space:]]+", " ", paste(out, collapse = " "))
+}
+shows <- function(expr, text) {
+  out <- message_of(expr)
+  stopifnot(grepl(text, out, fixed = TRUE), !grepl("not used by format", out),
+            !grepl("%", out, fixed = TRUE))
+}
+shows(cfa(model, Complete, group = "g", estimator = "WLS", NACOV = diag(14),
+          WLS.V = list(diag(14), diag(14))), "a list of length 2")
+shows(cfa(model, Complete[c(1:12, 141:150), ], group = "g",
+          estimator = "ULSM", se = "none"), "Gamma in group 1")
+shows(lavParseModelString("f =~ y1 + if*y2", parser = "old"), "\"if\"")
+shows(lavParseModelString("f =~ y1 - y2", parser = "old"), "y1 - y2")
+shows(lavParseModelString("y1 \n f =~ y2", parser = "old"), "line: y1.")

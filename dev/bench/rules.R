@@ -824,6 +824,8 @@ rule_cases <- function() {
       cluster = "id", fixed.x = FALSE)
   add("groups.two.different.fixed", FALSE, "rule_groups", mixed, "two",
       cluster = "id")
+  add("groups.two.fiml", FALSE, "rule_groups", two[["two"]], "two_missing",
+      cluster = "id", missing = "ml", h1.missing.method = "fiml")
   # one of the groups has no covariate
   cfa <- sub("\nf1 ~.*", "", one[["mimic"]])
   add("groups.no_x", TRUE, "rule_groups", c(cfa, one[["mimic"]]), "one")
