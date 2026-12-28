@@ -443,22 +443,48 @@ row_names <- function(p) {
   make.unique(paste0(p$lhs, p$op, p$rhs, ".", p$group, ".", level))
 }
 
+# syntax of a saturated level: the covariance matrix is LL', therefore it is
+# positive semidefinite, like the one of the h1 model
+saturated <- function(v, l) {
+  k <- seq_along(v)
+  factor <- paste0("l", l, k)
+  paste(c(paste0(factor, " =~ NA*", vapply(k, function(i) {
+    paste(v[i:length(v)], collapse = " + ")
+  }, "")), paste0(factor, " ~~ 1*", factor), paste0(v, " ~~ 0*", v),
+  if (length(k) > 1) utils::combn(factor, 2, paste, collapse = " ~~ 0*")),
+  collapse = "\n")
+}
+
+# the loglikelihood of the h1 model of two-level data is the maximum
+rule_h1 <- function(names, data, ...) {
+  fit <- quiet_fit(paste("level: 1\n", saturated(names[[1]], 1),
+                         "\nlevel: 2\n", saturated(names[[2]], 2)),
+                   bench_data(data), cluster = "id", fixed.x = FALSE,
+                   se = "none", baseline = FALSE, fit.by.level = FALSE, ...)
+  logl <- fitMeasures(fit, c("logl", "unrestricted.logl"))
+  list(`chi-square` = check(2 * (logl[[1]] - logl[[2]]), 1e-3))
+}
+
+# congeneric items ('items': a list with the names for every factor):
+# cov(a, factor) * cov(b, factor) / var(factor) = cov(a, b)
+rule_cov_all <- function(model, data, items, ...) {
+  value <- lavInspect(quiet_fit(model, bench_data(data), ...), "cov.all")
+  if (!is.list(value)) value <- list(value)
+  difference <- lapply(value, function(v) {
+    lapply(intersect(names(items), colnames(v)), function(f) {
+      y <- items[[f]]
+      own <- tcrossprod(v[y, f]) / v[f, f]
+      (own - v[y, y])[lower.tri(own)]
+    })
+  })
+  list(covariances = check(unlist(difference), 1e-8))
+}
+
 # the chi-square of a single level is a likelihood ratio statistic: the other
 # level is saturated ('names': the variables of the two levels)
 rule_levels <- function(within, between, names, data, ...) {
   d <- bench_data(data)
   model <- function(w, b) paste("level: 1\n", w, "\nlevel: 2\n", b)
-  # the covariance matrix is LL': covariances in the syntax would be fixed at
-  # the values of the saturated model, which is not the maximum (N89)
-  saturated <- function(v, l) {
-    k <- seq_along(v)
-    factor <- paste0("l", l, k)
-    paste(c(paste0(factor, " =~ NA*", vapply(k, function(i) {
-      paste(v[i:length(v)], collapse = " + ")
-    }, "")), paste0(factor, " ~~ 1*", factor), paste0(v, " ~~ 0*", v),
-    if (length(k) > 1) utils::combn(factor, 2, paste, collapse = " ~~ 0*")),
-    collapse = "\n")
-  }
   fit <- quiet_fit(model(within, between), d, cluster = "id", ...)
   own <- list(model(within, saturated(names[[2]], 2)),
               model(saturated(names[[1]], 1), between))
@@ -737,6 +763,23 @@ rule_cases <- function() {
   add("levels.singular", FALSE, "rule_levels", w,
       "y1 ~~ y1 + y2 + 0*y3 + 0*y4\ny2 ~~ y2 + 0*y3 + 0*y4\ny3 ~~ y3 + y4\ny4 ~~ y4",
       list(y, y), "two_singular")
+  # the saturated model for two levels
+  add("h1.singular", TRUE, "rule_h1", list(y, y), "two_singular")
+  add("h1.FIML", FALSE, "rule_h1", list(c(y, "x"), c(y, "x", "w")),
+      "two_missing", missing = "ml")
+  # covariances of the items with the factors
+  u_items <- list(f1 = paste0("u", 1:3))
+  add("cov_all.correlation", FALSE, "rule_cov_all", one[["cfa1"]], "one",
+      list(f1 = paste0("y", 1:3)), correlation = TRUE)
+  add("cov_all.theta", TRUE, "rule_cov_all", u[["cfa1"]], "one", u_items,
+      ordered = u_items$f1, parameterization = "theta")
+  add("cov_all.groups", FALSE, "rule_cov_all", u[["cfa1"]], "one", u_items,
+      ordered = u_items$f1, group = "g",
+      group.equal = c("loadings", "thresholds"))
+  v <- paste0("v", 1:4)
+  add("cov_all.two", FALSE, "rule_cov_all", two_level_models("v")[["two"]],
+      "two", list(fw = v, fb = v), ordered = v, cluster = "id",
+      estimator = "WLSMV")
   # new data
   add("newdata.cfa3", TRUE, "rule_newdata", one[["cfa3"]], "one")
   add("newdata.FIML", FALSE, "rule_newdata", one[["cfa3"]], "one_missing",

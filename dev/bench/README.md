@@ -23,7 +23,7 @@ official version moves.
 |---|---|---|---|
 | [cases.R](cases.R) | 219 fitted models: 23 one-level and 10 two-level models with 49 settings (estimators, missing values, weights, clusters, covariates, groups) | 99 | all outputs are the same in two versions |
 | [scores.R](scores.R) | 372 models with known parameters for `lavPredict()`: a grid of structures and types of items, awkward parameters, random models | 25 | the scores (EBM, ML, EAP) are the same; the EBM scores of eight cases are those of [reference.R](reference.R) |
-| [rules.R](rules.R) | 91 checks with an independent computation or a rule | 33 | the result is right |
+| [rules.R](rules.R) | 97 checks with an independent computation or a rule | 35 | the result is right |
 | `../repro/` | 136 examples of known bugs | 0 | the bug does not show |
 
 [data.R](data.R) simulates the data, and [outputs.R](outputs.R) collects the
@@ -44,6 +44,8 @@ standard errors, predictions, reliabilities, distances, warnings and errors.
 | `groups.*` | several groups = separate models, also with different models |
 | `labels.*` | the order of `group:` blocks and of the data changes nothing |
 | `levels.*` | the chi-square of one level = a likelihood ratio test, with the other level saturated |
+| `h1.*` | two levels: the log-likelihood of the saturated model = that of a model with LL' as covariance matrices |
+| `cov_all.*` | the covariances of the items with a factor agree with those of the items |
 | `newdata.*` | the scores of a case do not depend on the other cases |
 | `integration.*` | MML, EAP scores and polychoric correlations by numerical integration |
 
