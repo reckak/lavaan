@@ -1,4 +1,4 @@
-# Checks the documents in dev/ and CLAUDE.md.
+# Checks the documents in dev/ and AGENTS.md.
 #
 #   Rscript dev/scripts/check_docs.R [--fast]
 #
@@ -49,14 +49,14 @@ script_functions <- unique(unlist(lapply(scripts, function(file) {
 })))
 
 ## documents ----------------------------------------------------------------
-documents <- c("CLAUDE.md", file.path("dev", list.files(
+documents <- c("AGENTS.md", file.path("dev", list.files(
   file.path(dir, "dev"), "\\.md$", recursive = TRUE)))
 for (file in documents) {
   x <- read_text(file)
   code <- grepl("^\\s*```", x)
   x_text <- x[cumsum(code) %% 2 == 0]
   # findings and the plan also contain functions of the official version
-  also <- if (file == "CLAUDE.md" || file == "dev/architecture.md") {
+  also <- if (file == "AGENTS.md" || file == "dev/architecture.md") {
     character(0)
   } else {
     old_functions
@@ -80,8 +80,8 @@ for (file in documents) {
     }
   }
 }
-if (length(read_text("CLAUDE.md")) > 150) {
-  problem("CLAUDE.md has more than 150 lines")
+if (length(read_text("AGENTS.md")) > 150) {
+  problem("AGENTS.md has more than 150 lines")
 }
 
 ## findings -----------------------------------------------------------------
@@ -216,7 +216,7 @@ if (file.exists(file.path(dir, "dev/upstream-plan.md"))) {
 }
 
 ## privacy ------------------------------------------------------------------
-for (file in c("CLAUDE.md", file.path("dev", list.files(
+for (file in c("AGENTS.md", file.path("dev", list.files(
   file.path(dir, "dev"), recursive = TRUE)))) {
   text <- read_text(file)
   bad <- grep(paste0("[A-Z]:[/\\\\]+[A-Za-z]|/Users/|/home/|",
@@ -238,7 +238,7 @@ own <- dev_git("ls-remote", "origin", "refs/heads/original")
 if (length(heads) && length(own)) {
   if (substr(heads, 1, 40) != substr(own, 1, 40)) {
     note("the official version has moved to ", substr(heads, 1, 8),
-         "; original is ", substr(own, 1, 8), " (see CLAUDE.md)")
+         "; original is ", substr(own, 1, 8), " (see AGENTS.md)")
   }
 } else {
   note("the official repository can not be reached")
