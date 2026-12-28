@@ -142,6 +142,21 @@ data_two_missing <- function(seed = 1) {
   d
 }
 
+# the between-level covariance matrix of the items is nearly singular: they have
+# the same cluster effect
+data_two_singular <- function(seed = 1) {
+  set.seed(seed + 500)
+  id <- rep(1:40, 5)
+  u <- rnorm(40, 0, 0.7)
+  f <- rnorm(200)
+  g <- rnorm(200)
+  y <- sapply(1:4, function(i) {
+    u[id] + c(1, 0.8, 0.9, 0.7)[i] * f + (i < 3) * 0.5 * g + rnorm(200, 0, 0.8)
+  })
+  colnames(y) <- paste0("y", 1:4)
+  data.frame(y, id)
+}
+
 bench_data <- local({
   store <- list()
   function(name, seed = 1) {

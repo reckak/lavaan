@@ -1599,11 +1599,13 @@ Note: the fix also concerns numeric labels (the numbers were taken for
   positions, also in equality constraints) and group.equal with labels
 
 ID: N62
-Title: several groups and fixed.x = FALSE: wrong degrees of freedom
+Title: several groups with different covariates and fixed.x = FALSE: wrong degrees of
+  freedom
 Type: wrong inference
 Area: two levels
 Functions: lav_pt_ndat, lav_model_pt
-Impact: 6 instead of 8 (p-value and RMSEA too); the chi-square is right
+Impact: 6 instead of 8 (p-value and RMSEA too); sometimes the chi-square too (5.20
+  instead of 4.05)
 Trigger: a covariate at one level only
 Test: tests/multigroup.R
 Repro: dev/repro/N62.R
@@ -1620,8 +1622,9 @@ Title: the chi-square of a single level depends on the way the model is
 Type: wrong inference
 Area: fit measures
 Functions: lav_object_fit_by_level, lav_pt_partial_saturation
-Impact: 7.1 or 10.3 for the same model
-Trigger: fitMeasures(level = ), fixed.x = FALSE
+Impact: 7.1 or 10.3 for the same model; without covariates it is slightly wrong too
+  (6.73 instead of 6.60)
+Trigger: fitMeasures(level = ), most visible with fixed.x = FALSE
 Test: tests/multigroup.R
 Repro: dev/repro/N63.R
 Fork: fixed
@@ -1937,7 +1940,9 @@ Type: wrong result
 Area: groups
 Functions: lavaanList
 Impact: swapped without a warning
-Trigger: the order of the groups is not the same in all the data sets
+Trigger: the order of the groups is not the same in all the data sets; with
+  "group:" blocks too, because the parameter table of the first data set is used
+  for all of them
 Repro: dev/repro/N85.R
 Fork: open
 Upstream: present

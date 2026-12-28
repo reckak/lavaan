@@ -801,6 +801,6 @@ code.
 | E3 | a6e7bf59 | taken over, `R/lav_model_hessian.R` is the same |
 | E8 | f642bc9c | the same idea: missing values are replaced by zero before the product, unless there are infinite values |
 
-In the 217 fitted models of `dev/bench/`, no difference between the two versions
+In the fitted models of `dev/bench/`, no difference between the two versions
 belongs to one of these findings. E9 is partly solved in the official version
 (only the needed columns are formed); the rest is in U29.
