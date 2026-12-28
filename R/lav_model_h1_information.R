@@ -850,6 +850,7 @@ lav_model_h1_info_firstorder <- function(lavobject = NULL,
           } else {
             b1[[g]] <- lav_mvn_h1_info_firstorder(
               y = lavdata@X[[g]],
+              sample_cov = lavsamplestats@cov[[g]],
               sample_cov_inv = lavsamplestats@icov[[g]],
               gamma_1 = lavsamplestats@NACOV[[g]],
               wt = wt,
