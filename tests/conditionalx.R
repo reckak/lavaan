@@ -298,3 +298,60 @@ for (par in c("delta", "theta")) {
   near(lavInspect(fit, "cov.all")[[2]][nm, nm], v, 1e-8)
   near(diag(lavInspect(fit, "cor.all")[[2]]), rep(1, 6), 1e-8)
 }
+
+## lavInspect(): two-level models with several groups ------------------------
+
+# (group.label: the first group of the syntax is the first group of the data)
+two_groups <- "group: a
+               level: 1
+                 fw =~ y1 + y2 + y3
+                 fw ~ x1
+               level: 2
+                 fb =~ y1 + y2 + y3
+                 fb ~ w1
+               group: b
+               level: 1
+                 fw =~ y1 + y2 + y3
+                 fw ~ x1 + x2
+               level: 2
+                 fb =~ y1 + y2 + y3
+                 fb ~ w1 + w2"
+Miss <- Demo
+Miss$y1[seq(1, 2500, 9)] <- NA
+Miss$y2[seq(1, 2500, 14)] <- NA
+within <- list(a = c("y1", "y2", "y3", "x1"),
+               b = c("y1", "y2", "y3", "x1", "x2"))
+fit <- sem(two_groups, Miss, cluster = "cluster", group = "g",
+           group.label = c("a", "b"), missing = "ml",
+           se = "none", test = "none", baseline = FALSE)
+for (g in c("a", "b")) {
+  obs <- !is.na(Miss[Miss$g == g, within[[g]]])
+  v <- lavInspect(fit, "coverage")[[g]]
+  stopifnot(identical(dimnames(v), list(within[[g]], within[[g]])))
+  near(v, crossprod(obs) / nrow(obs), 1e-12)
+  v <- lavInspect(fit, "patterns")[[g]]
+  freq <- table(apply(obs + 0L, 1, paste, collapse = ""))
+  stopifnot(identical(colnames(v), within[[g]]))
+  near(freq[apply(v + 0L, 1, paste, collapse = "")],
+       lavInspect(fit, "patterns_freq")[[g]], 1e-12)
+  v <- lavInspect(fit, "patterns_stats")[[g]]
+  stopifnot(all(vapply(v, function(x) all(names(x$mean) %in% within[[g]]), NA)))
+}
+# complete data, with and without conditional.x = TRUE; one element per group
+fits <- lapply(c(TRUE, FALSE), function(condx) {
+  sem(two_groups, Demo, cluster = "cluster", group = "g",
+      group.label = c("a", "b"),
+      conditional.x = condx, se = "none", test = "none", baseline = FALSE)
+})
+v <- lapply(fits, lavInspect, "sampstat_2l")
+stopifnot(identical(names(v[[1]]), names(v[[2]])))
+near(unlist(v[[1]]), unlist(v[[2]]), 1e-12)
+stopifnot(identical(colnames(lavInspect(fits[[1]], "patterns")$b),
+                    c("y1", "y2", "y3")),
+          identical(colnames(lavInspect(fits[[2]], "patterns")$b),
+                    within$b))
+for (what in c("coverage", "th_idx", "wls_est", "wls_v", "wls_vd")) {
+  for (fit in fits) {
+    stopifnot(setequal(names(lavInspect(fit, what)), c("a", "b")))
+  }
+}

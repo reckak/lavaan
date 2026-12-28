@@ -2205,13 +2205,8 @@ lav_inspect_th_idx <- function(object,
     }
   }
 
-  if (nblocks == 1L && drop_list_single_group) {
-    return_value <- return_value[[1]]
-  } else if (nblocks > 1L) {
-    names(return_value) <- object@Data@block.label
-  }
-
-  return_value
+  lav_inspect_finalize_block_list(return_value, object,
+    drop_list_single_group = drop_list_single_group)
 }
 
 lav_inspect_vy <- function(object,
@@ -2344,6 +2339,21 @@ lav_inspect_theta <- function(object, correlation_metric = FALSE,
 }
 
 
+# the variables of the missing data patterns of group g; two-level models: the
+# between-only variables are not part of the (level-1) patterns, but the
+# covariates are (also if conditional.x = TRUE)
+lav_inspect_mi_names <- function(lavdata, g = 1L) {
+  ov_names <- lavdata@ov.names[[g]]
+  if (lavdata@nlevels > 1L) {
+    lp <- lavdata@Lp[[g]]
+    if (!is.null(lavdata@Mp[[g]])) {
+      ov_names <- lp$ov.names
+    }
+    ov_names <- setdiff(ov_names, lp$ov.names[lp$between.idx[[2]]])
+  }
+  ov_names
+}
+
 lav_inspect_mi_coverage <- function(object,
     add_labels = FALSE, add_class = FALSE, drop_list_single_group = FALSE) {
 
@@ -2351,16 +2361,16 @@ lav_inspect_mi_coverage <- function(object,
   return_value <- vector("list", n_g)
 
   for (g in 1:n_g) {
+    ov_names <- lav_inspect_mi_names(object@Data, g = g)
     if (!is.null(object@Data@Mp[[g]])) {
       return_value[[g]] <- object@Data@Mp[[g]]$coverage
     } else {
-      nvar <- length(object@Data@ov.names[[g]])
+      nvar <- length(ov_names)
       return_value[[g]] <- matrix(1.0, nvar, nvar)
     }
 
     if (add_labels && length(return_value[[g]]) > 0L) {
-      colnames(return_value[[g]]) <- rownames(return_value[[g]]) <-
-        object@pta$vnames$ov.model[[g]]
+      colnames(return_value[[g]]) <- rownames(return_value[[g]]) <- ov_names
     }
 
     if (add_class) {
@@ -2386,16 +2396,17 @@ lav_inspect_mi_patterns <- function(object,
   return_value <- vector("list", n_g)
 
   for (g in 1:n_g) {
+    ov_names <- lav_inspect_mi_names(object@Data, g = g)
     if (!is.null(object@Data@Mp[[g]])) {
       return_value[[g]] <- object@Data@Mp[[g]]$pat
     } else {
-      nvar <- length(object@Data@ov.names[[g]])
+      nvar <- length(ov_names)
       return_value[[g]] <- matrix(TRUE, 1L, nvar)
       rownames(return_value[[g]]) <- object@Data@nobs[[g]]
     }
 
     if (add_labels && length(return_value[[g]]) > 0L) {
-      colnames(return_value[[g]]) <- object@pta$vnames$ov.model[[g]]
+      colnames(return_value[[g]]) <- ov_names
     }
 
     if (add_class) {
@@ -2466,13 +2477,8 @@ lav_inspect_wls_est <- function(object,
     }
   }
 
-  if (nblocks == 1L && drop_list_single_group) {
-    return_value <- return_value[[1]]
-  } else if (nblocks > 1L) {
-    names(return_value) <- object@Data@block.label
-  }
-
-  return_value
+  lav_inspect_finalize_block_list(return_value, object,
+    drop_list_single_group = drop_list_single_group)
 }
 
 lav_inspect_wls_obs <- function(object,
@@ -2517,13 +2523,8 @@ lav_inspect_wls_obs <- function(object,
     }
   }
 
-  if (nblocks == 1L && drop_list_single_group) {
-    return_value <- return_value[[1]]
-  } else if (nblocks > 1L) {
-    names(return_value) <- object@Data@block.label
-  }
-
-  return_value
+  lav_inspect_finalize_block_list(return_value, object,
+    drop_list_single_group = drop_list_single_group)
 }
 
 lav_inspect_wls_v <- function(object,
@@ -2571,13 +2572,8 @@ lav_inspect_wls_v <- function(object,
     }
   }
 
-  if (nblocks == 1L && drop_list_single_group) {
-    return_value <- return_value[[1]]
-  } else if (nblocks > 1L) {
-    names(return_value) <- object@Data@block.label
-  }
-
-  return_value
+  lav_inspect_finalize_block_list(return_value, object,
+    drop_list_single_group = drop_list_single_group)
 }
 
 
