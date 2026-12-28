@@ -59,7 +59,7 @@ those that the fork changed.
 | [U25](#u25-lavpredictmethod--ml-ordered-data-infinite-scores) | lavPredict(method = "ML"), ordered data: infinite scores | L4, L5, N22 | an answer to the question; U28 | waits for the user (question first) |
 | [U26](#u26-lavpredicttransform--true) | lavPredict(transform = TRUE) | N58 | an answer to the question; U13, U16 | waits for the user (question first) |
 | [U27](#u27-speed-missing--ml) | speed: missing = "ml" | E4, E5 | U02 | ready to be prepared |
-| [U28](#u28-speed-factor-scores-for-ordered-data) | speed: factor scores for ordered data | E6, E7, L1, L3, L6, L12, N111, N120, N121 | none | draft in the fork, waits for the user |
+| [U28](#u28-speed-factor-scores-for-ordered-data) | speed: factor scores for ordered data | E6, E7, L1, L3, L6, L12, N111, N120, N121, N150 | none | draft in the fork, waits for the user |
 | [U29](#u29-speed-modindices) | speed: modindices() | E9, E10 | none | ready to be prepared |
 | [U30](#u30-sampling-weights-and-clusters-gamma-and-the-robust-tests) | sampling weights and clusters: Gamma and the robust tests | N75, N76, N77, N78 | U09 | ready to be prepared |
 | [U31](#u31-two-level-ml-u-and-gamma-on-the-same-scale) | two-level ML: U and Gamma on the same scale | N71, N116 | U10, U12 | ready to be prepared |
@@ -752,7 +752,7 @@ Draft:
 `lavPredict()` calls `optim()` for every response pattern, and evaluates all
 the items in every node for EAP scores.
 
-- **Findings:** E6, E7, L1, L3, L6, L12, N111, N120, N121
+- **Findings:** E6, E7, L1, L3, L6, L12, N111, N120, N121, N150
 - **Example:** `dev/repro/E6.R`
 - **Commits:** 1. `optim_method = "newton"` for all patterns at once, and a clear
   message for an unknown method; 2. EAP scores; 3. residual covariances, pairs;
