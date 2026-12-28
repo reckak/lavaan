@@ -1,0 +1,2267 @@
+ID: L1
+Title: optim_method = "newton": false convergence if an item probability is
+  very small at the start values
+Type: wrong result
+Area: lavPredict: ordered data
+Functions: lav_predict_batch_newton, lav_predict_batch_block,
+  lav_predict_batch_rect2
+Impact: scores off by up to 2.1, without a warning
+Trigger: extreme response patterns, high loadings
+Test: tests/lavpredict.R, section 1
+Repro: dev/repro/L1.R
+Fork: fixed
+Fork-PR: 10
+Fork-Commit: 6e486121
+Upstream: absent
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U28
+Note: only in the "newton" code of the fork
+
+ID: L2
+Title: BFGS and nlminb: the objective function is flat at the start values if
+  an item probability is very small
+Type: wrong result
+Area: lavPredict: ordered data
+Functions: lav_predict_fy_eta_i, lav_predict_theta_block_logp
+Impact: scores of exactly 0 with the prior standard error, without a warning;
+  errors up to 2.8
+Trigger: extreme response patterns, high loadings
+Test: tests/lavpredict.R, section 1
+Repro: dev/repro/L2.R
+Fork: fixed
+Fork-PR: 10
+Fork-Commit: f0e184d8
+Upstream: fixed
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-Fix: same: taken over from the official commit cb40df12
+
+ID: L3
+Title: optim_method = "newton": approximate gradient for three or more
+  ordered items with residual covariances
+Type: inaccuracy
+Area: lavPredict: ordered data
+Functions: lav_predict_batch_ghk
+Impact: errors of about 0.001 in the scores
+Trigger: blocks of three or more ordered items with residual covariances
+Test: tests/lavpredict.R, section 2
+Repro: dev/repro/L3.R
+Fork: fixed
+Fork-PR: 10
+Fork-Commit: 6e486121
+Upstream: absent
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U28
+Note: only in the "newton" code of the fork
+
+ID: L4
+Title: ML scores: an arbitrary finite number for extreme response patterns
+Type: wrong result
+Area: lavPredict: ordered data
+Functions: lav_predict_eta_ebm_ml
+Impact: now -Inf or Inf, or NA if the direction is not determined
+Trigger: method = "ML", all the observed items of a factor in the extreme
+  category
+Test: tests/lavpredict.R, section 3
+Repro: dev/repro/L4.R
+Fork: fixed
+Fork-PR: 10
+Fork-Commit: 6e486121
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U25
+Note: changes the definition of the output
+
+ID: L5
+Title: ML scores: infinite scores for a combination of factors are not found
+Type: wrong result
+Area: lavPredict: ordered data
+Functions: lav_predict_eta_ebm_ml
+Impact: 2 and 8 of 600 cases in two examples
+Trigger: method = "ML", cross-loadings
+Test: tests/lavpredict.R, section 3
+Repro: dev/repro/L5.R
+Fork: fixed
+Fork-PR: 10
+Fork-Commit: 1371fc08
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U25
+
+ID: L6
+Title: an unknown optim_method gives a technical message
+Type: unclear message
+Area: lavPredict: other
+Functions: lav_predict_eta_ebm_ml
+Impact: the message does not say what is wrong in plain words
+Trigger: optim_method = "foo"
+Repro: dev/repro/L6.R
+Fork: fixed
+Fork-PR: 10
+Fork-Commit: 6e486121
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U04
+
+ID: L7
+Title: several groups with ordered and numeric items: the type of an item is
+  looked up by position
+Type: wrong result
+Area: lavPredict: ordered data
+Functions: lav_predict_eta_ebm_ml, lav_predict_fy_eta_i
+Impact: up to 0.9 SD, or an error
+Trigger: the groups have other items, or the same items in another order
+Test: tests/lavpredict.R, section 6
+Repro: dev/repro/L7.R
+Fork: fixed
+Fork-PR: 13
+Fork-Commit: 1ac168c3
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U06
+
+ID: L8
+Title: conditional.x = TRUE: the direct effect of a covariate on an item is
+  ignored
+Type: wrong result
+Area: lavPredict: covariates
+Functions: lav_lisrel_eyetax, lav_model_yhat
+Impact: up to 0.85 SD, also for type = "yhat"
+Trigger: ordered or mixed data, y ~ x for an indicator
+Test: tests/lavpredict.R, section 7
+Repro: dev/repro/L8.R
+Fork: fixed
+Fork-PR: 13
+Fork-Commit: 1ac168c3
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U06
+
+ID: L9
+Title: a latent variable with a large variance: the vague prior of the ML
+  scores is informative
+Type: wrong result
+Area: lavPredict: ordered data
+Functions: lav_predict_eta_ebm_ml, lav_predict_batch_newton
+Impact: ML: 3 SD, EBM: 0.05 SD (factor SD of 700)
+Trigger: marker items in large units
+Test: tests/lavpredict.R, section 8
+Repro: dev/repro/L9.R
+Fork: fixed
+Fork-PR: 13
+Fork-Commit: 1ac168c3
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U15
+
+ID: L10
+Title: two-level models: the scores are shifted by a constant
+Type: wrong result
+Area: lavPredict: two levels
+Functions: lav_predict_eta_normal
+Impact: up to 2.2
+Trigger: a within-level covariate with a nonzero mean
+Test: tests/lavpredict.R, section 10
+Repro: dev/repro/L10.R
+Fork: fixed
+Fork-PR: 13
+Fork-Commit: 1ac168c3
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U05
+
+ID: L11
+Title: a residual correlation below -0.925 of two ordered items: the
+  probability of a pair is NaN if a bound is infinite
+Type: wrong result
+Area: lavPredict: ordered data
+Functions: pbinorm2
+Impact: up to 0.7 SD
+Trigger: (almost) perfect negative residual correlations
+Test: tests/lavpredict.R, section 9
+Repro: dev/repro/L11.R
+Fork: fixed
+Fork-PR: 13
+Fork-Commit: 1ac168c3
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U01
+Note: the pull request says "absolute value", but large positive correlations
+  are not affected
+
+ID: L12
+Title: parallel = "snow" stops if lavaan was loaded with lib.loc
+Type: crash
+Area: lavPredict: ordered data
+Functions: lav_predict_batch_parallel
+Impact: error: could not find function
+Trigger: another version (or none) in the default library
+Test: tests/lavpredict.R, section 11
+Repro: dev/repro/L12.R
+Fork: fixed
+Fork-PR: 13
+Fork-Commit: 1ac168c3
+Upstream: absent
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U28
+Note: only in the "newton" code of the fork
+
+ID: L13
+Title: two-level models with several groups stop
+Type: crash
+Area: lavPredict: two levels
+Functions: lav_predict_eta_normal, lav_predict_internal
+Impact: "subscript out of bounds"
+Trigger: level = 2, or level = 1 without within-level covariates
+Test: tests/lavpredict.R, section 12
+Repro: dev/repro/L13.R
+Fork: fixed
+Fork-PR: 14
+Fork-Commit: 0f70e636
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U05
+
+ID: L14
+Title: rel = TRUE uses the matrices of the wrong block
+Type: wrong result
+Area: lavPredict: two levels
+Functions: lav_predict_internal
+Impact: for example 0.52 instead of 0.96
+Trigger: level = 2, or several groups
+Test: tests/lavpredict.R, section 12
+Repro: dev/repro/L14.R
+Fork: fixed
+Fork-PR: 14
+Fork-Commit: 0f70e636
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U05
+
+ID: L15
+Title: mdist = TRUE uses the matrices of the wrong block
+Type: wrong result
+Area: lavPredict: two levels
+Functions: lav_predict_internal
+Impact: wrong distances, or an error
+Trigger: level = 2, or several groups
+Test: tests/lavpredict.R, section 12
+Repro: dev/repro/L15.R
+Fork: fixed
+Fork-PR: 14
+Fork-Commit: 0f70e636
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U05
+
+ID: L16
+Title: the standard errors of the scores do not depend on the size of the
+  cluster or on missing data
+Type: wrong inference
+Area: lavPredict: two levels
+Functions: lav_predict_eta_normal
+Impact: for example 0.12 instead of 0.32
+Trigger: two-level models, unbalanced or small clusters
+Test: tests/lavpredict.R, section 13
+Repro: dev/repro/L16.R
+Fork: fixed
+Fork-PR: 15
+Fork-Commit: 1f6634a7
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U16
+
+ID: L17
+Title: ML scores of a higher-order factor are 0 for every case
+Type: wrong result
+Area: lavPredict: ordered data
+Functions: lav_predict_eta_ebm_ml
+Impact: 0 instead of the maximum of the likelihood
+Trigger: method = "ML", ordered data, second-order factor
+Test: tests/lavpredict.R, section 14
+Repro: dev/repro/L17.R
+Fork: fixed
+Fork-PR: 15
+Fork-Commit: 1f6634a7
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U15
+
+ID: L18
+Title: ML scores of a factor without an observed indicator are 0
+Type: wrong result
+Area: lavPredict: ordered data
+Functions: lav_predict_eta_ebm_ml
+Impact: 0 instead of NA
+Trigger: method = "ML", ordered data, all the items of a factor missing
+Test: tests/lavpredict.R, section 14
+Repro: dev/repro/L18.R
+Fork: fixed
+Fork-PR: 15
+Fork-Commit: 1f6634a7
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U15
+
+ID: L19
+Title: mdist = TRUE stops or is wrong in models with a structural part
+Type: crash
+Area: lavPredict: distances
+Functions: lav_predict_internal
+Impact: errors ("non-conformable arguments"), or wrong distances
+Trigger: covariates, higher-order factors or observed dependent variables
+Test: tests/lavpredict.R, section 15
+Repro: dev/repro/L19.R
+Fork: fixed
+Fork-PR: 15
+Fork-Commit: 1f6634a7
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U17
+
+ID: L20
+Title: two-level models with ordered variables: an obscure error
+Type: unclear message
+Area: lavPredict: other
+Functions: lav_predict_internal
+Impact: "subscript out of bounds"; now a message that these scores are not
+  available
+Trigger: two-level WLSMV
+Test: tests/lavpredict.R, section 16
+Repro: dev/repro/L20.R
+Fork: fixed
+Fork-PR: 15
+Fork-Commit: 1f6634a7
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U04
+
+ID: L21
+Title: newdata where all the rows are empty
+Type: crash
+Area: lavPredict: other
+Functions: lav_data_full
+Impact: "missing value where TRUE/FALSE needed"; now NA
+Trigger: missing = "ml" or "pairwise"
+Test: tests/lavpredict.R, section 16
+Repro: dev/repro/L21.R
+Fork: fixed
+Fork-PR: 15
+Fork-Commit: 1f6634a7
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U04
+
+ID: L22
+Title: eta with the wrong number of columns
+Type: unclear message
+Area: lavPredict: other
+Functions: lav_predict_eta_user
+Impact: an obscure error, or extra columns are ignored
+Trigger: type = "yhat" or "fy" with eta
+Test: tests/lavpredict.R, section 16
+Repro: dev/repro/L22.R
+Fork: fixed
+Fork-PR: 15
+Fork-Commit: 1f6634a7
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U04
+
+ID: L23
+Title: type = "yhat", "resid", "fy": regressions among factors are counted
+  twice
+Type: wrong result
+Area: lavPredict: predictions
+Functions: lav_lisrel_eyetax3
+Impact: up to 2.6
+Trigger: f2 ~ f1 with an observed dependent variable (y7 ~ f2), conditional.x
+  = FALSE
+Test: tests/lavpredict.R, section 17
+Repro: dev/repro/L23.R
+Fork: fixed
+Fork-PR: 16
+Fork-Commit: 7730101d
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U13
+
+ID: L24
+Title: the residual covariance of an observed dependent variable with a
+  factor is ignored
+Type: wrong result
+Area: lavPredict: observed outcomes
+Functions: lav_predict_eta_normal, lav_predict_eta_ebm_ml
+Impact: continuous data: RMSE of 0.85 instead of 0.40, standard errors NA;
+  ordered data: ML up to 0.85 SD
+Trigger: f2 ~ f1; y7 ~ f1 (sem() adds y7 ~~ f2)
+Test: tests/lavpredict.R, section 18
+Repro: dev/repro/L24.R
+Fork: fixed
+Fork-PR: 17
+Fork-Commit: c6552e81
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U13
+
+ID: L25
+Title: the effect of an observed dependent variable on a factor is ignored
+Type: wrong result
+Area: lavPredict: observed outcomes
+Functions: lav_predict_eta_normal
+Impact: standard errors NA, a reliability of 1.15
+Trigger: f2 ~ y7, y7 ~ f1
+Test: tests/lavpredict.R, section 18
+Repro: dev/repro/L25.R
+Fork: fixed
+Fork-PR: 17
+Fork-Commit: c6552e81
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U13
+
+ID: L26
+Title: chains of observed dependent variables with ordered data
+Type: wrong result
+Area: lavPredict: observed outcomes
+Functions: lav_predict_eta_ebm_ml, lav_predict_fy_eta_i
+Impact: up to 0.2 SD
+Trigger: y4 ~ f; y5 ~ y4
+Test: tests/lavpredict.R, section 18
+Repro: dev/repro/L26.R
+Fork: fixed
+Fork-PR: 17
+Fork-Commit: c6552e81
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U13
+
+ID: L27
+Title: without a mean structure, all the scores are shifted by a constant
+Type: wrong result
+Area: lavPredict: observed outcomes
+Functions: lav_lisrel_nu0
+Impact: a mean of -0.90 instead of 0
+Trigger: continuous data, an observed dependent variable
+Test: tests/lavpredict.R, section 18
+Repro: dev/repro/L27.R
+Fork: fixed
+Fork-PR: 17
+Fork-Commit: c6552e81
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U13
+
+ID: L28
+Title: ordered variables are cut at the raw thresholds instead of the
+  model-implied ones
+Type: wrong result
+Area: other
+Functions: lav_data_simulate_sl
+Impact: wrong category proportions
+Trigger: theta parameterization, or ordered variables with a nonzero
+  intercept
+Repro: dev/repro/L28.R
+Fork: fixed
+Fork-PR: 11
+Fork-Commit: c720d67c
+Upstream: fixed
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-Fix: same: merged
+
+ID: L29
+Title: lavTest(): the Satorra-Bentler statistic after MLR, and the
+  Yuan-Bentler statistic if several tests are requested
+Type: wrong inference
+Area: other
+Functions: lav_options_set, lav_model_test
+Impact: for example 81.96 instead of 87.13
+Trigger: estimator = "MLR" with more than one scaled test
+Repro: dev/repro/L29.R
+Fork: fixed
+Fork-PR: 11
+Fork-Commit: 3b38ed3a
+Upstream: fixed
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-Fix: same: merged
+
+ID: L30
+Title: the scaled measures are missing if another standard test is requested
+Type: unclear message
+Area: fit measures
+Functions: lav_fit
+Impact: empty result, or an error for MLR
+Trigger: fitMeasures(fm_args = list(standard_test = ))
+Repro: dev/repro/L30.R
+Fork: fixed
+Fork-PR: 11
+Fork-Commit: fd5a699f
+Upstream: fixed
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-Fix: same: merged
+
+ID: L31
+Title: correlation structure with conditional.x = TRUE: the baseline model
+  does not converge
+Type: unclear message
+Area: fit measures
+Functions: lav_model_objective
+Impact: CFI and TLI are NA
+Trigger: correlation = TRUE, GLS or WLS
+Repro: dev/repro/L31.R
+Fork: fixed
+Fork-PR: 11
+Fork-Commit: d9384df1
+Upstream: fixed
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-Fix: same: merged
+
+ID: L32
+Title: ULS with sample moments only stops
+Type: crash
+Area: other
+Functions: lav_step03_data, lav_samp_from_moments
+Impact: error: se = "robust.sem.nt" requires full data
+Trigger: estimator = "ULS", sample.cov, correlation = TRUE
+Repro: dev/repro/L32.R
+Fork: fixed
+Fork-PR: 11
+Fork-Commit: 29b987bc
+Upstream: fixed
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-Fix: same: merged
+
+ID: L33
+Title: efa() with a correlation matrix and GLS: another chi-square
+Type: wrong inference
+Area: other
+Functions: efa
+Impact: 185.73 instead of 216.99 in an example
+Trigger: efa(sample.cov = <correlations>, estimator = "GLS")
+Repro: dev/repro/L33.R
+Fork: fixed
+Fork-PR: 11
+Fork-Commit: 4cc598cb
+Upstream: fixed
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-Fix: same: merged
+
+ID: L34
+Title: two-level models with estimator = "MLM" stop with an obscure error
+Type: unclear message
+Area: other
+Functions: lav_options_set
+Impact: "requires numeric/complex matrix/vector arguments"
+Trigger: estimator = "MLM", "MLMV" or "MLMVS", cluster
+Repro: dev/repro/L34.R
+Fork: fixed
+Fork-PR: 11
+Fork-Commit: a5f00cf7
+Upstream: fixed
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-Fix: same: merged
+
+ID: L35
+Title: conditional.x = TRUE with ceq.simple or group.w.free: no convergence
+Type: crash
+Area: other
+Functions: lav_model_grad
+Impact: no results
+Trigger: missing = "ml", conditional.x = TRUE
+Repro: dev/repro/L35.R
+Fork: fixed
+Fork-PR: 11
+Fork-Commit: aa33c6f2, d7ca9dbf
+Upstream: fixed
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-Fix: same: merged
+
+ID: N1
+Title: type = "yhat" ignores the direct effect of a covariate on an observed
+  dependent variable
+Type: wrong result
+Area: lavPredict: predictions
+Functions: lav_lisrel_eyetax3, lav_model_yhat, lav_predict_yhat
+Impact: up to 2.5 in an example, without a warning
+Trigger: z ~ f + x with conditional.x = FALSE
+Test: tests/lavpredict.R, section 20
+Repro: dev/repro/N1.R
+Fork: fixed
+Fork-PR: 18
+Fork-Commit: 14b3ad7f
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U14
+
+ID: N2
+Title: type = "yhat", "resid" and "fy" for two-level models use the scores of
+  level 1 only
+Type: wrong result
+Area: lavPredict: predictions
+Functions: lav_predict_yhat, lav_predict_fy
+Impact: an item with mean 5 has a mean prediction of 0; errors if a variable
+  exists at level 2 only
+Trigger: two-level models
+Test: tests/lavpredict.R, section 19
+Repro: dev/repro/N2.R
+Fork: fixed
+Fork-PR: 18
+Fork-Commit: 14b3ad7f
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U14
+
+ID: N3
+Title: the ML scores of two-level models are shrunken to the mean
+Type: wrong result
+Area: lavPredict: two levels
+Functions: lav_predict_eta_normal
+Impact: slope of 0.42 instead of 1 on the true values; differences up to 2.4
+  SD
+Trigger: method = "ML", small clusters
+Test: tests/lavpredict.R, section 31
+Repro: dev/repro/N3.R
+Fork: fixed
+Fork-PR: 20
+Fork-Commit: ef4c8297
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U16
+
+ID: N4
+Title: rel and mdist do not depend on the size of the cluster
+Type: wrong result
+Area: lavPredict: two levels
+Functions: lav_predict_internal
+Impact: one reliability for clusters of 2 and of 30; mean distances of 0.47
+  and 0.94 instead of 1
+Trigger: level = 2
+Test: tests/lavpredict.R, section 32
+Repro: dev/repro/N4.R
+Fork: fixed
+Fork-PR: 20
+Fork-Commit: ef4c8297
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U16
+
+ID: N5
+Title: ML scores of a specific factor without an observed indicator are the
+  mean
+Type: wrong result
+Area: lavPredict: observed outcomes
+Functions: lav_predict_eta_normal
+Impact: 0 instead of NA
+Trigger: bifactor and third-order models, missing = "ml"
+Test: tests/lavpredict.R, section 21
+Repro: dev/repro/N5.R
+Fork: fixed
+Fork-PR: 19
+Fork-Commit: 98a2b3fa
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U15
+
+ID: N6
+Title: newdata without rows: a message about missing data
+Type: unclear message
+Area: lavPredict: other
+Functions: lav_predict_internal
+Impact: the message is misleading
+Trigger: newdata = d[0, ]
+Test: tests/lavpredict.R, section 22
+Repro: dev/repro/N6.R
+Fork: fixed
+Fork-PR: 19
+Fork-Commit: a7032768
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U04
+
+ID: N7
+Title: EAP scores are not accurate with the default number of nodes
+Type: inaccuracy
+Area: lavPredict: ordered data
+Functions: lav_predict_batch_eap
+Impact: 0.04 SD with 4 or more factors, 0.24 SD with loadings above 0.99
+Trigger: method = "EAP"
+Test: tests/lavpredict.R, section 30
+Repro: dev/repro/N7.R
+Fork: fixed
+Fork-PR: 21
+Fork-Commit: e9dadad6
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U24
+
+ID: N8
+Title: mdist for very improbable ordered response patterns
+Type: wrong result
+Area: lavPredict: distances
+Functions: lav_predict_mdist_cat_group
+Impact: for example 2.03 instead of 1.08
+Trigger: loadings of 0.97 or higher
+Test: tests/lavpredict.R, section 23
+Repro: dev/repro/N8.R
+Fork: fixed
+Fork-PR: 19
+Fork-Commit: 9ad0ba79
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U17
+Note: partly solved: for a few nearly impossible patterns with loadings of
+  0.99 or higher, the Monte Carlo error remains large (0.010 instead of
+  0.0006)
+
+ID: N9
+Title: type = "fy": probabilities below 2.2e-16 are rounded up
+Type: inaccuracy
+Area: lavPredict: predictions
+Functions: lav_predict_fy_internal
+Impact: 2.2e-16 instead of the probability
+Trigger: ordered items
+Test: tests/lavpredict.R, section 24
+Repro: dev/repro/N9.R
+Fork: fixed
+Fork-PR: 19
+Fork-Commit: 8152eb67
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U14
+
+ID: N10
+Title: the direct effect of a covariate on an item is ignored
+Type: wrong result
+Area: MML
+Functions: lav_model_lik_mml, lav_model_grad_mml, lav_lisrel_eyetax
+Impact: the estimate is exactly 0
+Trigger: estimator = "MML", f ~ x; u4 ~ x
+Test: tests/mml.R
+Repro: dev/repro/N10.R
+Fork: fixed
+Fork-PR: 25
+Fork-Commit: 0b9e7c73
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U21
+
+ID: N11
+Title: FIML with sampling weights and a fixed covariate stops if a missing
+  pattern has a single case with a weight above 1
+Type: crash
+Area: missing data
+Functions: lav_mvn_mi_loglik_samp
+Impact: "incorrect number of dimensions"; with a sum of weights of at most 1,
+  the log-likelihood is wrong without a warning (0.26)
+Trigger: missing = "ml", sampling.weights, fixed.x = TRUE
+Test: tests/lavpredict.R, section 25
+Repro: dev/repro/N11.R
+Fork: fixed
+Fork-PR: 19
+Fork-Commit: 81cb27fd
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U02
+
+ID: N12
+Title: chains of observed dependent variables: the prediction does not depend
+  on the factor
+Type: wrong result
+Area: lavPredict: predictions
+Functions: lav_lisrel_eyetax3, lav_predict_yhat
+Impact: slope of 0 instead of 0.49, up to 1.4
+Trigger: z1 ~ f; z2 ~ z1
+Test: tests/lavpredict.R, section 20
+Repro: dev/repro/N12.R
+Fork: fixed
+Fork-PR: 18
+Fork-Commit: 14b3ad7f
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U14
+
+ID: N13
+Title: mdist of a case without any residual is 0
+Type: wrong result
+Area: lavPredict: distances
+Functions: lav_predict_internal
+Impact: 0 instead of NA
+Trigger: type = "resid", missing values
+Test: tests/lavpredict.R, section 26
+Repro: dev/repro/N13.R
+Fork: fixed
+Fork-PR: 19
+Fork-Commit: b9c59a2a
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U17
+
+ID: N14
+Title: ML: predictions are NA for items that do not depend on the missing
+  factor
+Type: wrong result
+Area: lavPredict: predictions
+Functions: lav_lisrel_ey, lav_lisrel_eyetax, lav_lisrel_eyetax3
+Impact: needless NAs
+Trigger: method = "ML", all the items of one factor missing
+Test: tests/lavpredict.R, section 27
+Repro: dev/repro/N14.R
+Fork: fixed
+Fork-PR: 19
+Fork-Commit: d9022d8e
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U14
+
+ID: N15
+Title: type = "fy" in a chain: the variance does not contain the residual
+  variance of the predictor
+Type: wrong result
+Area: lavPredict: predictions
+Functions: lav_predict_fy
+Impact: the density is too narrow, differences up to 0.1
+Trigger: z1 ~ f; z2 ~ z1
+Test: tests/lavpredict.R, section 20
+Repro: dev/repro/N15.R
+Fork: fixed
+Fork-PR: 18
+Fork-Commit: 7272352a
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U14
+
+ID: N16
+Title: two-level models with conditional.x = TRUE stop
+Type: crash
+Area: lavPredict: two levels
+Functions: lav_predict_internal, lav_predict_yhat
+Impact: "non-conformable arguments" at both levels
+Trigger: conditional.x = TRUE, cluster
+Test: tests/lavpredict.R, section 33
+Repro: dev/repro/N16.R
+Fork: fixed
+Fork-PR: 20
+Fork-Commit: a210b146
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U16
+
+ID: N17
+Title: level = 2 without a factor at this level returns one row per case
+Type: wrong result
+Area: lavPredict: two levels
+Functions: lav_predict_internal
+Impact: wrong number of rows
+Trigger: no latent variables at level 2
+Test: tests/lavpredict.R, section 34
+Repro: dev/repro/N17.R
+Fork: fixed
+Fork-PR: 20
+Fork-Commit: ef4c8297
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U05
+
+ID: N18
+Title: models with an observed dependent variable return the start values
+Type: wrong result
+Area: MML
+Functions: lav_model_lik_mml, lav_model_grad_mml, lav_model_est
+Impact: an effect of 0 instead of about 0.65, reported as not converged
+Trigger: estimator = "MML", z ~ f
+Test: tests/mml.R
+Repro: dev/repro/N18.R
+Fork: fixed
+Fork-PR: 25
+Fork-Commit: 8bab1a8d
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U21
+
+ID: N19
+Title: type = "yhat" for the indicators of a composite is the mean for every
+  case
+Type: wrong result
+Area: composites
+Functions: lav_lisrel_eyetax3, lav_model_yhat, lav_predict_fy
+Impact: now the expected value given the score of the composite
+Trigger: c1 <~ x1 + x2
+Test: tests/lavpredict.R, section 36
+Repro: dev/repro/N19.R
+Fork: fixed
+Fork-PR: 22
+Fork-Commit: ddd81537
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U20
+Note: definition approved by the maintainer of the fork
+
+ID: N20
+Title: mdist with missing values uses the variance for complete data
+Type: wrong result
+Area: lavPredict: distances
+Functions: lav_predict_internal
+Impact: means of 1.0 to 1.6 (EBM) or 2.8 to 3.5 (ML) instead of 2
+Trigger: type = "lv" or "yhat", missing = "ml"
+Test: tests/lavpredict.R, section 35
+Repro: dev/repro/N20.R
+Fork: fixed
+Fork-PR: 20
+Fork-Commit: dc23591f
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U17
+
+ID: N21
+Title: type = "fy" for an infinite value of eta
+Type: wrong result
+Area: lavPredict: predictions
+Functions: lav_predict_fy_internal
+Impact: NaN (or an error) instead of 1
+Trigger: ordered items, eta = Inf
+Test: tests/lavpredict.R, section 37
+Repro: dev/repro/N21.R
+Fork: fixed
+Fork-PR: 22
+Fork-Commit: e065c46b
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U14
+Note: an error in version 0.7-4, NaN in the current official version
+
+ID: N22
+Title: ML: the prediction for a case with an infinite score is finite
+Type: wrong result
+Area: lavPredict: predictions
+Functions: lav_predict_yhat
+Impact: a value that depends on the vague prior, for example 4.27
+Trigger: ordered data, method = "ML", type = "yhat"
+Test: tests/lavpredict.R, section 38
+Repro: dev/repro/N22.R
+Fork: fixed
+Fork-PR: 22
+Fork-Commit: e0fd46d2
+Upstream: absent
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U25
+Note: follows from the infinite scores of the fork (L4)
+
+ID: N23
+Title: mdist for type = "resid" in models without latent variables
+Type: crash
+Area: lavPredict: distances
+Functions: lav_predict_internal, lav_predict_mdist_cat
+Impact: "'a' is 0-diml"
+Trigger: regression models
+Test: tests/lavpredict.R, section 39
+Repro: dev/repro/N23.R
+Fork: fixed
+Fork-PR: 22
+Fork-Commit: d2b3a15c
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U17
+
+ID: N24
+Title: ML scores are not Bartlett scores if an observed dependent variable
+  affects a factor
+Type: wrong result
+Area: lavPredict: observed outcomes
+Functions: lav_predict_eta_normal
+Impact: RMSE of 0.82 instead of 0.55; standard errors NA in the official
+  version
+Trigger: m ~ x; f ~ m
+Test: tests/lavpredict.R, section 40
+Repro: dev/repro/N24.R
+Fork: fixed
+Fork-PR: 22
+Fork-Commit: 7ba8187a
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U15
+
+ID: N25
+Title: a covariate of both levels: means and variances of the covariates are
+  swapped or shifted
+Type: wrong result
+Area: two levels: conditional.x
+Functions: lav_start, lav_model, lav_model_pt, lav_lisrel
+Impact: estimates off by up to 0.6, scores by up to 1.0, without a warning
+Trigger: conditional.x = TRUE, fb ~ w + x or a second within-level covariate
+Test: tests/lavpredict.R, section 59
+Repro: dev/repro/N25.R
+Fork: fixed
+Fork-PR: 24
+Fork-Commit: 119ac2e5
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U10
+
+ID: N26
+Title: assemble = TRUE with level = 2: the scores go to the wrong rows
+Type: wrong result
+Area: lavPredict: two levels
+Functions: lav_predict_internal
+Impact: 2% of the rows are right, or an error
+Trigger: several groups
+Test: tests/lavpredict.R, section 41
+Repro: dev/repro/N26.R
+Fork: fixed
+Fork-PR: 22
+Fork-Commit: 521c3ea6
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U05
+
+ID: N27
+Title: logLik(), AIC() and BIC() use the normal likelihood of the category
+  codes
+Type: wrong result
+Area: MML
+Functions: lav_model_loglik
+Impact: -2221 instead of -1638
+Trigger: estimator = "MML"
+Test: tests/mml.R
+Repro: dev/repro/N27.R
+Fork: fixed
+Fork-PR: 25
+Fork-Commit: 43806b97
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U21
+
+ID: N28
+Title: models that converged are reported as not converged
+Type: unclear message
+Area: MML
+Functions: lav_model_est
+Impact: no fit measures and no standard errors
+Trigger: the gradient of the total log-likelihood is compared with a limit
+  for a function divided by N
+Test: tests/mml.R
+Repro: dev/repro/N28.R
+Fork: fixed
+Fork-PR: 25
+Fork-Commit: a7eb0b93
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U21
+
+ID: N29
+Title: scores of composites with very different variances
+Type: wrong result
+Area: composites
+Functions: lav_lisrel_lambda, lav_lisrel_theta, lav_lisrel_sigma,
+  lav_predict_solve
+Impact: correlation of 0 with the weighted sum, or NA
+Trigger: items of one composite about 10,000 times larger
+Test: tests/lavpredict.R, section 42
+Repro: dev/repro/N29.R
+Fork: fixed
+Fork-PR: 23
+Fork-Commit: 16d82236
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U19
+
+ID: N30
+Title: scores of a composite with ordered indicators ignore its own
+  indicators
+Type: wrong result
+Area: composites
+Functions: lav_predict_eta_ebm_ml
+Impact: correlation with the true value of 0.78 instead of about 0.97
+Trigger: c1 <~ x1 + x2 + x3, ordered
+Test: tests/lavpredict.R, section 43
+Repro: dev/repro/N30.R
+Fork: fixed
+Fork-PR: 23
+Fork-Commit: 21e2ce0c
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U20
+
+ID: N31
+Title: a chain of composites: the mean of the third composite is shifted
+Type: wrong result
+Area: composites
+Functions: lav_lisrel_comp_set_intresvar
+Impact: 0.78 instead of -0.06
+Trigger: c2 ~ c1; c3 ~ c2, mean structure
+Test: tests/lavpredict.R, section 44
+Repro: dev/repro/N31.R
+Fork: fixed
+Fork-PR: 23
+Fork-Commit: 03f637c5
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U19
+
+ID: N32
+Title: type = "yhat", "resid" and "fy" stop in models without latent
+  variables
+Type: crash
+Area: lavPredict: predictions
+Functions: lav_lisrel_eyetax3
+Impact: error
+Trigger: x3 ~ x1; x5 ~~ x6
+Test: tests/lavpredict.R, section 45
+Repro: dev/repro/N32.R
+Fork: fixed
+Fork-PR: 23
+Fork-Commit: a3a8d1a0
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U14
+
+ID: N33
+Title: residuals(type = "casewise") with conditional.x = TRUE stops
+Type: crash
+Area: other
+Functions: lav_residuals_casewise
+Impact: error
+Trigger: conditional.x = TRUE
+Test: tests/lavpredict.R, section 46
+Repro: dev/repro/N33.R
+Fork: fixed
+Fork-PR: 23
+Fork-Commit: f8da326f
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U14
+
+ID: N34
+Title: rel = TRUE with conditional.x = TRUE is conditional on the covariates
+Type: wrong result
+Area: lavPredict: other
+Functions: lav_predict_internal, lav_predict_eta_normal
+Impact: 0.77 instead of 0.86
+Trigger: single-level models, conditional.x = TRUE
+Test: tests/lavpredict.R, section 47
+Repro: dev/repro/N34.R
+Fork: fixed
+Fork-PR: 23
+Fork-Commit: 8116e2f9
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U18
+
+ID: N35
+Title: fsm = TRUE: no columns for the indicators of a composite
+Type: wrong result
+Area: composites
+Functions: lav_predict_internal
+Impact: incomplete matrix
+Trigger: c1 <~ x1 + x2
+Test: tests/lavpredict.R, section 48
+Repro: dev/repro/N35.R
+Fork: fixed
+Fork-PR: 23
+Fork-Commit: 8aad247e
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U18
+
+ID: N36
+Title: mdist for type = "fy", or in models with covariances only
+Type: unclear message
+Area: lavPredict: distances
+Functions: lav_predict_internal
+Impact: obscure errors
+Trigger: mdist = TRUE
+Test: tests/lavpredict.R, section 49
+Repro: dev/repro/N36.R
+Fork: fixed
+Fork-PR: 23
+Fork-Commit: fd0a673f
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U17
+
+ID: N37
+Title: mdist for type = "yhat" in a chain without factors
+Type: wrong result
+Area: lavPredict: distances
+Functions: lav_predict_internal
+Impact: up to 5445 instead of 14.8 (the official version stops)
+Trigger: x4 ~ x3; x3 ~ x1
+Test: tests/lavpredict.R, section 50
+Repro: dev/repro/N37.R
+Fork: fixed
+Fork-PR: 24
+Fork-Commit: 8cfb17be
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U17
+
+ID: N38
+Title: mdist in a model with only the regression of an ordered variable
+Type: crash
+Area: lavPredict: distances
+Functions: lav_predict_mdist_cat, lav_predict_mdist_cat_group
+Impact: "non-conformable arguments"
+Trigger: conditional.x = TRUE
+Test: tests/lavpredict.R, section 51
+Repro: dev/repro/N38.R
+Fork: fixed
+Fork-PR: 24
+Fork-Commit: 80862385
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U17
+
+ID: N39
+Title: mdist for type = "resid" depends on the units of the variables
+Type: wrong result
+Area: lavPredict: distances
+Functions: lav_predict_internal
+Impact: factors from 0.005 to 177 if one item is multiplied by 30
+Trigger: method = "EBM", f ~ x4
+Test: tests/lavpredict.R, section 52
+Repro: dev/repro/N39.R
+Fork: fixed
+Fork-PR: 24
+Fork-Commit: c9b336f5
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U17
+
+ID: N40
+Title: fsm = TRUE: no columns for observed dependent variables and covariates
+Type: wrong result
+Area: lavPredict: other
+Functions: lav_predict_internal
+Impact: the scores can not be computed from the matrix (differences of 0.25
+  to 1.1)
+Trigger: z ~ f or f ~ x
+Test: tests/lavpredict.R, section 53
+Repro: dev/repro/N40.R
+Fork: fixed
+Fork-PR: 24
+Fork-Commit: 9725883d
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U18
+
+ID: N41
+Title: standard errors are NA for items with a very small variance
+Type: wrong result
+Area: lavPredict: other
+Functions: lav_predict_eta_normal
+Impact: NA instead of 0.49
+Trigger: units 1,000 to 10,000 times smaller
+Test: tests/lavpredict.R, section 54
+Repro: dev/repro/N41.R
+Fork: fixed
+Fork-PR: 24
+Fork-Commit: 810afb3d
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U18
+
+ID: N42
+Title: the prediction of a covariate with a variance in the syntax is its
+  mean
+Type: wrong result
+Area: lavPredict: predictions
+Functions: lav_predict_yhat
+Impact: the mean instead of the observed value
+Trigger: f ~ x4; x4 ~~ x4
+Test: tests/lavpredict.R, section 55
+Repro: dev/repro/N42.R
+Fork: fixed
+Fork-PR: 24
+Fork-Commit: 915c87db
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U14
+
+ID: N43
+Title: needless warnings
+Type: unclear message
+Area: lavPredict: other
+Functions: lavPredict, lav_predict_eta_normal
+Impact: confusing, the results are right
+Trigger: models with only composites; transform = TRUE with method = "ML"
+Test: tests/lavpredict.R, section 56
+Repro: dev/repro/N43.R
+Fork: fixed
+Fork-PR: 24
+Fork-Commit: 1b7fc442
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U18
+
+ID: N44
+Title: a composite at level 2 stops
+Type: crash
+Area: composites
+Functions: lav_start, lav_step08_start, lavaan
+Impact: "subscript out of bounds"
+Trigger: c1 <~ w1 + w2 at level 2
+Test: tests/lavpredict.R, section 57
+Repro: dev/repro/N44.R
+Fork: fixed
+Fork-PR: 24
+Fork-Commit: 064c2680
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U19
+
+ID: N45
+Title: composites with very large or very small units
+Type: wrong result
+Area: composites
+Functions: lav_rescale_prep, lav_rescale_mono
+Impact: no convergence, or a wrong solution that is reported as converged
+  (chi-square of 39.5 instead of 6.6)
+Trigger: units of 1e-5 or 1e4 and more
+Test: tests/lavpredict.R, section 58
+Repro: dev/repro/N45.R
+Fork: fixed
+Fork-PR: 24
+Fork-Commit: 46a7f77f
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U19
+
+ID: N46
+Title: several groups and a covariate of both levels stop
+Type: crash
+Area: two levels: conditional.x
+Functions: lav_start, lav_model_pt
+Impact: "number of items to replace is not a multiple of replacement length"
+Trigger: conditional.x = TRUE
+Test: tests/lavpredict.R, section 59
+Repro: dev/repro/N46.R
+Fork: fixed
+Fork-PR: 24
+Fork-Commit: 119ac2e5
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U10
+
+ID: N47
+Title: estimator = "MLR" stops
+Type: crash
+Area: two levels: conditional.x
+Functions: lav_mvreg_cl_sc_2l, lav_model_h1_info_ed,
+  lav_model_h1_info_firstorder, lav_model_implied_cond2uncond_jac
+Impact: "subscript out of bounds"
+Trigger: conditional.x = TRUE, MLR
+Test: tests/lavpredict.R, section 60
+Repro: dev/repro/N47.R
+Fork: fixed
+Fork-PR: 26
+Fork-Commit: 8020f75e
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U10
+
+ID: N48
+Title: a covariate that is dependent at the other level: an obscure error
+Type: unclear message
+Area: two levels: conditional.x
+Functions: lav_model_pt
+Impact: "subscript out of bounds"; now a message with the alternatives
+Trigger: conditional.x = TRUE, x ~ z at level 1 and fb ~ x at level 2
+Test: tests/lavpredict.R, section 61
+Repro: dev/repro/N48.R
+Fork: fixed
+Fork-PR: 26
+Fork-Commit: 3ba0fb3c
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U10
+
+ID: N49
+Title: mdist for ordered data is not the same as for numeric data
+Type: wrong result
+Area: lavPredict: distances
+Functions: lav_predict_mdist_cat, lav_predict_mdist_cat_group
+Impact: up to 8.5; a mean of 3 instead of 4
+Trigger: f ~ x5, or higher-order factors with a covariate
+Test: tests/lavpredict.R, section 63
+Repro: dev/repro/N49.R
+Fork: fixed
+Fork-PR: 26
+Fork-Commit: 772ac30e
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U17
+
+ID: N50
+Title: ML scores with a missing covariate depend on the syntax
+Type: wrong result
+Area: lavPredict: covariates
+Functions: lav_predict_eta_normal
+Impact: up to 0.06 between two ways to write the model
+Trigger: f ~ x4; x7 ~ x4 + f, missing x4
+Test: tests/lavpredict.R, section 64
+Repro: dev/repro/N50.R
+Fork: fixed
+Fork-PR: 26
+Fork-Commit: 396c4b69
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U15
+
+ID: N51
+Title: a covariate with a variance in the syntax stops
+Type: crash
+Area: conditional.x
+Functions: lav_lisrel, lav_lisrel_eyetax
+Impact: "not defined in the LISREL representation"
+Trigger: conditional.x = TRUE, f ~ x4 + x5; x4 ~~ x4
+Test: tests/lavpredict.R, section 65
+Repro: dev/repro/N51.R
+Fork: fixed
+Fork-PR: 26
+Fork-Commit: 85f99eaa
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U10
+
+ID: N52
+Title: the SRMR, residuals() and the Browne tests depend on the order of the
+  covariates
+Type: wrong inference
+Area: two levels: conditional.x
+Functions: lavaan, lav_model_implied_cond2uncond, lav_test_browne
+Impact: 18.64 to 19.08 instead of 18.57 to 18.81
+Trigger: conditional.x = TRUE, a covariate of both levels
+Test: tests/lavpredict.R, section 62
+Repro: dev/repro/N52.R
+Fork: fixed
+Fork-PR: 26
+Fork-Commit: 4c854659
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U10
+Note: a small difference between conditional.x = TRUE and FALSE remains
+  (another definition). In section 62 of tests/lavpredict.R, the check of
+  this test compares NULL with NULL and has no effect
+
+ID: N53
+Title: reliable numeric indicators: wrong estimates
+Type: wrong result
+Area: MML
+Functions: lav_model_lik_mml
+Impact: a factor variance of 0.74 instead of 1.05, reported as converged
+Trigger: estimator = "MML", numeric indicators
+Test: tests/mml.R
+Repro: dev/repro/N53.R
+Fork: fixed
+Fork-PR: 25
+Fork-Commit: 91e9f4ba
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U21
+
+ID: N54
+Title: sampling.weights are silently ignored
+Type: wrong result
+Area: MML
+Functions: lav_model_lik_mml, lav_model_objective_mml, lav_step10_cache
+Impact: unweighted results
+Trigger: estimator = "MML", sampling.weights
+Test: tests/mml.R
+Repro: dev/repro/N54.R
+Fork: fixed
+Fork-PR: 28
+Fork-Commit: 572dd8cc
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U22
+
+ID: N55
+Title: models with two or more correlated factors often do not converge
+Type: unclear message
+Area: MML
+Functions: lav_options_set, lav_model_est
+Impact: no results (reported), after about a minute
+Trigger: estimator = "MML", correlated factors
+Test: tests/mml.R
+Repro: dev/repro/N55.R
+Fork: fixed
+Fork-PR: 28
+Fork-Commit: 6afa1820
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U22
+Note: found in 3 of 3 data sets; whether it shows depends on the data and on
+  optim.attempts
+
+ID: N56
+Title: lavTestScore() and modindices() stop
+Type: crash
+Area: MML
+Functions: lavTestScore, modindices, lav_test_score_information
+Impact: obscure errors, or empty tables
+Trigger: estimator = "MML"
+Test: tests/mml.R
+Repro: dev/repro/N56.R
+Fork: fixed
+Fork-PR: 28
+Fork-Commit: d14ae161
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U22
+
+ID: N57
+Title: a covariate that is dependent at the other level: wrong estimates
+Type: wrong result
+Area: two levels
+Functions: lav_model_pt, lav_pt_vnames, lav_pt_flat, lav_step01_ovnames_group
+Impact: x ~ z is 0.34 instead of 0.58, chi-square of 121 instead of 18
+Trigger: fixed.x = TRUE (the default), x ~ z at level 1 and fb ~ x at level 2
+Test: tests/lavpredict.R, section 66
+Repro: dev/repro/N57.R
+Fork: fixed
+Fork-PR: 27
+Fork-Commit: 4d13cc8d
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U11
+
+ID: N58
+Title: transform = TRUE depends on the way the model is written
+Type: wrong result
+Area: lavPredict: covariates
+Functions: lav_predict_eta_normal, lav_predict_eta_ebm_ml
+Impact: up to 0.24 (official version: 1.4)
+Trigger: covariates, x4 ~~ x4 in the syntax or conditional.x = TRUE
+Test: tests/lavpredict.R, section 67
+Repro: dev/repro/N58.R
+Fork: fixed
+Fork-PR: 27
+Fork-Commit: f2b4299c
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U26
+Note: changes the definition of the output
+
+ID: N59
+Title: lavInspect(, "data") stops for two-level models with conditional.x =
+  TRUE
+Type: crash
+Area: lavInspect
+Functions: lav_inspect_data
+Impact: error
+Trigger: conditional.x = TRUE, cluster
+Test: tests/lavpredict.R, section 68
+Repro: dev/repro/N59.R
+Fork: fixed
+Fork-PR: 27
+Fork-Commit: 9116519e
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U12
+
+ID: N60
+Title: ML scores of cases with a missing covariate that also affects an
+  observed variable
+Type: wrong result
+Area: lavPredict: two levels
+Functions: lav_predict_eta_normal
+Impact: up to 0.25
+Trigger: two-level models, method = "ML", missing covariates
+Test: tests/lavpredict.R, section 69
+Repro: dev/repro/N60.R
+Fork: fixed
+Fork-PR: 27
+Fork-Commit: 669db0ab
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U16
+Note: in the official version, this problem is hidden by N3: the ML scores of
+  two-level models with covariates are wrong for all the cases
+
+ID: N61
+Title: the labels of "group:" blocks are ignored: the parameters go to the
+  wrong group
+Type: wrong result
+Area: groups
+Functions: lav_step01_ovnames_group, lav_pt_flat
+Impact: for example 7 and 3 are swapped, without a warning
+Trigger: the order of the blocks is not the order of the groups in the data;
+  group.label in the order of the blocks avoids it
+Repro: dev/repro/N61.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U07
+Note: the fix also concerns numeric labels (the numbers were taken for
+  positions, also in equality constraints) and group.equal with labels
+
+ID: N62
+Title: several groups and fixed.x = FALSE: wrong degrees of freedom
+Type: wrong inference
+Area: two levels
+Functions: lav_pt_ndat, lav_model_pt
+Impact: 6 instead of 8 (p-value and RMSEA too); the chi-square is right
+Trigger: a covariate at one level only
+Repro: dev/repro/N62.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U08
+
+ID: N63
+Title: the chi-square of a single level depends on the way the model is
+  written
+Type: wrong inference
+Area: fit measures
+Functions: lav_object_fit_by_level, lav_pt_partial_saturation
+Impact: 7.1 or 10.3 for the same model
+Trigger: fitMeasures(level = ), fixed.x = FALSE
+Repro: dev/repro/N63.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U23
+
+ID: N64
+Title: "cov.all" with conditional.x = TRUE mixes residual and total
+  covariances
+Type: wrong result
+Area: lavInspect
+Functions: lav_inspect_cov_all, lav_model_cov_both
+Impact: items: given the covariates; factors: total
+Trigger: conditional.x = TRUE (the default for ordered data with covariates)
+Test: tests/conditionalx.R
+Repro: dev/repro/N64.R
+Fork: fixed
+Fork-PR: 29
+Fork-Commit: 15c5e041
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U12
+
+ID: N65
+Title: "patterns" stops for two-level models if the groups have different
+  covariates
+Type: crash
+Area: lavInspect
+Functions: lav_inspect_mi_patterns
+Impact: error
+Trigger: several groups, missing = "ml", cluster
+Test: tests/conditionalx.R
+Repro: dev/repro/N65.R
+Fork: fixed
+Fork-PR: 29
+Fork-Commit: ddd73c46
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U12
+
+ID: N66
+Title: two-level models with conditional.x = TRUE: "gamma", "sampstat.nacov",
+  "wls.obs" and "ugamma" stop
+Type: unclear message
+Area: lavInspect
+Functions: lav_inspect_sampstat_gamma, lav_inspect_wls_obs
+Impact: obscure errors
+Trigger: conditional.x = TRUE, cluster
+Test: tests/conditionalx.R
+Repro: dev/repro/N66.R
+Fork: fixed
+Fork-PR: 29
+Fork-Commit: cbfe0e11
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U12
+Note: "ugamma" and "ufromugamma" now stop with a clear message
+
+ID: N67
+Title: a warning in a function that is called as get("name")(...) becomes an
+  error
+Type: crash
+Area: other
+Functions: lav_msg
+Impact: "the condition has length > 1"
+Trigger: get(), and other calls where the function is not a name
+Test: tests/conditionalx.R
+Repro: dev/repro/N67.R
+Fork: fixed
+Fork-PR: 29
+Fork-Commit: 7441c586
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U03
+
+ID: N68
+Title: se = "first.order" and information = "first.order" or "expected" are
+  silently ignored
+Type: wrong result
+Area: MML
+Functions: lav_options_est_mml, lav_options_set, lav_model_info_firstorder
+Impact: the observed information is used
+Trigger: estimator = "MML"
+Test: tests/mml.R
+Repro: dev/repro/N68.R
+Fork: fixed
+Fork-PR: 28
+Fork-Commit: 69b17e29
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U22
+
+ID: N69
+Title: the standard errors are divided by N minus the number of groups
+  instead of N
+Type: wrong inference
+Area: MML
+Functions: lav_model_vcov
+Impact: 0.17% larger for N = 301
+Trigger: estimator = "MML" without weights
+Test: tests/conditionalx.R
+Repro: dev/repro/N69.R
+Fork: fixed
+Fork-PR: 29
+Fork-Commit: 36c0e7d6
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U22
+
+ID: N70
+Title: sampling.weights and cluster are silently ignored by ML and MLR
+Type: wrong result
+Area: conditional.x
+Functions: lav_samp_from_data, lav_model_h1_info_firstorder
+Impact: a loading of 0.54 instead of 0.59; standard errors as without weights
+  and clusters
+Trigger: conditional.x = TRUE, complete data
+Test: tests/conditionalx.R
+Repro: dev/repro/N70.R
+Fork: fixed
+Fork-PR: 29
+Fork-Commit: 6e3c3d0f
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U09
+
+ID: N71
+Title: "satorra.2000" difference test and lavInspect(, "ugamma"): wrong scale
+Type: wrong inference
+Area: two levels
+Functions: lav_test_satorra2000, lav_test_diff_satorra2000
+Impact: a difference test of 25.9 instead of about 304, without a warning
+Trigger: two-level ML, conditional.x = FALSE
+Repro: dev/repro/N71.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Note: the matrices have different scales (cases and clusters)
+
+ID: N72
+Title: two-level models with ordered variables: "sampstat", "resid", "h1",
+  "th_nox" and lavResiduals() stop
+Type: crash
+Area: lavInspect
+Functions: lav_inspect_sampstat, lavResiduals
+Impact: errors; with a covariate also "icc"
+Trigger: estimator = "WLSMV", cluster
+Repro: dev/repro/N72.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
+ID: N73
+Title: "h1.information" stops for categorical data
+Type: crash
+Area: lavInspect
+Functions: lavInspect
+Impact: "attempt to set 'rownames' on an object with no dimensions"
+Trigger: estimator = "WLSMV"
+Repro: dev/repro/N73.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
+ID: N74
+Title: two-level models with conditional.x = TRUE stop
+Type: crash
+Area: sam
+Functions: lav_sam_step1_local
+Impact: "number of items to replace is not a multiple of replacement length"
+Trigger: sam(), cluster, conditional.x = TRUE
+Repro: dev/repro/N74.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
+ID: N75
+Title: correlation = TRUE: the sampling weights are not used everywhere
+Type: wrong result
+Area: weights and clusters
+Functions: lav_samp_gamma, lav_samp_from_data
+Impact: WLS estimates differ by 0.02 from replicated rows, a test of 42.97
+  instead of 44.43
+Trigger: WLS or ULS, conditional.x = FALSE, sampling.weights
+Repro: dev/repro/N75.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
+ID: N76
+Title: the tests "peba4" and "..._ug" with frequency weights
+Type: wrong inference
+Area: weights and clusters
+Functions: lav_test_fmg, lav_test_fmg_ugamma
+Impact: 36.2 instead of 39.1 (replicated rows); "_ug" 36.8 instead of 38.4
+Trigger: sampling.weights, test = "peba4" or "sb_ug"
+Repro: dev/repro/N76.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
+ID: N77
+Title: MLR with sampling weights and likelihood = "wishart": wrong scaling
+  factor
+Type: wrong inference
+Area: weights and clusters
+Functions: lav_test_yb, lav_test_yb_mplus_trace
+Impact: 0.60 instead of about 0.54, so the scaled chi-square is about 10% too
+  small
+Trigger: likelihood = "wishart", estimator = "MLR", sampling.weights
+Repro: dev/repro/N77.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
+ID: N78
+Title: missing = "ml" with clusters: "satorra.2000" and lavInspect(, "gamma")
+  ignore the clusters
+Type: wrong inference
+Area: weights and clusters
+Functions: lav_object_gamma, lav_test_satorra2000
+Impact: a difference test of 6.33 instead of 5.22, without a warning
+Trigger: missing = "ml", cluster, conditional.x = FALSE
+Repro: dev/repro/N78.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
+ID: N79
+Title: lavTestLRT(method = "satorra.bentler.2010") stops with conditional.x =
+  TRUE
+Type: crash
+Area: other
+Functions: lav_test_diff_sb2010
+Impact: obscure error
+Trigger: conditional.x = TRUE
+Repro: dev/repro/N79.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
+ID: N80
+Title: numeric and ordered items with sampling weights: a part of the
+  gradient ignores the weights
+Type: wrong result
+Area: PML
+Functions: lav_pml_dploglik_dimplied
+Impact: no convergence, estimates differ by 0.02 to 0.06
+Trigger: estimator = "PML", mixed items, sampling.weights
+Repro: dev/repro/N80.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
+ID: N81
+Title: sampling weights have almost no effect on the standard errors
+Type: wrong inference
+Area: sam
+Functions: lav_sam_step2_se, lav_sam_step1
+Impact: 0.022 instead of about 0.027
+Trigger: sam() with sampling.weights
+Repro: dev/repro/N81.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
+ID: N82
+Title: sam.method = "global" with a mean structure: wrong regression
+  coefficients
+Type: wrong result
+Area: sam
+Functions: lav_sam_step2, lav_sam_step1
+Impact: 0.30 and 0.00 instead of 0.5 and -0.4, without a warning
+Trigger: covariates with a nonzero mean
+Repro: dev/repro/N82.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Note: with centered covariates, or with the default sam.method = "local", the
+  results are right
+
+ID: N83
+Title: "cov.all": the covariances of ordered items with the factors are not
+  rescaled
+Type: wrong result
+Area: lavInspect
+Functions: lav_inspect_cov_all, lav_model_cov_both
+Impact: 1.51 instead of 0.94
+Trigger: scaling factors (delta) that are not 1: several groups
+Repro: dev/repro/N83.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
+ID: N84
+Title: a covariance that lavaan writes in another order is added twice
+Type: wrong inference
+Area: two levels
+Functions: lav_pt_flat, lavaanify
+Impact: the degrees of freedom are too small by 1 (or negative)
+Trigger: b + a ~ w with a ~~ b in the syntax
+Repro: dev/repro/N84.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
+ID: N85
+Title: lavaanList(), semList(): the parameters of the groups are mixed up
+Type: wrong result
+Area: groups
+Functions: lavaanList
+Impact: swapped without a warning
+Trigger: the order of the groups is not the same in all the data sets
+Repro: dev/repro/N85.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
+ID: N86
+Title: sample.cov as a named list: the names are ignored if group.label gives
+  another order
+Type: wrong result
+Area: groups
+Functions: lav_lavdata
+Impact: the statistics of the groups are swapped, without a warning
+Trigger: sample.cov = list(G = , P = ), group.label = c("P", "G")
+Repro: dev/repro/N86.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Note: a FIXME in the code mentions it
+
+ID: N87
+Title: update() stops if the model was an expression in the call
+Type: crash
+Area: other
+Functions: update
+Impact: "first argument has length > 1"
+Trigger: cfa(paste0(...), data)
+Repro: dev/repro/N87.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
+ID: N88
+Title: the saturated model is not estimated precisely with nearly singular
+  data
+Type: inaccuracy
+Area: two levels
+Functions: lav_mvn_cl_em_sat, lav_h1_implied_logl
+Impact: the chi-square is wrong by up to about 0.1
+Trigger: em.h1.args tolerance of 1e-4
+Repro: dev/repro/N88.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Note: the change of the log-likelihood with a stricter tolerance shows it
+
+ID: N89
+Title: a saturated level is fixed at the h1 values, which is not the maximum
+  of the likelihood
+Type: wrong result
+Area: two levels
+Functions: lav_step11_estoptim, lav_mvn_cl_em_h0
+Impact: a chi-square of 199.96 instead of 197.90, without a warning
+Trigger: optim.fix.saturated = TRUE (the default)
+Repro: dev/repro/N89.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Note: a fix changes a documented default
+
+ID: N90
+Title: the test statistic with ordered data and a covariate is computed as if
+  the covariate has no effect in the saturated model
+Type: wrong inference
+Area: PML
+Functions: lav_pml_plrt
+Impact: the statistic depends on the origin of the covariate
+Trigger: estimator = "PML", f ~ x
+Repro: dev/repro/N90.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
+ID: N101
+Title: badly scaled covariates: the model-implied covariances of the fixed
+  covariates are zero
+Type: wrong result
+Area: missing data
+Functions: lav_rescale_estimate, lav_step11_estoptim
+Impact: wrong implied moments; the estimates are right
+Trigger: missing = "ml", covariates with very small or very different units
+Test: tests/lavpredict.R, section 58
+Repro: dev/repro/N101.R
+Fork: fixed
+Fork-PR: 24
+Fork-Commit: 359f59b5
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U19
+
+ID: N102
+Title: a composite with a single ordered indicator can not be estimated
+Type: crash
+Area: composites
+Functions: lav_lisrel_residual_variances
+Impact: "system is exactly singular"
+Trigger: c1 <~ u, ordered
+Test: tests/lavpredict.R, section 43
+Repro: dev/repro/N102.R
+Fork: fixed
+Fork-PR: 23
+Fork-Commit: 93ad5413
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U19
+
+ID: N103
+Title: pd.lv = TRUE with equality constraints: a bound is NA and the
+  optimizer stops
+Type: crash
+Area: other
+Functions: lav_model_est
+Impact: no convergence
+Trigger: the first attempt of the optimizer was not successful
+Test: tests/mml.R
+Repro: dev/repro/N103.R
+Fork: fixed
+Fork-PR: 28
+Fork-Commit: 6afa1820
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U22
+
+ID: N104
+Title: fixed covariates of a group are not used as such if the first group
+  has no covariate
+Type: wrong result
+Area: groups
+Functions: lav_samp_from_data
+Impact: the log-likelihood (AIC, BIC) depends on the order of the groups:
+  -1572.2 or -1338.6; with conditional.x = TRUE an error
+Trigger: several groups, fixed.x = TRUE, no covariate in the first group
+Repro: dev/repro/N104.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Note: conditional_x and fixed_x are set to FALSE in the loop over the groups
+
+ID: N105
+Title: missing = "ml.x": wrong chi-square if two variables are never observed
+  together
+Type: wrong inference
+Area: missing data
+Functions: lav_model_test
+Impact: 1364.5 instead of 44.1 in an example, without a warning
+Trigger: missing = "ml.x", zero coverage; with missing = "ml", the check
+  looks at the first group only
+Repro: dev/repro/N105.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
+ID: N106
+Title: several groups stop if two variables are never observed together
+Type: crash
+Area: missing data
+Functions: lav_mvn_mi_h1_est_moments_chol
+Impact: "subscript out of bounds"
+Trigger: missing = "ml", zero coverage, several groups
+Repro: dev/repro/N106.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
+ID: N107
+Title: h1.missing.method = "fiml" with several groups: wrong saturated model
+Type: wrong inference
+Area: two levels
+Functions: lav_h1_implied_logl
+Impact: the moments of the first group and the total log-likelihood are used
+  for every group
+Trigger: cluster, group, missing = "ml", h1.missing.method = "fiml"
+Repro: dev/repro/N107.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
+ID: N108
+Title: parts of two messages are lost
+Type: unclear message
+Area: other
+Functions: lav_samp_from_data
+Impact: the length of nacov=, and the number of the group in the message
+  about a small sample for Gamma, are not shown
+Trigger: gettextf() without a placeholder for its argument
+Repro: dev/repro/N108.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
+ID: E1
+Title: observed information of the saturated model with many missing patterns
+Type: slow
+Area: missing data
+Functions: lav_mvnorm_missing_logl_hessian_samplestats
+Impact: lavResiduals(): 60.1 s, now 4.2 s (30 items, 820 patterns)
+Trigger: missing = "ml"
+Fork: fixed
+Fork-PR: 1
+Fork-Commit: 03e89bd0
+Upstream: fixed
+Upstream-Checked: d9384df1 (2026-12-28), code
+Upstream-Fix: other: the official version solved it in another way; the
+  merged code combines both (up to 40 variables at once)
+
+ID: E2
+Title: the robust (FIML-corrected) fit measures are computed three times
+Type: slow
+Area: fit measures
+Functions: lav_fit_fiml_corrected, lav_fit
+Impact: summary(): 26.3 s, now 3.8 s
+Trigger: missing = "ml", estimator = "MLR"
+Fork: fixed
+Fork-PR: 2
+Fork-Commit: 5948592c
+Upstream: fixed
+Upstream-Checked: d9384df1 (2026-12-28), code
+Upstream-Fix: other: the official version uses a cache; its code was taken
+  over in the merge
+
+ID: E3
+Title: numerical Hessian with a loop over the missing patterns
+Type: slow
+Area: missing data
+Functions: lav_model_hessian
+Impact: cfa(): 11.0 s, now 3.6 s (20 items)
+Trigger: missing = "ml", observed information
+Fork: fixed
+Fork-PR: 3
+Fork-Commit: 474af5f4
+Upstream: fixed
+Upstream-Checked: d9384df1 (2026-12-28), code
+Upstream-Fix: other: same idea in the official version; its code was taken
+  over in the merge
+
+ID: E4
+Title: FIML: objective function and gradient loop over the patterns
+  separately
+Type: slow
+Area: missing data
+Functions: lav_model_est, lav_model_grad, lav_model_objective
+Impact: cfa(): 3.0 s, now 1.3 s (20 items); 4.85 s in the official version
+  against 1.39 s (30 items, with E5)
+Trigger: missing = "ml", single level
+Fork: fixed
+Fork-PR: 4
+Fork-Commit: 7997d0ae
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), code
+Upstream-PR: U27
+
+ID: E5
+Title: EM for the saturated model: a loop over the patterns
+Type: slow
+Area: missing data
+Functions: lav_mvn_mi_h1_est_moments
+Impact: cfa(): 3.8 s, now 3.2 s (30 items)
+Trigger: missing = "ml"
+Fork: fixed
+Fork-PR: 4
+Fork-Commit: e14ad223
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), code
+Upstream-PR: U27
+
+ID: E6
+Title: EBM and ML scores: a separate optim() for every response pattern
+Type: slow
+Area: lavPredict: ordered data
+Functions: lav_predict_eta_ebm_ml
+Impact: 4 s, now less than 0.1 s (1000 cases, 10 items)
+Trigger: ordered data; optim_method = "newton" is the default in the fork
+Fork: fixed
+Fork-PR: 5, 7
+Fork-Commit: 8b36af7a, ddce5352, fb7e9296, 32ad098e, 790ef7e0
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), code
+Upstream-PR: U28
+Note: scores differ by up to 0.001 from the official default
+
+ID: E7
+Title: EAP scores: all the items are evaluated in every node
+Type: slow
+Area: lavPredict: ordered data
+Functions: lav_predict_eta_ebm_ml
+Impact: 11.4 s, now 1.5 s (4 factors, 1000 cases)
+Trigger: method = "EAP"
+Fork: fixed
+Fork-PR: 5, 7
+Fork-Commit: 6fa2856c, 790ef7e0
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), code
+Upstream-PR: U28
+
+ID: E8
+Title: cross products of casewise scores with missing values loop over the
+  columns
+Type: slow
+Area: missing data
+Functions: lav_mat_crossprod
+Impact: MLR: 6.1 s, now 2.8 to 3.9 s (30 items)
+Trigger: missing = "ml", estimator = "MLR"
+Fork: fixed
+Fork-PR: 6
+Fork-Commit: e489d12d
+Upstream: fixed
+Upstream-Checked: d9384df1 (2026-12-28), code
+Upstream-Fix: other: the official version avoids most of these calls
+
+ID: E9
+Title: full matrix products with a sparse Jacobian
+Type: slow
+Area: other
+Functions: lav_model_info, modindices
+Impact: 26.5 s, now 3.8 s (MLR, 40 items, 2 groups)
+Trigger: larger models
+Fork: fixed
+Fork-PR: 8
+Fork-Commit: 89732f9c
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), code
+Upstream-Fix: partial: the official version only forms the needed columns;
+  for 60 items with MLR it needs 6.0 s, the merged code 2.2 s
+Upstream-PR: U29
+
+ID: E10
+Title: DESCRIPTION is read from disk for every call; full products for the
+  loadings
+Type: slow
+Area: other
+Functions: lav_object_check_version
+Impact: 0.50 s, now 0.35 s (ML, 40 items)
+Trigger: modindices(), and all functions that check the version of an object
+Fork: fixed
+Fork-PR: 9
+Fork-Commit: 504259ef
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), code
+Upstream-PR: U29
