@@ -491,11 +491,11 @@ change, and in the series of `dev/bench/`.
 | **Labels in the group column** | With `group:` blocks, the column `group` of a parameter table contains the labels of the syntax, also numbers, not positions. Use `lav_pt_group_idx()` for the positions and `lav_pt_group_values()` for the values | N61 |
 | **N or N - 1** | See section 4. The factor depends on the estimator, `likelihood=`, weights and groups | N69, N77 |
 | **Units of the total** | The sum over all cases, the mean per case, per group, or per cluster: matrices with different scales are combined | N28, N71 |
-| **Weights and clusters** | A new branch forgets `wt`, `cluster_idx`, or both. Rule: frequency weights equal replicated rows | N11, N54, N70, N75, N76, N78, N80, N81 |
+| **Weights and clusters** | A new branch forgets `wt`, `cluster_idx`, or both. Rule: frequency weights equal replicated rows | N11, N54, N70, N75, N76, N78, N80, N81, N115, N118 |
 | **Dummy latent variables** | Observed variables in regressions are rows of psi, beta and alpha. Their loadings of 1 are not measurement; their residuals are not in theta | L23 to L27, N1, N12, N40 |
 | **Conditional or joint moments** | With conditional.x = TRUE the moments are given the covariates. Rule for ML: the results are those of conditional.x = FALSE | L8, N34, N47, N64, N70 |
 | **Covariates in several roles** | At both levels, dependent at one of them, with a variance in the syntax, or missing | N42, N48, N50, N51, N57, N58, N60 |
-| **Nonzero means** | Data with means of 0 hide a missing intercept | L10, L27, N2, N31, N82, N90 |
+| **Nonzero means** | Data with means of 0 hide a missing intercept | L10, L27, N2, N31, N82, N90, N113, N126, N127 |
 | **Scaling factors (delta)** | Ordered variables have a latent response with variance 1 / delta^2; it is not 1 in several groups or with the theta parameterization | L28, N83 |
 | **Fixed thresholds in the code** | A limit such as 1e-6 that ignores the units of the variables or N | N28, N41, N45 |
 | **Very small probabilities** | Compute on the log scale; do not replace them by a floor | L1, L2, N8, N9 |

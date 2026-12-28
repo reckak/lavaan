@@ -328,6 +328,14 @@ near(lavResiduals(fit)[[1]]$res.slopes,
      lavInspect(fit, "resid")[[1]]$res.slopes *
        outer(1 / sqrt(diag(stat[[1]]$res.cov)), sqrt(diag(stat[[1]]$cov.x))),
      1e-10)
+# all the residuals of level 2 together: the intercept of o1 is fixed at zero
+r <- lavResiduals(fit)[[2]]
+near(r$summary["srmr", "total"],
+     sqrt(mean(c(r$res.cov[lower.tri(r$res.cov, TRUE)], r$res.int["y3"],
+                 r$res.th, r$res.slopes)^2)), 1e-10)
+# thresholds of continuous variables: minus the intercept, as in the model
+near(fit@h1$implied$res.th[[2]], c(stat[[2]]$res.th, -stat[[2]]$res.int["y3"]),
+     1e-10)
 
 # several groups
 model <- two_level("fw =~ o1 + o2 + y3", between)

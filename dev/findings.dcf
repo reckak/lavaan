@@ -1762,10 +1762,14 @@ Area: two levels
 Functions: lav_test_satorra2000, lav_test_diff_satorra2000
 Impact: a difference test of 25.9 instead of about 304, without a warning
 Trigger: two-level ML, conditional.x = FALSE
+Test: tests/robusttests.R
 Repro: dev/repro/N71.R
-Fork: open
+Fork: fixed
+Fork-PR: 39
+Fork-Commit: 47d8d72c
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U31
 Note: the matrices have different scales (cases and clusters)
 
 ID: N72
@@ -1800,10 +1804,14 @@ Area: sam
 Functions: lav_sam_step1_local
 Impact: "number of items to replace is not a multiple of replacement length"
 Trigger: sam(), cluster, conditional.x = TRUE
+Test: tests/sam.R
 Repro: dev/repro/N74.R
-Fork: open
+Fork: fixed
+Fork-PR: 40
+Fork-Commit: b542784f
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U34
 
 ID: N75
 Title: correlation = TRUE: the sampling weights are not used everywhere
@@ -1813,22 +1821,31 @@ Functions: lav_samp_gamma, lav_samp_from_data
 Impact: WLS estimates differ by 0.02 from replicated rows, a test of 42.97
   instead of 44.43
 Trigger: WLS or ULS, conditional.x = FALSE, sampling.weights
+Test: tests/robusttests.R
 Repro: dev/repro/N75.R
-Fork: open
+Fork: fixed
+Fork-PR: 39
+Fork-Commit: 3e89904e
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U30
 
 ID: N76
-Title: the tests "peba4" and "..._ug" with frequency weights
+Title: sampling weights: the tests that are based on Gamma ("satorra.bentler",
+  "scaled.shifted", "peba4", "..._ug", ...)
 Type: wrong inference
 Area: weights and clusters
 Functions: lav_test_fmg, lav_test_fmg_ugamma
 Impact: 36.2 instead of 39.1 (replicated rows); "_ug" 36.8 instead of 38.4
-Trigger: sampling.weights, test = "peba4" or "sb_ug"
+Trigger: sampling.weights, such a test, and the default se=
+Test: tests/robusttests.R
 Repro: dev/repro/N76.R
-Fork: open
+Fork: fixed
+Fork-PR: 39
+Fork-Commit: 9dd733a0
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U30
 
 ID: N77
 Title: MLR with sampling weights and likelihood = "wishart": wrong scaling
@@ -1839,10 +1856,14 @@ Functions: lav_test_yb, lav_test_yb_mplus_trace
 Impact: 0.60 instead of about 0.54, so the scaled chi-square is about 10% too
   small
 Trigger: likelihood = "wishart", estimator = "MLR", sampling.weights
+Test: tests/robusttests.R
 Repro: dev/repro/N77.R
-Fork: open
+Fork: fixed
+Fork-PR: 39
+Fork-Commit: e9cffb67
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U30
 
 ID: N78
 Title: missing = "ml" with clusters: "satorra.2000" and lavInspect(, "gamma")
@@ -1852,10 +1873,14 @@ Area: weights and clusters
 Functions: lav_object_gamma, lav_test_satorra2000
 Impact: a difference test of 6.33 instead of 5.22, without a warning
 Trigger: missing = "ml", cluster, conditional.x = FALSE
+Test: tests/robusttests.R
 Repro: dev/repro/N78.R
-Fork: open
+Fork: fixed
+Fork-PR: 39
+Fork-Commit: ccdf3bd7
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U30
 
 ID: N79
 Title: lavTestLRT(method = "satorra.bentler.2010") stops with conditional.x =
@@ -1865,10 +1890,14 @@ Area: other
 Functions: lav_test_diff_sb2010
 Impact: obscure error
 Trigger: conditional.x = TRUE
+Test: tests/robusttests.R
 Repro: dev/repro/N79.R
-Fork: open
+Fork: fixed
+Fork-PR: 39
+Fork-Commit: d37f4c61
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U32
 
 ID: N80
 Title: numeric and ordered items with sampling weights: a part of the
@@ -1878,10 +1907,14 @@ Area: PML
 Functions: lav_pml_dploglik_dimplied
 Impact: no convergence, estimates differ by 0.02 to 0.06
 Trigger: estimator = "PML", mixed items, sampling.weights
+Test: tests/robusttests.R
 Repro: dev/repro/N80.R
-Fork: open
+Fork: fixed
+Fork-PR: 39
+Fork-Commit: 8f01cb46
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U33
 
 ID: N81
 Title: sampling weights have almost no effect on the standard errors
@@ -1890,10 +1923,14 @@ Area: sam
 Functions: lav_sam_step2_se, lav_sam_step1
 Impact: 0.022 instead of about 0.027
 Trigger: sam() with sampling.weights
+Test: tests/samweights.R
 Repro: dev/repro/N81.R
-Fork: open
+Fork: fixed
+Fork-PR: 40
+Fork-Commit: 6ab92b4c
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U35
 
 ID: N82
 Title: sam.method = "global" with a mean structure: wrong regression
@@ -1903,10 +1940,14 @@ Area: sam
 Functions: lav_sam_step2, lav_sam_step1
 Impact: 0.30 and 0.00 instead of 0.5 and -0.4, without a warning
 Trigger: covariates with a nonzero mean
+Test: tests/sam.R
 Repro: dev/repro/N82.R
-Fork: open
+Fork: fixed
+Fork-PR: 40
+Fork-Commit: 1e0b52a0
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U34
 Note: with centered covariates, or with the default sam.method = "local", the
   results are right
 
@@ -1930,10 +1971,14 @@ Area: two levels
 Functions: lav_pt_flat, lavaanify
 Impact: the degrees of freedom are too small by 1 (or negative)
 Trigger: b + a ~ w with a ~~ b in the syntax
+Test: tests/syntax.R
 Repro: dev/repro/N84.R
-Fork: open
+Fork: fixed
+Fork-PR: 40
+Fork-Commit: 43f2aba3
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U36
 
 ID: N85
 Title: lavaanList(), semList(): the parameters of the groups are mixed up
@@ -1944,10 +1989,14 @@ Impact: swapped without a warning
 Trigger: the order of the groups is not the same in all the data sets; with
   "group:" blocks too, because the parameter table of the first data set is used
   for all of them
+Test: tests/syntax.R
 Repro: dev/repro/N85.R
-Fork: open
+Fork: fixed
+Fork-PR: 40
+Fork-Commit: 945a79e8
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U37
 
 ID: N86
 Title: sample.cov as a named list: the names are ignored if group.label gives
@@ -1957,10 +2006,14 @@ Area: groups
 Functions: lav_lavdata
 Impact: the statistics of the groups are swapped, without a warning
 Trigger: sample.cov = list(G = , P = ), group.label = c("P", "G")
+Test: tests/syntax.R
 Repro: dev/repro/N86.R
-Fork: open
+Fork: fixed
+Fork-PR: 40
+Fork-Commit: 2ef05603
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U37
 Note: a FIXME in the code mentions it
 
 ID: N87
@@ -1970,10 +2023,14 @@ Area: other
 Functions: update
 Impact: "first argument has length > 1"
 Trigger: cfa(paste0(...), data)
+Test: tests/syntax.R
 Repro: dev/repro/N87.R
-Fork: open
+Fork: fixed
+Fork-PR: 40
+Fork-Commit: a04e7eef
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U38
 
 ID: N88
 Title: the saturated model is not estimated precisely with nearly singular
@@ -2011,10 +2068,14 @@ Area: PML
 Functions: lav_pml_plrt
 Impact: the statistic depends on the origin of the covariate
 Trigger: estimator = "PML", f ~ x
+Test: tests/robusttests.R
 Repro: dev/repro/N90.R
-Fork: open
+Fork: fixed
+Fork-PR: 39
+Fork-Commit: 39bc713a
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U33
 
 ID: N101
 Title: badly scaled covariates: the model-implied covariances of the fixed
@@ -2199,6 +2260,232 @@ Fork: open
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
 Note: the rest of L2. optim_method = "newton", the default of the fork, is right
+
+ID: N113
+Title: local sam(), mean structure: the twostep standard errors depend on the origin
+  of the covariates
+Type: wrong inference
+Area: sam
+Functions: lav_sam_step2_se
+Impact: standard errors that are up to 40% too small, or worse (0.0004 instead of 0.05)
+Trigger: meanstructure = TRUE, covariates with a nonzero mean, se = "twostep" (the
+  default for several groups with conditional.x = TRUE) or "twostep.robust"
+Test: tests/sam.R
+Repro: dev/repro/N113.R
+Fork: fixed
+Fork-PR: 40
+Fork-Commit: 150811a5
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U34
+
+ID: N114
+Title: sam(): the Yuan-Chan test ignores equality constraints
+Type: wrong inference
+Area: sam
+Functions: lav_sam_global_test
+Impact: a test of 106.2 instead of 101.9
+Trigger: test = "yuan.chan", equality constraints in the structural part
+Test: tests/sam.R
+Repro: dev/repro/N114.R
+Fork: fixed
+Fork-PR: 40
+Fork-Commit: fd2b9255
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U34
+
+ID: N115
+Title: missing = "ml", sampling weights, and a case without any observed value: the
+  weights are shifted
+Type: wrong result
+Area: missing data
+Functions: lav_samp_from_data
+Impact: wrong estimates without a message, even if all the weights are 1 (a loading of
+  0.84 instead of 1.06)
+Trigger: missing = "ml", sampling.weights, a row with only missing values
+Repro: dev/repro/N115.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
+ID: N116
+Title: start = <fit>, two levels: a parameter with the same name at both levels gets
+  the default start value
+Type: inaccuracy
+Area: two levels
+Functions: lav_start
+Impact: other start values; the test "satorra.bentler.2010" was wrong (-0.11 instead
+  of 0.91)
+Trigger: the same names at both levels
+Test: tests/robusttests.R
+Repro: dev/repro/N116.R
+Fork: fixed
+Fork-PR: 39
+Fork-Commit: d623ebe1
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U31
+
+ID: N117
+Title: PML with numeric variables, missing = "pairwise": one missing pair removes the
+  scores of all the pairs of a case
+Type: wrong inference
+Area: PML
+Functions: lav_pml_dploglik_dimplied, lav_bvmix_cor_sc_cache
+Impact: standard errors and tests differ by up to about 7%; with sampling weights,
+  the fit stops
+Trigger: numeric variables, missing = "pairwise"
+Test: tests/robusttests.R
+Repro: dev/repro/N117.R
+Fork: fixed
+Fork-PR: 39
+Fork-Commit: 6cf23a89
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U33
+
+ID: N118
+Title: PML, missing = "available.cases": the part of the single items ignores the
+  sampling weights
+Type: wrong result
+Area: PML
+Functions: lav_step10_cache
+Impact: estimates differ by 0.02 from replicated rows
+Trigger: missing = "available.cases", sampling.weights
+Test: tests/robusttests.R
+Repro: dev/repro/N118.R
+Fork: fixed
+Fork-PR: 39
+Fork-Commit: 114e2f9d
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U33
+
+ID: N119
+Title: PML: the mean and the variance of the test statistic are only approximated
+Type: wrong inference
+Area: PML
+Functions: lav_pml_plrt, lav_pml_plrt2
+Impact: a model with one degree of freedom has 1.14 or 1.96 adjusted degrees of
+  freedom; the variance can be negative (NA) if the model does not fit
+Trigger: estimator = "PML", small samples or models that do not fit
+Repro: dev/repro/N119.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Note: the covariance of the two quadratic forms uses a matrix that is only right if
+  the model holds and n is large; the eigenvalues of U Gamma give exactly 1. A
+  correction changes every test of PML and should be discussed
+
+ID: N122
+Title: lavTestLRT(method = "satorra.2000", A.method = "exact") stops for two levels
+Type: crash
+Area: two levels
+Functions: lav_test_diff_a
+Impact: "the condition has length > 1"
+Trigger: two levels, A.method = "exact"
+Repro: dev/repro/N122.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
+ID: N123
+Title: missing = "two.stage" or "robust.two.stage" with GLS, WLS or ULS ignores the
+  clusters
+Type: wrong inference
+Area: missing data
+Functions: lav_model_vcov
+Impact: standard errors that ignore the clusters, without a message
+Trigger: cluster, estimator GLS, WLS or ULS; missing = "robust.two.stage" with ML is right
+Repro: dev/repro/N123.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
+ID: N124
+Title: lavInspect(, "ugamma") stops with an obscure message if test = "none"
+Type: unclear message
+Area: lavInspect
+Functions: lav_test_sb
+Impact: "missing value where TRUE/FALSE needed"
+Trigger: test = "none"
+Repro: dev/repro/N124.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
+ID: N125
+Title: PML: lavTestLRT() depends on how the larger model is written
+Type: wrong inference
+Area: PML
+Functions: lav_pml_test_plrt
+Impact: a test of -0.43 instead of 0.40, without a message; an obscure error if the
+  larger model has no factors
+Trigger: the free parameters of the larger model are not those of the smaller one, for
+  example with a fixed loading instead of a fixed variance
+Repro: dev/repro/N125.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
+ID: N126
+Title: local sam(): the intercepts of the items are those for latent means of zero
+Type: wrong result
+Area: sam
+Functions: lav_sam_step2, lav_sam_step3_joint
+Impact: the implied means are not the sample means (they differ by 0.2)
+Trigger: meanstructure = TRUE, covariates with a nonzero mean; not for
+  sam.method = "global"
+Repro: dev/repro/N126.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Note: the standard errors of the right intercepts need the covariance of the two steps
+
+ID: N127
+Title: local sam() with "f ~ 0*1" in the model: the slopes of covariates with a nonzero
+  mean are about zero
+Type: wrong result
+Area: sam
+Functions: lav_sam_step1_local, lav_sam_step2
+Impact: a slope of 0.003 instead of 0.042, without a message
+Trigger: an intercept of a factor that is fixed to zero in the model, as sem() does
+  by default
+Repro: dev/repro/N127.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
+ID: N128
+Title: tests of Foldnes, Moss and Gronneberg: a failing numerical integration stops the
+  whole fit
+Type: crash
+Area: fit measures
+Functions: lav_test_fmg
+Impact: "roundoff error was detected"
+Trigger: test = "peba4", two degrees of freedom, some data sets
+Repro: dev/repro/N128.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
+ID: N129
+Title: sampling.weights.type = "frequency" is ignored by the robust standard errors and
+  tests of ML
+Type: wrong inference
+Area: weights and clusters
+Functions: lav_model_vcov, lav_model_h1_info_firstorder
+Impact: standard errors of 0.08 more or less than those of the replicated rows,
+  without a message
+Trigger: estimator = "MLR" (the default with sampling weights),
+  sampling.weights.type = "frequency"
+Repro: dev/repro/N129.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Note: the man page restricts the option to least squares, PML and MML; at least a
+  message is needed
 
 ID: E1
 Title: observed information of the saturated model with many missing patterns
