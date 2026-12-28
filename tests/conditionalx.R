@@ -355,3 +355,96 @@ for (what in c("coverage", "th_idx", "wls_est", "wls_v", "wls_vd")) {
     stopifnot(setequal(names(lavInspect(fit, what)), c("a", "b")))
   }
 }
+
+## lavInspect(): the sample statistics of two-level models -------------------
+
+# the conditional statistics as a function of the moments of the two levels
+# (within: y1, y2, y3 and nx[1] covariates; between: the same with nx[2]); the
+# within-level intercepts are added to the between-level intercepts
+cond_stats <- function(stat, nx) {
+  out <- list()
+  for (l in 1:2) {
+    p <- 3 + nx[l]
+    v <- matrix(0, p, p)
+    v[lower.tri(v, TRUE)] <- stat[p + seq_len(p * (p + 1) / 2)]
+    v <- v + t(v) - diag(diag(v))
+    x <- 3 + seq_len(nx[l])
+    slopes <- v[1:3, x, drop = FALSE] %*% solve(v[x, x])
+    res <- v[1:3, 1:3] - slopes %*% v[x, 1:3, drop = FALSE]
+    out[[l]] <- list(int = stat[1:3] - drop(slopes %*% stat[x]),
+                     slopes = slopes, cov = res[lower.tri(res, TRUE)])
+    stat <- stat[-seq_len(p + p * (p + 1) / 2)]
+  }
+  out[[2]]$int <- out[[2]]$int + out[[1]]$int
+  out[[1]]$int[] <- 0
+  unlist(lapply(out, function(x) c(rbind(x$int, t(x$slopes)), x$cov)))
+}
+nx <- list(a = c(1, 1), b = c(2, 2))
+stopifnot(setequal(names(lavInspect(fits[[1]], "wls_obs")), names(nx)),
+          setequal(names(lavInspect(fits[[1]], "gamma")), names(nx)))
+for (g in c("a", "b")) {
+  # the moments, and their Gamma matrix, with conditional.x = FALSE
+  stat <- lavInspect(fits[[2]], "wls_obs")[[g]]
+  gamma <- unclass(lavInspect(fits[[2]], "gamma")[[g]])
+  jac <- sapply(seq_along(stat), function(i) {
+    h <- replace(numeric(length(stat)), i, 1e-5)
+    (cond_stats(stat + h, nx[[g]]) - cond_stats(stat - h, nx[[g]])) / 2e-5
+  })
+  near(lavInspect(fits[[1]], "wls_obs")[[g]], cond_stats(stat, nx[[g]]), 1e-10)
+  v <- lavInspect(fits[[1]], "gamma")[[g]]
+  near(v, jac %*% gamma %*% t(jac), 1e-6)
+  stopifnot(identical(rownames(v),
+                      lavInspect(fits[[1]], "delta_rownames")[[g]]),
+            identical(v, lavInspect(fits[[1]], "sampstat_nacov")[[g]]))
+}
+stopifnot(identical(rownames(v)[c(1:4, 15:17)],
+                    c("y1~1", "y1~x1", "y1~x2", "y2~1", "y3~~y3", "y1~1",
+                      "y1~w1")))
+for (what in c("ugamma", "ufromugamma")) {
+  fails(lavInspect(fits[[1]], what), "not available (yet) for two-level models")
+}
+# (satorra.2000 uses the same matrices)
+fit0 <- sem("level: 1
+               fw =~ y1 + y2 + y3
+               fw ~ x1
+             level: 2
+               fb =~ y1 + y2 + y3
+               fb ~ w1", Demo, cluster = "cluster", conditional.x = TRUE,
+            estimator = "MLR")
+fit1 <- sem("level: 1
+               fw =~ y1 + y2 + y3
+               fw ~ x1
+             level: 2
+               fb =~ a*y1 + a*y2 + y3
+               fb ~ w1", Demo, cluster = "cluster", conditional.x = TRUE,
+            estimator = "MLR")
+fails(lavTestLRT(fit0, fit1, method = "satorra.2000"),
+      "not available (yet) for two-level models")
+
+# ordered variables: the names of the statistics (y4: within level only)
+Demo$o1 <- as.integer(Demo$y1 > 0)
+fit <- sem("level: 1
+              fw =~ o1 + y2 + y3 + y4
+              fw ~ x1
+            level: 2
+              fb =~ o1 + y2 + y3
+              fb ~ w1", Demo[Demo$cluster <= 40, ], cluster = "cluster",
+           ordered = "o1", estimator = "WLSMV", se = "none", test = "none")
+stopifnot(identical(rownames(lavInspect(fit, "gamma")),
+                    rownames(lavInspect(fit, "delta"))))
+v <- setNames(lavInspect(fit, "wls_est"), rownames(lavInspect(fit, "gamma")))
+v <- list(v[1:18], v[-(1:18)])
+est <- lavInspect(fit, "est")
+# (the within-level variance of the latent response of o1 is one)
+d <- c(o1 = 1 / sqrt(est[[1]]$psi[1, 1] + 1), y2 = 1, y3 = 1, y4 = 1)
+near(v[[1]][c("o1|t1", "y3~1")], c(d[1] * est[[2]]$tau, 0), 1e-8)
+near(v[[1]][5], est[[1]]$nu["y4", 1], 1e-8)
+near(v[[2]][c("o1~1", "y2~1", "y3~1")], est[[2]]$nu, 1e-8)
+for (l in 1:2) {
+  y <- rownames(est[[l]]$lambda)
+  load <- d[y] * est[[l]]$lambda[, 1]
+  near(v[[l]][paste0(y, c("~x1", "~w1")[l])], load * est[[l]]$gamma[1, 1], 1e-8)
+  cov_y <- est[[l]]$psi[1, 1] * tcrossprod(load) + d[y]^2 * est[[l]]$theta
+  near(v[[l]][c("y2~~y2", "y3~~y3", "o1~~y2", "o1~~y3", "y2~~y3")],
+       cov_y[cbind(c(2, 3, 1, 1, 2), c(2, 3, 2, 3, 3))], 1e-8)
+}

@@ -314,7 +314,10 @@ Observed sample statistics:
         \code{"sampstat"}. In the case of multiple groups: a list of
         vectors. Alias: \code{"th_nox"}.}
     \item{\code{"wls_obs"}:}{The observed sample statistics (covariance
-        elements, intercepts/thresholds, etc.) in a single vector.}
+        elements, intercepts/thresholds, etc.) in a single vector. See
+        \code{"delta_rownames"} for the order of the elements. For
+        two-level models, this vector contains the statistics of both
+        levels.}
     \item{\code{"wls_v"}:}{The weight matrix as used in weighted least
         squares estimation. If the estimator is \code{"DWLS"} or
         \code{"ULS"}, only the diagonal is used, but a full (diagonal)
@@ -325,7 +328,9 @@ Observed sample statistics:
         that are used in the estimation. In the case of multiple groups:
         a list of vectors.}
     \item{\code{"gamma"}:}{N times the asymptotic variance matrix of the
-        sample statistics. Alias: \code{"sampstat_nacov"}.}
+        sample statistics (in the same order as in \code{"wls_obs"}).
+        In the case of multiple groups: a list of matrices.
+        Alias: \code{"sampstat_nacov"}.}
     \item{\code{"group_w"}:}{Numeric vector. The observed group weights:
         the logarithm of the (effective) number of observations in each
         group. This is the same metric as the \code{group.w} element
@@ -748,9 +753,11 @@ Miscellaneous:
     \item{\code{"UGamma"}:}{Matrix containing the product of 'U' and 'Gamma'
         matrices as used by the Satorra-Bentler correction. The trace of
         this matrix, divided by the degrees of freedom, gives the scaling
-        factor.}
+        factor. Not available for two-level models that are estimated by
+        maximum likelihood with \code{conditional_x = TRUE}.}
     \item{\code{"UfromUGamma"}:}{Matrix containing the 'U' matrix
-        as used by the Satorra-Bentler correction. Alias: \code{"U"}.}
+        as used by the Satorra-Bentler correction. Alias: \code{"U"}.
+        Not available if \code{"UGamma"} is not available.}
     \item{\code{"delta"}:}{The delta matrix (per group): the Jacobian of the
         model-implied summary statistics (the rows: means, (co)variances,
         thresholds, \ldots) with respect to the free model parameters (the

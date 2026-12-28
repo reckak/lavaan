@@ -62,6 +62,14 @@ lav_test_sb <- function(lavobject = NULL,
   if (length(lavh1) == 0L) {
     lavh1 <- NULL
   }
+  # two-level ML: Gamma is the one of the unconditional statistics, and the
+  # information matrices are not on the same scale (clusters, not observations)
+  if (lavmodel@multilevel && lavmodel@conditional.x &&
+      lavmodel@estimator == "ML") {
+    lav_msg_stop(gettext(
+      "the U and Gamma matrices of the robust test statistics are not
+       available (yet) for two-level models if conditional_x = TRUE."))
+  }
   npar <- lavmodel@nx.free
 
   # ug2.old.approach

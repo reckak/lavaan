@@ -1080,6 +1080,20 @@ lav_model_h1_info_uncond2cond <- function(info = NULL, lavimplied = NULL,
 lav_model_h1_info_condx_zero <- function(info = NULL, lavmodel = NULL,
                                          lavsamplestats = NULL,
                                          lavdata = NULL, g = 1L) {
+  zero_idx <- lav_model_h1_condx_zero_idx(
+    lavmodel = lavmodel, lavsamplestats = lavsamplestats,
+    lavdata = lavdata, g = g
+  )
+  info[zero_idx, ] <- 0
+  info[, zero_idx] <- 0
+
+  info
+}
+
+# the indices of these statistics (group g)
+lav_model_h1_condx_zero_idx <- function(lavmodel = NULL,
+                                        lavsamplestats = NULL,
+                                        lavdata = NULL, g = 1L) {
   blocks <- (g - 1L) * 2L + 1:2
   ny <- lavmodel@nvar[blocks]
   ncoef <- 1L + lavmodel@nexo[blocks]
@@ -1099,8 +1113,65 @@ lav_model_h1_info_condx_zero <- function(info = NULL, lavmodel = NULL,
       zero_idx, offset[l] + beta_idx[x_idx, ], offset[l] + cov_idx[x_idx, x_idx]
     )
   }
-  info[zero_idx, ] <- 0
-  info[, zero_idx] <- 0
 
-  info
+  unique(zero_idx)
+}
+
+# two-level + conditional.x: the saturated (h1) estimates are always
+# unconditional; the two functions below give the corresponding conditional
+# statistics (a list of vectors, one per group; the layout is the one of
+# lav_model_wls_est()), and their Gamma matrix
+#
+# mean folding: the within-level intercepts of the variables that are shared
+# by both levels are zero, and the between-level intercepts are the sum of the
+# two intercepts (see lav_model_delta)
+lav_model_h1_wls_obs_condx <- function(lavh1 = NULL, lavmodel = NULL) {
+  wls_obs <- lav_model_wls_est(
+    lavmodel = lavmodel,
+    lavimplied = lav_model_implied_uncond2cond(
+      lavimplied = lavh1$implied, nexo = lavmodel@nexo
+    )
+  )
+  nvar <- lavmodel@nvar
+  nstat <- nvar * (1L + lavmodel@nexo) + nvar * (nvar + 1L) / 2L
+  for (g in seq_along(wls_obs)) {
+    nstat_g <- nstat[(g - 1L) * 2L + 1:2]
+    fold <- lav_model_delta_fold_idx(
+      lavmodel = lavmodel, g = g, nrow_w = nstat_g[1L], nrow_b = nstat_g[2L]
+    )
+    b_idx <- nstat_g[1L] + fold$b_idx
+    wls_obs[[g]][b_idx] <- wls_obs[[g]][b_idx] + wls_obs[[g]][fold$w_idx]
+    wls_obs[[g]][fold$w_idx] <- 0
+  }
+
+  wls_obs
+}
+
+# m_gamma: the Gamma matrices (one per group) of the unconditional statistics
+#
+# if J is the Jacobian of the unconditional moments with respect to the (free)
+# conditional statistics, at the h1 estimates, then Gamma = J Gamma.cond J'
+lav_model_h1_gamma_condx <- function(m_gamma = NULL, lavh1 = NULL,
+                                     lavmodel = NULL, lavsamplestats = NULL,
+                                     lavdata = NULL) {
+  jac <- lav_model_implied_cond2uncond_jac(
+    lavimplied = lav_model_implied_uncond2cond(
+      lavimplied = lavh1$implied, nexo = lavmodel@nexo
+    ),
+    ngroups = length(m_gamma), lavmodel = lavmodel
+  )
+  for (g in seq_along(m_gamma)) {
+    zero_idx <- lav_model_h1_condx_zero_idx(
+      lavmodel = lavmodel, lavsamplestats = lavsamplestats,
+      lavdata = lavdata, g = g
+    )
+    nstat <- ncol(jac[[g]])
+    keep <- setdiff(seq_len(nstat), zero_idx)
+    jac_qr <- qr(jac[[g]][, keep, drop = FALSE])
+    tmp <- qr.coef(jac_qr, t(qr.coef(jac_qr, m_gamma[[g]])))
+    m_gamma[[g]] <- matrix(0, nstat, nstat)
+    m_gamma[[g]][keep, keep] <- (tmp + t(tmp)) / 2
+  }
+
+  m_gamma
 }

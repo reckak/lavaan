@@ -2493,8 +2493,14 @@ lav_inspect_wls_obs <- function(object,
     if (length(object@h1) == 0L) {
       lav_msg_stop(gettext("h1 slot is not available; refit with h1 = TRUE"))
     }
-    return_value <- lav_model_wls_est(lavmodel = object@Model,
-      lavimplied = object@h1$implied)
+    if (object@Model@conditional.x) {
+      return_value <- lav_model_h1_wls_obs_condx(
+        lavh1 = object@h1, lavmodel = object@Model
+      )
+    } else {
+      return_value <- lav_model_wls_est(lavmodel = object@Model,
+        lavimplied = object@h1$implied)
+    }
   } else if (object@Options$missing %in% c("ml", "ml.x") &&
              length(object@h1) > 0L) {
     # FIML: the WLS.obs slot holds the available-case statistics, but the
@@ -2582,55 +2588,34 @@ lav_inspect_sampstat_gamma <- function(object,
 
   return_value <- lav_gamma_used(object)
 
+  # two-level models: the Gamma matrix that is computed after the estimation is
+  # the one of the unconditional statistics
+  if (object@Data@nlevels > 1L && object@Model@conditional.x &&
+      is.null(unlist(object@SampleStats@NACOV))) {
+    return_value <- lav_model_h1_gamma_condx(
+      m_gamma = return_value, lavh1 = object@h1, lavmodel = object@Model,
+      lavsamplestats = object@SampleStats, lavdata = object@Data
+    )
+  }
+
   if (add_labels) {
     tmp_names <- lav_inspect_delta_rownames(object,
       drop_list_single_group = FALSE)
   }
 
-  # nblocks
-  nblocks <- length(return_value)
-
-  if (nblocks == 1L && drop_list_single_group) {
-    return_value <- return_value[[1]]
-
-    # labels
+  # one matrix per group (two-level models: it covers both levels)
+  for (g in seq_along(return_value)) {
     if (add_labels) {
-      colnames(return_value) <- rownames(return_value) <- tmp_names[[1]]
+      colnames(return_value[[g]]) <-
+        rownames(return_value[[g]]) <- tmp_names[[g]]
     }
-
-    # class
     if (add_class) {
-      class(return_value) <- c("lavaan.matrix.symmetric", "matrix")
-    }
-  } else {
-    if (object@Data@nlevels == 1L && length(object@Data@group.label) > 0L) {
-      names(return_value) <- unlist(object@Data@group.label)
-
-      # labels
-      if (add_labels) {
-        for (g in seq_len(object@Data@ngroups)) {
-          colnames(return_value[[g]]) <-
-            rownames(return_value[[g]]) <- tmp_names[[g]]
-        }
-      }
-
-      # class
-      if (add_class) {
-        for (g in seq_len(object@Data@ngroups)) {
-          class(return_value[[g]]) <- c("lavaan.matrix.symmetric", "matrix")
-        }
-      }
-    } else if (object@Data@nlevels > 1L &&
-      length(object@Data@group.label) == 0L) {
-      # two-level: NACOV/Gamma is stored per group (one matrix covering both
-      # levels), not per level; only add level labels if the lengths match
-      if (length(return_value) == length(object@Data@level.label)) {
-        names(return_value) <- object@Data@level.label
-      }
+      class(return_value[[g]]) <- c("lavaan.matrix.symmetric", "matrix")
     }
   }
 
-  return_value
+  lav_inspect_finalize_list(return_value, object,
+    drop_list_single_group = drop_list_single_group)
 }
 
 
@@ -3450,18 +3435,18 @@ lav_inspect_delta_rownames <- function(
 
     # NOTE: in 0.6-1, we use the same order, but 'label' in row-wise
     # format (eg x1 ~~ x2 instead of x2 ~~ x1)
-    tmp <- matrix(apply(expand.grid(ov_names, ov_names), 1L,
+    tmp_cov <- matrix(apply(expand.grid(ov_names, ov_names), 1L,
       paste, collapse = "~~"), nrow = nvar)
     if (categorical) {
-      names_cor <- lav_mat_vechru(tmp, diagonal = FALSE)
-      names_var <- diag(tmp)[num_idx[[g]]]
+      names_cor <- lav_mat_vechru(tmp_cov, diagonal = FALSE)
+      names_var <- diag(tmp_cov)[num_idx[[g]]]
     } else if (correlation) {
-      names_cor <- lav_mat_vechru(tmp, diagonal = FALSE)
+      names_cor <- lav_mat_vechru(tmp_cov, diagonal = FALSE)
       # partial correlation structure: the non-standardized variables
       # keep a variance row (before the off-diagonal elements)
-      names_var <- diag(tmp)[num_idx[[g]]]
+      names_var <- diag(tmp_cov)[num_idx[[g]]]
     } else {
-      names_cov <- lav_mat_vechru(tmp, diagonal = TRUE)
+      names_cov <- lav_mat_vechru(tmp_cov, diagonal = TRUE)
     }
 
 
@@ -3502,6 +3487,20 @@ lav_inspect_delta_rownames <- function(
         tmp[th_idx[[g]] == 0] <- paste(ov_names[num_idx[[g]]],
           "~1", sep = "")
         names_th <- tmp
+      }
+    }
+
+    # two-level + categorical: the layout of lav_m07_wls_est()
+    # - within: the thresholds, and the means of the within-only variables
+    # - between: all the means, and the variances and covariances
+    if (categorical && lavmodel@multilevel) {
+      if (g %% 2L == 1L) {
+        within_only <- setdiff(ov_names, lavpta$vnames$ov[[g + 1L]])
+        names_mu <- paste0(within_only, rep("~1", length(within_only)))
+      } else {
+        names_th <- names_var <- names_cor <- character(0L)
+        names_mu <- paste0(ov_names, "~1")
+        names_cov <- lav_mat_vechru(tmp_cov, diagonal = TRUE)
       }
     }
 
