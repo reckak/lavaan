@@ -481,6 +481,9 @@ lav_object_fit_by_level <- function(object) {
   lavoptions$start <- "default" # the ustart values are already good
   lavoptions$rstarts <- 0L
   lavoptions$do.fit <- TRUE
+  # the test statistics are only needed for the final solutions (and they can
+  # take much more time than the estimation), see add_test()
+  lavoptions$test <- "none"
   if (lavoptions$optim.method != "noniter") {
     lavoptions$optim.method <- "nlminb"
   }
@@ -503,6 +506,21 @@ lav_object_fit_by_level <- function(object) {
   }
   fx <- function(fit) sum(fit@optim$fx)
 
+  # add the test statistics of the original model to an auxiliary fit
+  add_test <- function(fit) {
+    if (is.null(fit)) {
+      return(NULL)
+    }
+    fit@Options$test <- object@Options$test
+    test <- try(suppressWarnings(lav_model_test(lavobject = fit)),
+                silent = TRUE)
+    if (inherits(test, "try-error")) {
+      return(NULL)
+    }
+    fit@test <- test
+    fit
+  }
+
   # the smallest eigenvalue of the correlation matrices of a level
   min_eigen <- function(fit, l) {
     b <- which((seq_along(fit@implied$cov) - 1L) %% lavdata@nlevels + 1L == l)
@@ -519,15 +537,10 @@ lav_object_fit_by_level <- function(object) {
     }, numeric(1L)))
   }
 
-  # 1. a first solution, where the parameters of the saturated level are
-  #    (often) fixed to their h1 values, see optim.fix.saturated: first with
-  #    nlminb (fast if all goes well); if that fails, and the EM optimizer can
-  #    handle this model, try again with EM: the EM iterations never leave the
-  #    admissible region
-  # 2. this is not the ML solution (unless the target level is saturated too):
-  #    the estimates of one level depend on the model for the other level.
-  #    Starting from this solution, estimate the parameters of both levels
-  # 3. the h1 covariance matrices are positive (semi)definite. If the
+  # 1. first with nlminb (fast if all goes well); if that fails, and the EM
+  #    optimizer can handle this model, try again with EM: the EM iterations
+  #    never leave the admissible region
+  # 2. the h1 covariance matrices are positive (semi)definite. If the
   #    covariance matrix of the saturated level is not (or if it is nearly
   #    singular), use the cholesky parameterization; the best solution is
   #    expressed again in the usual parameters
@@ -536,12 +549,10 @@ lav_object_fit_by_level <- function(object) {
             object@Model@estimator == "ML")
   ml_flag <- object@Model@estimator == "ML" &&
     lavoptions$optim.method == "nlminb"
-  options_free <- lavoptions
-  options_free$optim.fix.saturated <- FALSE
   # no need to try (much) harder if there is a fallback
-  options_once <- options_free
+  options_once <- lavoptions
   options_once$optim.attempts <- 1L
-  options_none <- options_free
+  options_none <- lavoptions
   options_none$optim.method <- "none"
 
   fit_level <- function(l, independent = FALSE) {
@@ -559,12 +570,12 @@ lav_object_fit_by_level <- function(object) {
     start0 <- if (is.character(start_of(object))) "default" else NULL
     pt <- make_pt(start = start0)
     em_ok_pt <- em_ok && !any(pt$op %in% c("==", "<", ">"))
-    options_first <- lavoptions
-    if (em_ok_pt && independent) {
-      # no need to try (much) harder: we have a fallback
-      options_first$optim.attempts <- 1L
-    }
-    fit1 <- fit_aux(pt, options_first)
+    fit1 <- fit_aux(pt, if (em_ok_pt && independent) {
+      options_once
+    } else {
+      lavoptions
+    })
+    start1 <- fit1
     if (is.null(fit1) && em_ok_pt) {
       options_em <- lavoptions
       options_em$optim.method <- "em"
@@ -573,7 +584,10 @@ lav_object_fit_by_level <- function(object) {
         options_em$em.args$fx_tol <- 1e-02
         options_em$em.args$nlminb_handoff <- FALSE
       }
-      fit1 <- fit_aux(pt, options_em)
+      fit1 <- start1 <- fit_aux(pt, options_em)
+      if (independent && !is.null(start1)) {
+        fit1 <- fit_aux(make_pt(start = start_of(start1)), options_once)
+      }
     }
     if (!ml_flag) {
       return(fit1)
@@ -588,17 +602,15 @@ lav_object_fit_by_level <- function(object) {
 
     # the original model is nested within the partially saturated model
     fx_max <- if (independent) Inf else fx(object) + 1e-06
-    start1 <- start_of(fit1)
-    fit2 <- fit_aux(make_pt(start = start1), options_once)
-    if (!is.null(fit2) && min_eigen(fit2, l_sat) > 1e-04 &&
-        fx(fit2) < fx_max) {
-      return(fit2)
+    if (!is.null(fit1) && min_eigen(fit1, l_sat) > 1e-04 &&
+        fx(fit1) < fx_max) {
+      return(fit1)
     }
 
     # the cholesky parameterization
-    pt <- make_pt(start = start1, moments = object@h1$implied,
+    pt <- make_pt(start = start_of(start1), moments = object@h1$implied,
                   cholesky = TRUE)
-    fits <- list(fit_aux(pt, if (independent) options_once else options_free))
+    fits <- list(fit_aux(pt, if (independent) options_once else lavoptions))
     if (independent && is.null(fits[[1L]])) {
       # a variance of the target level is zero in the solution (with missing
       # data, the likelihood does not exist for negative variances)
@@ -606,23 +618,23 @@ lav_object_fit_by_level <- function(object) {
                        (pt$block - 1L) %% lavdata@nlevels + 1L == l)
       pt$lower <- rep(-Inf, length(pt$lhs))
       pt$lower[var_idx] <- 0
-      fits <- list(fit_aux(pt, options_free))
+      fits <- list(fit_aux(pt, lavoptions))
     }
     if (!independent && is.null(start0) && min_eigen(object, l_sat) > 0) {
       # start from the solution of the original model
       fits <- c(fits, fit_aux(make_pt(moments = object@implied,
-                                      cholesky = TRUE), options_free))
+                                      cholesky = TRUE), lavoptions))
     }
     fits <- fits[!vapply(fits, is.null, logical(1L))]
     fits <- fits[vapply(fits, fx, numeric(1L)) < fx_max]
     if (length(fits) == 0L) {
       # the covariance matrix of this level is not positive definite in the
       # original model either, or this is not the maximum
-      return(if (!is.null(fit2) && fx(fit2) < fx_max) fit2)
+      return(if (!is.null(fit1) && fx(fit1) < fx_max) fit1)
     }
-    fit3 <- fits[[which.min(vapply(fits, fx, numeric(1L)))]]
-    fit4 <- fit_aux(make_pt(start = fit3), options_none)
-    if (is.null(fit4) || abs(fx(fit4) - fx(fit3)) > 1e-08) fit3 else fit4
+    fit2 <- fits[[which.min(vapply(fits, fx, numeric(1L)))]]
+    fit3 <- fit_aux(make_pt(start = fit2), options_none)
+    if (is.null(fit3) || abs(fx(fit3) - fx(fit2)) > 1e-08) fit2 else fit3
   }
 
   for (l in seq_len(lavdata@nlevels)) {
@@ -637,7 +649,7 @@ lav_object_fit_by_level <- function(object) {
       # requested, see lav_fit_by_level_get()
       return(structure(list(), reason = "constraints_across_levels"))
     }
-    fit_ps <- fit_level(l)
+    fit_ps <- add_test(fit_level(l))
     if (is.null(fit_ps)) {
       lav_msg_warn(gettextf(
         "estimation of the partially saturated model for the %s level
@@ -646,7 +658,7 @@ lav_object_fit_by_level <- function(object) {
     }
 
     # level-specific baseline model
-    fit_bl <- fit_level(l, independent = TRUE)
+    fit_bl <- add_test(fit_level(l, independent = TRUE))
     if (is.null(fit_bl)) {
       lav_msg_warn(gettextf(
         "estimation of the level-specific baseline model for the %s level
