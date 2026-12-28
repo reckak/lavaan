@@ -1063,7 +1063,7 @@ lav_test_fmg_ugamma_nested <- function(m0, m1, unbiased = FALSE) {
       lavdata = lavdata, lavmodel = m1@Model, lavoptions = m1@Options
     )
   } else {
-    gamma <- lavTech(m1, "gamma")
+    gamma <- lav_gamma_used(m1, at_implied = TRUE)
     if (is.null(gamma)) {
       gamma <- lavTech(m0, "gamma")
     }
@@ -1078,6 +1078,12 @@ lav_test_fmg_ugamma_nested <- function(m0, m1, unbiased = FALSE) {
     }
     if (!is.list(gamma)) gamma <- list(gamma)
   }
+  # two-level ML: use the units of the information matrices (clusters)
+  units <- lav_test_ug_units(
+    m_gamma = gamma, lavsamplestats = m1@SampleStats, lavdata = lavdata,
+    lavmodel = m1@Model
+  )
+  gamma <- units$m_gamma
 
   wls_v <- lavTech(m1, "WLS.V")
   PI <- lav_model_delta(m1@Model)
@@ -1117,7 +1123,7 @@ lav_test_fmg_ugamma_nested <- function(m0, m1, unbiased = FALSE) {
     A %*% p_inv
 
   # Build global matrices
-  fg <- unlist(m1@SampleStats@nobs) / m1@SampleStats@ntotal
+  fg <- units$nobs / units$ntotal
   Gamma_f <- vector("list", length(gamma))
   for (g in seq_along(gamma)) {
     Gamma_f[[g]] <- gamma[[g]] / fg[g]

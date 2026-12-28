@@ -61,14 +61,25 @@ lav_gamma_rescale_ntotal <- function(gamma, nobs, ntotal = NULL) {
 # The single entry point for consumers that need "the Gamma that was (or
 # would have been) used by this object" (satorra.bentler/fmg tests, sam,
 # lavInspect "gamma", ...).
+#
+# two-level models: the Gamma that is computed after the estimation is the one
+# of the unconditional statistics; if conditional.x = TRUE, it is transformed
+# to the conditional statistics (the rows of Delta), if lavmodel is available;
+# at_implied: this transformation is evaluated at the model-implied moments
+# instead of the h1 estimates: this is how the information of the saturated
+# model is transformed (see lav_model_h1_info_uncond2cond()), so that the
+# eigenvalues of U Gamma are those of conditional.x = FALSE
 lav_gamma_used <- function(lavobject = NULL,
                            # or individual slots
                            lavdata = NULL,
                            lavoptions = NULL,
                            lavsamplestats = NULL,
                            lavh1 = NULL,
-                           lavimplied = NULL) {
+                           lavimplied = NULL,
+                           lavmodel = NULL,
+                           at_implied = FALSE) {
   if (!is.null(lavobject)) {
+    lavmodel <- lavobject@Model
     lavdata <- lavobject@Data
     lavoptions <- lavobject@Options
     lavsamplestats <- lavobject@SampleStats
@@ -83,7 +94,7 @@ lav_gamma_used <- function(lavobject = NULL,
   }
 
   # recompute with the fit-time settings
-  lav_object_gamma(
+  out <- lav_object_gamma(
     lavdata = lavdata,
     lavoptions = lavoptions,
     lavsamplestats = lavsamplestats,
@@ -92,6 +103,14 @@ lav_gamma_used <- function(lavobject = NULL,
     adf = TRUE,
     model_based = FALSE
   )
+  if (lavdata@nlevels > 1L && !is.null(lavmodel) && lavmodel@conditional.x) {
+    out <- lav_model_h1_gamma_condx(
+      m_gamma = out, lavh1 = lavh1, lavmodel = lavmodel,
+      lavsamplestats = lavsamplestats, lavdata = lavdata,
+      lavimplied = if (at_implied) lavimplied
+    )
+  }
+  out
 }
 
 # the ADF 'meat': crossproduct of the (centered) casewise moment

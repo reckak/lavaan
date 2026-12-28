@@ -91,3 +91,154 @@ fails(cfa(model1, Data, sampling.weights = "w", test = "peba4_ug"),
 fails(lavTest(cfa(model1, Data, cluster = "cl", estimator = "MLM"),
               "peba4_ug"),
       "unbiased Gamma only available")
+
+## two levels: U and Gamma, and the difference test --------------------------
+
+# the independent computation uses the loglikelihood of each cluster, with
+# numerical derivatives; two groups with different numbers of clusters, and
+# with a different average cluster size
+set.seed(2)
+nj <- c(rep(c(4, 6), 70), rep(c(8, 12), 35))
+cl <- rep(seq_along(nj), nj)
+w1 <- rnorm(length(nj))
+x1 <- rnorm(length(cl))
+fb <- 0.5 * w1 + rexp(length(nj)) - 1
+fw <- 0.4 * x1 + rnorm(length(cl))
+Two <- data.frame(cl = cl, x1 = x1, w1 = w1[cl], g = ifelse(cl <= 140, "a", "b"))
+for (i in 1:3) {
+  Two[[paste0("y", i)]] <- i + c(1, 0.8, 1.1)[i] * (fw + fb[cl]) +
+    0.6 * (rexp(length(nj)) - 1)[cl] + rnorm(length(cl))
+}
+
+# loglikelihood of the clusters, given the covariates
+cl_logl <- function(int, slope_w, cov_w, slope_b, cov_b, data) {
+  y <- as.matrix(data[paste0("y", 1:3)]) - outer(data$x1, slope_w)
+  size <- as.vector(table(data$cl))
+  mean_y <- rowsum(y, data$cl) / size
+  dev <- y - mean_y[match(data$cl, rownames(mean_y)), ]
+  w <- data$w1[match(rownames(mean_y), data$cl)]
+  res <- sweep(mean_y, 2, int) - outer(w, slope_b)
+  within <- rowsum(rowSums((dev %*% solve(cov_w)) * dev), data$cl)[, 1]
+  out <- numeric(length(size))
+  for (m in unique(size)) {
+    i <- which(size == m)
+    v <- cov_w + m * cov_b
+    out[i] <- -0.5 * (3 * m * log(2 * pi) + (m - 1) * log(det(cov_w)) +
+      log(det(v)) + within[i] +
+      m * rowSums((res[i, , drop = FALSE] %*% solve(v)) * res[i, ]))
+  }
+  out
+}
+# the parameters of the saturated model as a function of those of the model (in
+# the order of coef())
+sat_model <- function(p) {
+  lw <- c(1, p[1:2])
+  lb <- c(1, p[8:9])
+  low <- lower.tri(diag(3), TRUE)
+  c(p[15:17], lw * p[3], (p[7] * tcrossprod(lw) + diag(p[4:6]))[low],
+    lb * p[10], (p[14] * tcrossprod(lb) + diag(p[11:13]))[low])
+}
+sym <- function(x) {
+  m <- matrix(0, 3, 3)
+  m[lower.tri(m, TRUE)] <- x
+  m + t(m) - diag(diag(m))
+}
+logl_sat <- function(p, data) {
+  cl_logl(p[1:3], p[4:6], sym(p[7:12]), p[13:15], sym(p[16:21]), data)
+}
+jacobian <- function(fun, par, h = 1e-4) {
+  sapply(seq_along(par), function(j) {
+    e <- replace(numeric(length(par)), j, h)
+    (fun(par + e) - fun(par - e)) / (2 * h)
+  })
+}
+# conditional statistics from the h1 estimates of lavaan
+sat_par <- function(h1) {
+  y <- 1:3
+  slope <- lapply(h1, function(x) x$cov[y, 4] / x$cov[4, 4])
+  res <- lapply(1:2, function(l) {
+    v <- h1[[l]]$cov[y, y] - tcrossprod(slope[[l]]) * h1[[l]]$cov[4, 4]
+    v[lower.tri(v, TRUE)]
+  })
+  int <- h1[[1]]$mean[y] + h1[[2]]$mean[y] - slope[[1]] * h1[[1]]$mean[4] -
+    slope[[2]] * h1[[2]]$mean[4]
+  c(int, slope[[1]], res[[1]], slope[[2]], res[[2]])
+}
+block <- function(a, b) {
+  rbind(cbind(a, matrix(0, nrow(a), ncol(b))),
+        cbind(matrix(0, nrow(b), ncol(a)), b))
+}
+two_model <- function(lab_a, lab_b) {
+  paste(sprintf("group: %s
+                 level: 1
+                   fw =~ y1 + %s*y2 + %s*y3
+                   fw ~ %s*x1
+                 level: 2
+                   fb =~ y1 + %s*y2 + %s*y3
+                   fb ~ w1", c("a", "b"), c(lab_a[1], lab_b[1]),
+                c(lab_a[2], lab_b[2]), c(lab_a[3], lab_b[3]),
+                c(lab_a[4], lab_b[4]), c(lab_a[5], lab_b[5])), collapse = "\n")
+}
+lab <- c("a1", "a2", "a3", "a4", "a5")
+two1 <- two_model(lab, toupper(lab))
+two0 <- two_model(lab, lab)
+fit_two <- function(...) {
+  sem(..., cluster = "cl", estimator = "ML", se = "none",
+      test = "yuan.bentler", information = "expected",
+      h1.information = "unstructured", baseline = FALSE)
+}
+fits <- lapply(c(FALSE, TRUE), function(condx) {
+  lapply(c(two1, two0), fit_two, data = Two, group = "g",
+         conditional.x = condx)
+})
+fit <- fits[[1]][[1]]
+h1 <- lavInspect(fit, "h1")
+est <- split(coef(fit), rep(1:2, each = 17))
+ref <- lapply(1:2, function(g) {
+  data <- Two[Two$g == c("a", "b")[g], ]
+  par <- sat_par(h1[2 * g - 1:0])
+  score <- jacobian(function(p) logl_sat(p, data), par)
+  near(colSums(score), rep(0, 21), 0.05)
+  v <- -jacobian(function(p) {
+    colSums(jacobian(function(q) logl_sat(q, data), p))
+  }, par)
+  gamma <- solve(v, t(solve(v, crossprod(score))))
+  # U = V - V D E^-1 D' V, with E = D' V D
+  delta <- jacobian(sat_model, est[[g]])
+  vd <- v %*% delta
+  bread <- solve(crossprod(delta, vd))
+  meat <- crossprod(vd, gamma %*% vd)
+  list(trace = sum(v * gamma) - sum(bread * meat), bread = bread,
+       robust = bread %*% meat %*% bread)
+})
+trace_ref <- ref[[1]]$trace + ref[[2]]$trace
+# the difference test (Satorra, 2000), for the restrictions K theta = 0
+restr <- cbind(diag(17)[c(1:3, 8, 9), ], -diag(17)[c(1:3, 8, 9), ])
+v_ml <- restr %*% block(ref[[1]]$bread, ref[[2]]$bread) %*% t(restr)
+v_rob <- restr %*% block(ref[[1]]$robust, ref[[2]]$robust) %*% t(restr)
+ug <- solve(v_ml, v_rob)
+scale_ref <- sum(diag(ug)) / 5
+a_ref <- sqrt(5 / sum(ug * t(ug)))
+results <- sapply(fits, function(x) {
+  trace_ug <- sum(diag(lavInspect(x[[1]], "ugamma")))
+  scaled <- lavTestLRT(x[[1]], x[[2]], method = "satorra.2000",
+                       scaled_shifted = FALSE)
+  shifted <- lavTestLRT(x[[1]], x[[2]], method = "satorra.2000")
+  diff_ref <- diff(scaled[, "Chisq"])
+  near(shifted[2, "Chisq diff"],
+       a_ref * diff_ref + 5 * (1 - a_ref * scale_ref), 0.05)
+  c(trace_ug, diff_ref / scaled[2, "Chisq diff"],
+    x[[1]]@test[[2]]$scaling.factor * x[[1]]@test[[1]]$df)
+})
+near(results[1, ] / trace_ref, c(1, 1), 0.02)
+near(results[2, ] / scale_ref, c(1, 1), 0.03)
+# the results do not depend on conditional.x, and the scaling factor of the
+# Yuan-Bentler test uses the same matrices
+near(results[, 1], results[, 2], 1e-3)
+near(results[1, ], results[3, ], 1e-3)
+# U is on the scale of the Gamma matrix
+fit <- fit_two(sub("group: a", "", sub("group: b.*", "", two1)),
+               Two[Two$g == "b", ])
+near(lavInspect(fit, "ufromugamma") %*% lavInspect(fit, "gamma"),
+     lavInspect(fit, "ugamma"), 1e-8)
+

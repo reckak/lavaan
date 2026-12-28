@@ -175,6 +175,32 @@ lav_test_scaled_label <- function(test = "satorra.bentler",
   }
 }
 
+# the units of Gamma and of the group weights in the UGamma computations
+#
+# two-level ML: the information matrices (of the model, and of the saturated
+# model) are expressed per cluster (see lav_model_info_group_w()), but Gamma_g
+# is n_g times the asymptotic variance matrix of the statistics, where n_g is
+# the number of observations; return Gamma_g in cluster units (J_g instead of
+# n_g), and the number of clusters instead of the number of observations; in
+# all the other cases, nothing changes
+lav_test_ug_units <- function(m_gamma = NULL, lavsamplestats = NULL,
+                              lavdata = NULL, lavmodel = NULL) {
+  nobs <- unlist(lavsamplestats@nobs)
+  ntotal <- lavsamplestats@ntotal
+  if (lavdata@nlevels > 1L &&
+      !lavmodel@estimator %in% c("WLS", "DWLS", "ULS")) {
+    nclusters <- vapply(lavdata@Lp, function(lp) {
+      as.numeric(lp$nclusters[[2]])
+    }, numeric(1L))
+    for (g in seq_along(m_gamma)) {
+      m_gamma[[g]] <- m_gamma[[g]] * nclusters[g] / nobs[g]
+    }
+    nobs <- nclusters
+    ntotal <- sum(nclusters)
+  }
+  list(m_gamma = m_gamma, nobs = nobs, ntotal = ntotal)
+}
+
 # stack the per-group ingredients for the 'assembled' (explicit) UGamma
 # computation: fg-weighted V blocks, Gamma_g / fg blocks (the
 # Cov(sqrt(ntotal) s_g) stacking convention -- see the SCALING CONVENTIONS

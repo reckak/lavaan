@@ -407,26 +407,33 @@ for (g in c("a", "b")) {
 stopifnot(identical(rownames(v)[c(1:4, 15:17)],
                     c("y1~1", "y1~x1", "y1~x2", "y2~1", "y3~~y3", "y1~1",
                       "y1~w1")))
-for (what in c("ugamma", "ufromugamma")) {
-  fails(lavInspect(fits[[1]], what), "not available (yet) for two-level models")
-}
+# U and Gamma: the eigenvalues of U Gamma do not depend on conditional.x
+fits <- lapply(c(TRUE, FALSE), function(condx) {
+  sem(two_groups, Demo, cluster = "cluster", group = "g",
+      group.label = c("a", "b"), conditional.x = condx, estimator = "MLR",
+      se = "none", information = "expected", baseline = FALSE)
+})
+df <- fitMeasures(fits[[1]], "df")
+v <- sapply(fits, function(fit) {
+  sort(Re(eigen(lavInspect(fit, "ugamma"))$values), decreasing = TRUE)[1:df]
+})
+near(v[, 1], v[, 2], 1e-3)
+stopifnot(identical(dim(lavInspect(fits[[1]], "ufromugamma")),
+                    dim(lavInspect(fits[[1]], "ugamma"))))
 # (satorra.2000 uses the same matrices)
-fit0 <- sem("level: 1
-               fw =~ y1 + y2 + y3
-               fw ~ x1
-             level: 2
-               fb =~ y1 + y2 + y3
-               fb ~ w1", Demo, cluster = "cluster", conditional.x = TRUE,
-            estimator = "MLR")
-fit1 <- sem("level: 1
-               fw =~ y1 + y2 + y3
-               fw ~ x1
-             level: 2
-               fb =~ a*y1 + a*y2 + y3
-               fb ~ w1", Demo, cluster = "cluster", conditional.x = TRUE,
-            estimator = "MLR")
-fails(lavTestLRT(fit0, fit1, method = "satorra.2000"),
-      "not available (yet) for two-level models")
+v <- sapply(c(TRUE, FALSE), function(condx) {
+  fits <- lapply(c("y1 + y2 + y3", "a*y1 + a*y2 + y3"), function(fb) {
+    sem(paste("level: 1
+                 fw =~ y1 + y2 + y3
+                 fw ~ x1
+               level: 2
+                 fb =~", fb, "
+                 fb ~ w1"), Demo, cluster = "cluster", conditional.x = condx,
+        estimator = "MLR")
+  })
+  lavTestLRT(fits[[1]], fits[[2]], method = "satorra.2000")[2, "Chisq diff"]
+})
+near(v[1], v[2], 1e-3 * v[2])
 
 # ordered variables: the names of the statistics (y4: within level only)
 Demo$o1 <- as.integer(Demo$y1 > 0)

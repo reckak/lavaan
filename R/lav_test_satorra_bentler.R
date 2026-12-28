@@ -62,14 +62,6 @@ lav_test_sb <- function(lavobject = NULL,
   if (length(lavh1) == 0L) {
     lavh1 <- NULL
   }
-  # two-level ML: Gamma is the one of the unconditional statistics, and the
-  # information matrices are not on the same scale (clusters, not observations)
-  if (lavmodel@multilevel && lavmodel@conditional.x &&
-      lavmodel@estimator == "ML") {
-    lav_msg_stop(gettext(
-      "the U and Gamma matrices of the robust test statistics are not
-       available (yet) for two-level models if conditional_x = TRUE."))
-  }
   npar <- lavmodel@nx.free
 
   # ug2.old.approach
@@ -171,6 +163,17 @@ lav_test_sb <- function(lavobject = NULL,
     }
     delta <- attr(m_e, "Delta")
     wls_v <- attr(m_e, "WLS.V")
+    # two-level ML: the expected information is computed without the
+    # information of the saturated model (and with the unconditional
+    # statistics if conditional.x = TRUE)
+    if (is.null(wls_v) && lavdata@nlevels > 1L) {
+      delta <- lav_model_delta(lavmodel = lavmodel)
+      wls_v <- lav_model_h1_info(
+        lavmodel = lavmodel, lavsamplestats = lavsamplestats,
+        lavdata = lavdata, lavimplied = lavimplied, lavh1 = lavh1,
+        lavoptions = lavoptions
+      )
+    }
   }
 
   # catch df == 0
@@ -188,14 +191,16 @@ lav_test_sb <- function(lavobject = NULL,
   if (is.null(m_gamma)) {
     # stored NACOV, else recompute with the fit-time settings
     if (!is.null(lavobject)) {
-      m_gamma <- lav_gamma_used(lavobject)
+      m_gamma <- lav_gamma_used(lavobject, at_implied = TRUE)
     } else {
       m_gamma <- lav_gamma_used(
         lavdata = lavdata,
         lavoptions = lavoptions,
         lavsamplestats = lavsamplestats,
         lavh1 = lavh1,
-        lavimplied = NULL
+        lavimplied = lavimplied,
+        lavmodel = lavmodel,
+        at_implied = TRUE
       )
     }
   }
@@ -206,6 +211,13 @@ lav_test_sb <- function(lavobject = NULL,
       m_gamma[[g]] <- m_gamma[[g]] / ng * (ng - 1L)
     }
   }
+
+  # two-level ML: Gamma in the units of the information matrices (clusters)
+  units <- lav_test_ug_units(
+    m_gamma = m_gamma, lavsamplestats = lavsamplestats,
+    lavdata = lavdata, lavmodel = lavmodel
+  )
+  m_gamma <- units$m_gamma
 
   # ngroups
   ngroups <- lavsamplestats@ngroups
@@ -225,7 +237,7 @@ lav_test_sb <- function(lavobject = NULL,
     # Gamma_g / fg: the Cov(sqrt(ntotal) s_g) stacking convention (see the
     # SCALING CONVENTIONS note in lav_samplestats_gamma.R)
     gamma_f <- lav_gamma_rescale_ntotal(m_gamma,
-      nobs = lavsamplestats@nobs, ntotal = lavsamplestats@ntotal
+      nobs = units$nobs, ntotal = units$ntotal
     )
     gamma_all <- lav_mat_bdiag(gamma_f)
     ug <- gamma_all
@@ -239,8 +251,8 @@ lav_test_sb <- function(lavobject = NULL,
     out <- lav_test_sb_trace_original(
       m_gamma = m_gamma,
       delta = delta, wls_v = wls_v, e_inv = e_inv,
-      ngroups = ngroups, nobs = lavsamplestats@nobs,
-      ntotal = lavsamplestats@ntotal, return_u = return_u || corrected_trace,
+      ngroups = ngroups, nobs = units$nobs,
+      ntotal = units$ntotal, return_u = return_u || corrected_trace,
       return_ugamma = return_ugamma,
       ug2_old_approach = ug2_old_approach,
       satterthwaite = satterthwaite,
@@ -250,8 +262,8 @@ lav_test_sb <- function(lavobject = NULL,
     out <- lav_test_sb_trace_complement(
       m_gamma = m_gamma,
       delta = delta, wls_v = wls_v, lavmodel = lavmodel,
-      ngroups = ngroups, nobs = lavsamplestats@nobs,
-      ntotal = lavsamplestats@ntotal,
+      ngroups = ngroups, nobs = units$nobs,
+      ntotal = units$ntotal,
       return_ugamma = return_ugamma,
       ug2_old_approach = ug2_old_approach,
       satterthwaite = satterthwaite
@@ -260,8 +272,8 @@ lav_test_sb <- function(lavobject = NULL,
     out <- lav_test_sb_trace_aba(
       m_gamma = m_gamma,
       m_delta = delta, wls_v = wls_v, e_inv = e_inv,
-      ngroups = ngroups, nobs = lavsamplestats@nobs,
-      ntotal = lavsamplestats@ntotal,
+      ngroups = ngroups, nobs = units$nobs,
+      ntotal = units$ntotal,
       return_ugamma = return_ugamma,
       ug2_old_approach = ug2_old_approach,
       satterthwaite = satterthwaite
@@ -492,6 +504,13 @@ lav_test_sb <- function(lavobject = NULL,
 
   if (return_u) {
     test_1$UfromUGamma <- out$UfromUGamma
+    # two-level ML: from clusters to observations, the units of the Gamma
+    # matrix of lavInspect()
+    if (units$ntotal != lavsamplestats@ntotal &&
+        is.matrix(out$UfromUGamma)) {
+      test_1$UfromUGamma <- out$UfromUGamma *
+        (units$ntotal / lavsamplestats@ntotal)
+    }
   }
 
   test_1
