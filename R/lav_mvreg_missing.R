@@ -637,6 +637,12 @@ lav_mvreg_mi_info_firstorder <- function(y = NULL,
 
   # handle clustering
   if (!is.null(cluster_idx)) {
+    # ignore the empty cases, also when counting the clusters
+    if (length(mp$empty.idx) > 0L) {
+      sc <- sc[-mp$empty.idx, , drop = FALSE]
+      cluster_idx <- cluster_idx[-mp$empty.idx]
+    }
+
     # take the sum within each cluster
     sc <- rowsum(sc, group = cluster_idx, reorder = FALSE, na.rm = TRUE)
 

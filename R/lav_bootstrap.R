@@ -537,15 +537,22 @@ lav_bootstrap_internal <- function(object = NULL,
         lavoptions = lavoptions_1
       )
     } else { # parametric! (using sign-invariant method for reproducibility)
+      # the new cases replace the non-empty cases: keep the covariates and
+      # the sampling weights of these cases
+      boot_idx_1 <- vector("list", length = lavdata_1@ngroups)
       for (g in 1:lavdata_1@ngroups) {
         data_x[[g]] <- lav_mvrnorm(
           n = lavdata_1@nobs[[g]],
           sigma_1 = sigma_hat[[g]],
           mu = mu_hat[[g]]
         )
+        boot_idx_1[[g]] <- setdiff(
+          seq_len(nrow(lavdata_1@X[[g]])), lavdata_1@Mp[[g]]$empty.idx
+        )
       }
       new_data <- lav_data_update(
         lavdata = lavdata_1, new_x = data_x,
+        boot_idx = boot_idx_1,
         lavoptions = lavoptions_1
       )
     }

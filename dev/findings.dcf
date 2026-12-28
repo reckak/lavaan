@@ -2295,6 +2295,20 @@ Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
 Upstream-PR: U34
 
+ID: N115
+Title: missing = "ml", sampling weights, and a case without any observed value: the
+  weights are shifted
+Type: wrong result
+Area: missing data
+Functions: lav_samp_from_data
+Impact: wrong estimates without a message, even if all the weights are 1 (a loading of
+  0.84 instead of 1.06)
+Trigger: missing = "ml", sampling.weights, a row with only missing values
+Repro: dev/repro/N115.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+
 ID: N116
 Title: start = <fit>, two levels: a parameter with the same name at both levels gets
   the default start value

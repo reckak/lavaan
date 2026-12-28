@@ -286,9 +286,9 @@ lav_parse_model_string_orig <- function(model_syntax = "",
     for (el in 1:(start_idx[1] - 1L)) {
       # not empty?
       if (nchar(model_simple[el]) > 0L) {
-        lav_msg_warn(gettextf("lavaan WARNING: no operator found in this
-                               syntax line: ", model_simple[el], "\n",
-                              "     This syntax line will be ignored!"))
+        lav_msg_warn(gettextf(
+          "No operator found in this syntax line: %s. This syntax line will be
+          ignored.", model_simple[el]))
       }
     }
   }
@@ -535,14 +535,12 @@ lav_parse_model_string_orig <- function(model_syntax = "",
     bad <- c("if", "else", "repeat", "while", "function", "for", "in")
     if (any(rhs_names %in% c(bad, "NA"))) { # "NA" added in 0.6-8
       lav_msg_stop(gettextf(
-        "Right hand side (rhs) of this formula:\n    ",
-        lhs, " ", op, " ", rhs,
-        "\n    contains either a reserved word (in R) ",
-        "or an illegal character: ",
-        dQuote(rhs_names[which(rhs_names %in% bad)[1]]),
-        "\n    See ?reserved for a list of reserved words in R",
-        "\n    Please use a variable name that is not a reserved word in R",
-        "\n    and use only characters, digits, or the dot symbol."
+        "The right hand side (rhs) of the formula %1$s contains either a
+        reserved word (in R) or an illegal character: %2$s. See ?reserved for a
+        list of reserved words in R. Please use a variable name that is not a
+        reserved word in R and use only characters, digits, or the dot symbol.",
+        dQuote(paste(lhs, op, rhs)),
+        dQuote(rhs_names[which(rhs_names %in% c(bad, "NA"))[1]])
       ))
     }
     # new in 0.6-6, check for rhs LABELS that are reserved names
@@ -551,14 +549,12 @@ lav_parse_model_string_orig <- function(model_syntax = "",
     rhs_labels <- gsub("\\*\\S*$", "", rhs_1)
     if (any(rhs_labels %in% bad)) {
       lav_msg_stop(gettextf(
-        "Right hand side (rhs) of this formula:\n    ",
-        lhs, " ", op, " ", rhs,
-        "\n    contains either a reserved word (in R) ",
-        "or an illegal character: ",
-        dQuote(rhs_names[which(rhs_labels %in% bad)[1]]),
-        "\n    See ?reserved for a list of reserved words in R",
-        "\n    Please use a variable name that is not a reserved word in R",
-        "\n    and use only characters, digits, or the dot symbol."
+        "The right hand side (rhs) of the formula %1$s contains either a
+        reserved word (in R) or an illegal character: %2$s. See ?reserved for a
+        list of reserved words in R. Please use a label that is not a
+        reserved word in R and use only characters, digits, or the dot symbol.",
+        dQuote(paste(lhs, op, rhs)),
+        dQuote(rhs_labels[which(rhs_labels %in% bad)[1]])
       ))
     }
     # new in 0.6-12: check for three-way interaction terms (which we do
@@ -919,7 +915,8 @@ lav_syntax_parse_rhs <- function(rhs, op = "") {
       rhs <- rhs[[2L]]
     } else {
       lav_msg_stop(gettextf(
-        "lavaan ERROR: I'm confused parsing this line: ", rhs, "\n"))
+        "This part of the model syntax can not be parsed: %s.",
+        paste(deparse(rhs), collapse = " ")))
     }
   }
 
@@ -1030,7 +1027,8 @@ lav_syntax_get_modifier <- function(mod) {
       cof[is.na(cof)] <- "" # catch 'NA' elements in a label
       list(label = cof)
     } else {
-      lav_msg_stop(gettextf("lavaan ERROR: can not parse modifier:", mod, "\n"))
+      lav_msg_stop(gettextf("Can not parse the modifier %s.",
+                            paste(deparse(mod), collapse = " ")))
     }
   } else {
     # unknown expression
@@ -1039,8 +1037,8 @@ lav_syntax_get_modifier <- function(mod) {
     cof <- try(eval(mod, envir = NULL, enclos = NULL), silent = TRUE)
     if (inherits(cof, "try-error")) {
       lav_msg_stop(gettextf(
-        "lavaan ERROR: evaluating modifier failed: ",
-        paste(as.character(mod)[[1]], "()*", sep = ""), "\n"
+        "Evaluating the modifier %s failed.",
+        paste(as.character(mod)[[1]], "()*", sep = "")
       ))
     } else if (is.numeric(cof)) {
       list(fixed = cof)
@@ -1048,8 +1046,8 @@ lav_syntax_get_modifier <- function(mod) {
       list(label = cof)
     } else {
       lav_msg_stop(gettextf(
-        "lavaan ERROR: can not parse modifier: ",
-        paste(as.character(mod)[[1]], "()*", sep = ""), "\n"
+        "Can not parse the modifier %s.",
+        paste(as.character(mod)[[1]], "()*", sep = "")
       ))
     }
   }

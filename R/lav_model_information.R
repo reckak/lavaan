@@ -867,16 +867,15 @@ lav_model_info_firstorder <- function(lavmodel = NULL,
 
     # >>>>>>>> HJ/MK PML CODE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 
-    wt <- lavdata@weights[[g]]
-    if (is.null(wt)) {
+    if (is.null(lavdata@weights[[g]])) {
       # (two-level ML: J_g / J, see lav_model_info_group_w())
       fg <- lav_model_info_group_w(
         lavsamplestats = lavsamplestats, lavdata = lavdata,
         lavmodel = lavmodel
       )[g]
     } else {
-      totalwt <- sum(unlist(lavdata@weights))
-      fg <- sum(wt) / totalwt
+      # (nobs = sum of the weights)
+      fg <- lavsamplestats@nobs[[g]] / lavsamplestats@ntotal
     }
 
     # >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
@@ -901,17 +900,13 @@ lav_model_info_firstorder <- function(lavmodel = NULL,
   information <- lav_model_info_group_sum(info_group)
 
   # NOTE: for MML and PML, we get 'total' information (instead of unit) divide
-  # by 'N' for MML and PML. For weighted sample, use the sum of weights
+  # by 'N' for MML and PML. For weighted sample, this is the sum of weights
   # instead of sample size
 
   # >>>>>>>> HJ/MK PML CODE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 
   if (lavmodel@estimator == "PML" || lavmodel@estimator == "MML") {
-    if (length(lavdata@sampling.weights) == 0) {
-      the_n <- lavsamplestats@ntotal
-    } else {
-      the_n <- sum(unlist(lavdata@weights))
-    }
+    the_n <- lavsamplestats@ntotal
     information <- information / the_n
     for (g in 1:lavsamplestats@ngroups) {
       b0_group[[g]] <- b0_group[[g]] / the_n

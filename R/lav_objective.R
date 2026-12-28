@@ -345,8 +345,12 @@ lav_model_objective_pml <- function(sigma_hat = NULL, # model-based var/cov/cor
     prop <- lavcache$bifreq / lavcache$nobs
     freq <- lavcache$bifreq
     if (!is.null(wt)) {
-      prop <- lavcache$sum_obs_weights_xixj_ab_vec / sum(wt)
       freq <- lavcache$sum_obs_weights_xixj_ab_vec
+      # like bifreq / nobs: the sum of the weights per pair of variables
+      # (without the cases with a missing value, or without any value)
+      prop <- freq / stats::ave(
+        freq, lavcache$idx_ab_of_xixj_ab$idx_pairs, FUN = sum
+      )
     }
 
     # >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>

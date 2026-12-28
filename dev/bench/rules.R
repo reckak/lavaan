@@ -275,6 +275,80 @@ rule_weights <- function(model, ..., test = FALSE, tolerance = 1e-4) {
   out
 }
 
+# cases without any observed item are ignored: the results are the same after
+# deleting them (also with weights and clusters)
+rule_empty <- function(model, data, items, ..., tolerance = 1e-4) {
+  d <- bench_data(data)
+  d$wt <- 0.5 + seq_len(nrow(d)) %% 3
+  d[seq(3, nrow(d), 40), items] <- NA
+  empty <- rowSums(!is.na(d[items])) == 0
+  a <- quiet_fit(model, d, ...)
+  b <- quiet_fit(model, d[!empty, ], ...)
+  out <- list(
+    estimates = check(apart(estimates(a), estimates(b)), tolerance),
+    tests = check(apart(all_tests(a), all_tests(b)), 1e-3),
+    n = check(lavInspect(a, "ntotal") - lavInspect(b, "ntotal"), 1e-6))
+  if (a@Model@estimator == "ML") {
+    out$`log-likelihood` <- check(logLik(a) - logLik(b), 1e-3)
+  }
+  if (lavInspect(a, "options")$se != "none") {
+    out$`standard errors` <- check(apart(estimates(a, "se"),
+                                         estimates(b, "se")), tolerance)
+  }
+  out
+}
+
+# the largest loglikelihood of the normal distribution (saturated model) with
+# missing values, by the EM algorithm; also if two variables are never observed
+# together
+saturated_logl <- function(y) {
+  y <- as.matrix(y)
+  y <- y[rowSums(!is.na(y)) > 0, ]
+  id <- apply(1 * !is.na(y), 1, paste, collapse = "")
+  mu <- colMeans(y, na.rm = TRUE)
+  sigma <- diag(apply(y, 2, var, na.rm = TRUE))
+  old <- -Inf
+  for (i in 1:5000) {
+    full <- y
+    extra <- 0 * sigma
+    logl <- 0
+    for (rows in split(seq_len(nrow(y)), id)) {
+      o <- !is.na(y[rows[1], ])
+      s <- sigma[o, o, drop = FALSE]
+      r <- sweep(y[rows, o, drop = FALSE], 2, mu[o])
+      logl <- logl - 0.5 * sum((r %*% solve(s)) * r) - 0.5 * length(rows) *
+        (sum(o) * log(2 * pi) + log(det(s)))
+      if (all(o)) next
+      b <- sigma[!o, o, drop = FALSE] %*% solve(s)
+      full[rows, !o] <- sweep(r %*% t(b), 2, mu[!o], "+")
+      extra[!o, !o] <- extra[!o, !o] + length(rows) *
+        (sigma[!o, !o] - b %*% sigma[o, !o, drop = FALSE])
+    }
+    if (logl - old < 1e-8) break
+    old <- logl
+    mu <- colMeans(full)
+    sigma <- (crossprod(sweep(full, 2, mu)) + extra) / nrow(y)
+  }
+  logl
+}
+
+# y1 and y2 are never observed together: the loglikelihood of the saturated
+# model, and the chi-square, in one or several groups. strong: y1 and y2 have a
+# strong relation with the other items (a covariance of 0 is then impossible)
+rule_coverage <- function(items, ..., strong = FALSE, tolerance = 1e-3) {
+  d <- bench_data("one")
+  if (strong) for (v in items) d[[v]] <- d$y1 + 0.4 * d[[v]] + d$y4
+  odd <- seq_len(nrow(d)) %% 4 < 2
+  d[odd, items[1]] <- NA
+  d[!odd, items[2]] <- NA
+  fit <- quiet_fit(paste("f =~", paste(items, collapse = " + ")), d, ...)
+  groups <- if (fit@Data@ngroups > 1) split(d[items], d$g) else list(d[items])
+  h1 <- sum(vapply(groups, saturated_logl, 0))
+  m <- fitMeasures(fit, c("logl", "unrestricted.logl", "chisq"))
+  list(saturated = check(m[[2]] - h1, tolerance),
+       `chi-square` = check(m[[3]] - 2 * (h1 - m[[1]]), 2 * tolerance))
+}
+
 # all test statistics of a fitted model, also the scaled ones
 all_tests <- function(fit) {
   unlist(lapply(lavInspect(fit, "test"), function(t) t[c("stat", "df")]))
@@ -400,6 +474,12 @@ rule_groups <- function(model, data, labels = c("b", "a"), ...) {
   scores <- function(f) lapply(seq_len(lavInspect(f, "nlevels")), function(l) {
     lavPredict(f, level = l)
   })
+  # (the loglikelihood of the model and of the saturated model)
+  logl <- function(f) {
+    m <- fitMeasures(f)
+    m[names(m) %in% c("logl", "unrestricted.logl")]
+  }
+  logl_diff <- logl(a) - logl(s[[1]]) - logl(s[[2]])
   joint <- scores(a)
   apart_scores <- unlist(lapply(1:2, function(g) {
     own <- scores(s[[g]])
@@ -412,6 +492,7 @@ rule_groups <- function(model, data, labels = c("b", "a"), ...) {
                                  1e-3),
        `chi-square` = check(apart(chisq(a), chisq(s[[1]]) + chisq(s[[2]])),
                             1e-3),
+       `log-likelihood` = check(max(0, abs(logl_diff)), 1e-2),
        scores = check(apart_scores, 1e-2))
 }
 
@@ -779,6 +860,36 @@ rule_cases <- function() {
   add("frequency.mixedPML", FALSE, "rule_frequency",
       "f1 =~ u1 + y2 + u3 + y4", estimator = "PML",
       ordered = c("u1", "u3"), baseline = FALSE)
+  # two items that are never observed together
+  five <- paste0("y", 1:5)
+  add("coverage.FIML", FALSE, "rule_coverage", five, missing = "ml")
+  add("coverage.FIML.x", FALSE, "rule_coverage", five, missing = "ml.x")
+  add("coverage.strong", FALSE, "rule_coverage", five, missing = "ml",
+      strong = TRUE)
+  add("coverage.groups", TRUE, "rule_coverage", five, missing = "ml.x",
+      group = "g")
+  # cases without items
+  y4 <- paste0("y", 1:4)
+  f4 <- "f =~ y1 + y2 + y3 + y4"
+  for (g in list(NULL, "g")) {
+    end <- if (is.null(g)) "" else ".groups"
+    add(paste0("empty.FIML", end), is.null(g), "rule_empty", f4,
+        "one_missing", y4, missing = "ml", sampling.weights = "wt", group = g)
+    add(paste0("empty.cluster", end), FALSE, "rule_empty", f4,
+        "one_missing", y4, missing = "ml", cluster = "id", group = g)
+    add(paste0("empty.two.stage", end), FALSE, "rule_empty", f4,
+        "one_missing", y4, missing = "robust.two.stage", group = g,
+        sampling.weights = "wt")
+  }
+  add("empty.condx", FALSE, "rule_empty", paste(f4, "\n f ~ x"),
+      "one_missing", y4, missing = "ml", sampling.weights = "wt",
+      conditional.x = TRUE)
+  add("empty.PML", FALSE, "rule_empty", "f =~ u1 + u2 + u3 + u4", "one",
+      paste0("u", 1:4), missing = "pairwise", sampling.weights = "wt",
+      ordered = paste0("u", 1:4), estimator = "PML")
+  add("empty.two", FALSE, "rule_empty", two[["two"]], "two_missing",
+      y4, missing = "ml", sampling.weights = "wt",
+      cluster = "id", se = "none", baseline = FALSE, tolerance = 1e-3)
   # tests
   add("origin.PML", FALSE, "rule_origin", u[["direct1"]], "one",
       c("x", "z"), estimator = "PML", ordered = paste0("u", 1:3),
@@ -844,6 +955,15 @@ rule_cases <- function() {
       cluster = "id", fixed.x = FALSE)
   add("groups.two.different.fixed", FALSE, "rule_groups", mixed, "two",
       cluster = "id")
+  add("groups.two.fiml", FALSE, "rule_groups", two[["two"]], "two_missing",
+      cluster = "id", missing = "ml", h1.missing.method = "fiml")
+  # one of the groups has no covariate
+  cfa <- sub("\nf1 ~.*", "", one[["mimic"]])
+  add("groups.no_x", TRUE, "rule_groups", c(cfa, one[["mimic"]]), "one")
+  add("groups.no_x.condx", FALSE, "rule_groups", c(cfa, one[["mimic"]]), "one",
+      conditional.x = TRUE)
+  add("groups.no_x.FIML", FALSE, "rule_groups", c(cfa, one[["mimic"]]),
+      "one_missing", missing = "ml", conditional.x = TRUE)
   # labels of the groups in the syntax
   blocks <- c(b = "f =~ y1 + y2 + y3\ny1 ~~ 0.7*y1\nf ~ x",
               a = "f =~ y1 + y2 + y3\ny1 ~~ 0.3*y1\nf ~ z")

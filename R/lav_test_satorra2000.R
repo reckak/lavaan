@@ -259,7 +259,7 @@ lav_test_meat_schur <- function(object, model_idx = integer(0L),
             lavmodel = lavmodel
           )[g]
         } else {
-          fg <- sum(wt) / sum(unlist(lavdata@weights))
+          fg <- lavsamplestats@nobs[[g]] / lavsamplestats@ntotal
         }
         # exploit the sparsity of Delta before postmultiplying with C (which
         # is not sparse)

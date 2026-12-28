@@ -170,7 +170,7 @@ write a slot.
 |---|---|---|
 | complete, one level | copy of @SampleStats | `lav_mvn_h1_loglik_samp()` (R/lav_mvnorm_h1.R) |
 | missing "ml" | @SampleStats@missing.h1 | `lav_mvn_mi_loglik_samp()`; conditional.x `lav_mvreg_mi_loglik_samp()` |
-| missing with zero coverage | `lav_mvn_mi_h1_est_moments_chol()` (fits a saturated Cholesky model through `lavaan()`) | same |
+| missing with zero coverage | `lav_mvn_mi_h1_est_moments_chol()` (fits a saturated Cholesky model of one group through `lavaan()`; the EM estimates if their loglikelihood is larger) | same; the chi-square is computed from the two loglikelihoods, not from the objective |
 | two-level complete | `lav_mvn_cl_em_sat()` (R/lav_mvnorm_cluster.R) | from the EM; `lav_mvn_cl_sat_refine()` continues with nlminb() if this is not the maximum |
 | two-level missing | `lav_mvn_cl_mi_em_sat()` (R/lav_mvnorm_cluster_missing.R); h1.missing.method = "fiml": `lav_pt_unrestricted_chol()` + `lavaan()` | from the EM / fit |
 | two-level categorical | `lav_samp_wls_2l_cat()` | - |
@@ -354,7 +354,7 @@ Other: scores `lavScores()` -> `lav_sc()` -> `lav_sc_ml()`, `lav_sc_ml_2l()`, `l
 | `lav_model_vcov()` | vcov = nvcov / n; n = ntotal (ML, PML, FML, MML with "normal"; MML is always "normal"), number of clusters (two-level), else ntotal - ngroups (wishart, GLS, WLS family) |
 | `lav_inspect_ntotal()` | ntotal for ML / PML / FML / MML / catML with "normal", else ntotal - ngroups; used for RMSEA etc. |
 | `lav_test_browne()` | nobs - 1, except ML with "normal" (nobs) |
-| nobs[[g]] | without weights the number of non-empty cases; with weights the sum of the weights. ntotal = sum over g. nobs[[g]] / ntotal is the group weight. Two-level information is weighted by clusters: `lav_model_info_group_w()` |
+| nobs[[g]] | without weights the number of non-empty cases; with weights the sum of the weights of these cases (`lav_data_sum_wt()`; the empty cases keep their row in @X and their weight). ntotal = sum over g. nobs[[g]] / ntotal is the group weight. Two-level information is weighted by clusters: `lav_model_info_group_w()` |
 
 ### Scale of the objective function (per case)
 

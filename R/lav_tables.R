@@ -129,8 +129,8 @@ lavTables <- function(object,                         # nolint
         lavobject = lavobject
       )
     } else {
-      lav_msg_warn(gettext("output option `%s' is not available; ignored.",
-                           output))
+      lav_msg_warn(gettextf("output option `%s' is not available; ignored.",
+                            output))
     }
   }
 

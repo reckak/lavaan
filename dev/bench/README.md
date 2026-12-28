@@ -23,8 +23,8 @@ official version moves.
 |---|---|---|---|
 | [cases.R](cases.R) | 222 fitted models: 23 one-level and 10 two-level models with 49 settings (estimators, missing values, weights, clusters, covariates, groups) | 99 | all outputs are the same in two versions |
 | [scores.R](scores.R) | 372 models with known parameters for `lavPredict()`: a grid of structures and types of items, awkward parameters, random models | 25 | the scores (EBM, ML, EAP) are the same; the EBM scores of eight cases are those of [reference.R](reference.R) |
-| [rules.R](rules.R) | 136 checks with an independent computation or a rule | 44 | the result is right |
-| `../repro/` | 151 examples of known bugs | 0 | the bug does not show |
+| [rules.R](rules.R) | 161 checks with an independent computation or a rule | 48 | the result is right |
+| `../repro/` | 152 examples of known bugs | 0 | the bug does not show |
 
 [data.R](data.R) simulates the data, and [outputs.R](outputs.R) collects the
 results of a model: estimates, standard errors, tests, fit measures, implied and
@@ -38,6 +38,8 @@ standard errors, predictions, reliabilities, distances, warnings and errors.
 | `likelihood.*` | the log-likelihood from the model matrices and the raw data (one level, missing values, groups, clusters as one normal vector), and the standard errors from its numerical derivatives |
 | `scores.*` | the factor scores as conditional expectations, one and two levels |
 | `weights.*` | integer weights = replicated rows |
+| `empty.*` | cases without any observed item = the data without these cases |
+| `coverage.*` | two items that are never observed together: the saturated model by an own EM algorithm |
 | `condx.*` | ML: `conditional.x = TRUE` = `FALSE` |
 | `units.*` | other units of the variables: the same chi-square and standardized solution |
 | `order.*` | another order of rows and columns changes nothing |

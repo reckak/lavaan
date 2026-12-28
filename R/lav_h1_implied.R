@@ -33,8 +33,22 @@ lav_h1_implied_logl <- function(lavdata = NULL,
             implied$res.int[[g]] <- lavsamplestats@missing.h1[[g]]$res.int
             implied$res.slopes[[g]] <-
               lavsamplestats@missing.h1[[g]]$res.slopes
+          } else if (lav_data_zero_coverage(lavdata, g)) {
+            # partition the joint moments of y and x
+            out <- lav_mvn_mi_h1_est_moments_chol(
+              lavdata = lavdata, lavsamplestats = lavsamplestats,
+              lavoptions = lavoptions, group = g)
+            x_idx <- lavsamplestats@x.idx[[g]]
+            slopes <- t(solve(
+              out$Sigma[x_idx, x_idx, drop = FALSE],
+              out$Sigma[x_idx, -x_idx, drop = FALSE]
+            ))
+            implied$res.cov[[g]] <- out$Sigma[-x_idx, -x_idx, drop = FALSE] -
+              slopes %*% out$Sigma[x_idx, -x_idx, drop = FALSE]
+            implied$res.int[[g]] <-
+              out$Mu[-x_idx] - drop(slopes %*% out$Mu[x_idx])
+            implied$res.slopes[[g]] <- slopes
           }
-          # else: zero coverage; keep the pairwise-based sample statistics
         }
       } else {
         implied <- list(
@@ -46,8 +60,7 @@ lav_h1_implied_logl <- function(lavdata = NULL,
         # insert ML estimates
         for (g in 1:lavdata@ngroups) {
           # zero coverage?
-          if (any(lav_mat_vech(lavdata@Mp[[g]]$coverage,
-                                  diagonal = FALSE) == 0L)) {
+          if (lav_data_zero_coverage(lavdata, g)) {
             out <- lav_mvn_mi_h1_est_moments_chol(
               lavdata = lavdata, lavsamplestats = lavsamplestats,
               lavoptions = lavoptions, group = g)
@@ -210,9 +223,18 @@ lav_h1_implied_logl <- function(lavdata = NULL,
         #                 lavpartable$lhs == lavpartable$rhs)
         # lavpartable$lower[var.idx] <- 1e-05
 
-        lavpartable <- lav_pt_unrestricted_chol(
-          lavdata = lavdata,
-          lavoptions = lavoptions, lavpta = lavpta
+        # only for this group
+        lavdata_g <- lav_data_select_group(lavdata, g)
+        lavsamplestats_g <- lav_samp_select_group(lavsamplestats, g)
+        lavpta_g <- lavpta
+        if (!is.null(lavpta)) {
+          lavpta_g$vnames$ov <-
+            lavpta$vnames$ov[(g - 1L) * nlevels + seq_len(nlevels)]
+        }
+
+        lavpartable_g <- lav_pt_unrestricted_chol(
+          lavdata = lavdata_g,
+          lavoptions = lavoptions, lavpta = lavpta_g
         )
 
         lavoptions2 <- lavoptions
@@ -235,10 +257,10 @@ lav_h1_implied_logl <- function(lavdata = NULL,
         # FIT <- lavaan(lavpartable, slot_options = lavoptions2,
         #          slot_sample_stats = lavsamplestats,
         #          slot_data = lavdata, sloth1 = lavh1)
-        fit <- lavaan(lavpartable,
+        fit <- lavaan(lavpartable_g,
           slot_options = lavoptions2,
-          slot_sample_stats = lavsamplestats,
-          slot_data = lavdata,
+          slot_sample_stats = lavsamplestats_g,
+          slot_data = lavdata_g,
           warn = FALSE
         )
         out_1 <- list(

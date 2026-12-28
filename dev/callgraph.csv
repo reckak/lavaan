@@ -770,6 +770,7 @@ lav_data_full,lav_data_cl_weights,call,lav_data.R,lav_data.R
 lav_data_full,lav_data_mi_patterns,call,lav_data.R,lav_data_patterns.R
 lav_data_full,lav_data_resp_patterns,call,lav_data.R,lav_data_patterns.R
 lav_data_full,lav_data_std_x,call,lav_data.R,lav_data.R
+lav_data_full,lav_data_sum_wt,call,lav_data.R,lav_data.R
 lav_data_full,lav_dataframe_vartable,call,lav_data.R,lav_dataframe.R
 lav_data_full,lav_mat_vech,call,lav_data.R,lav_matrix.R
 lav_data_full,lav_msg_stop,call,lav_data.R,lav_msg.R
@@ -836,6 +837,7 @@ lav_data_valemaurelli1983,lav_debug,call,lav_data_simulate.R,lav_options_default
 lav_data_valemaurelli1983,lav_msg_stop,call,lav_data_simulate.R,lav_msg.R
 lav_data_valemaurelli1983,lav_msg_warn,call,lav_data_simulate.R,lav_msg.R
 lav_data_valemaurelli1983,lav_mvrnorm,call,lav_data_simulate.R,lav_utils.R
+lav_data_zero_coverage,lav_mat_vech,call,lav_data_patterns.R,lav_matrix.R
 lav_deprecated,lav_msg_fun_name,call,lav_msg.R,lav_msg.R
 lav_deriv_cov2cor,lav_mat_diag_idx,call,lav_func_deriv.R,lav_matrix.R
 lav_deriv_cov2cor,lav_mat_diagh_idx,call,lav_func_deriv.R,lav_matrix.R
@@ -1141,8 +1143,9 @@ lav_graph_topological_sort,lav_msg_warn,call,lav_graph.R,lav_msg.R
 lav_group_order,lav_graph_topological_mat,call,lav_plotinfo_positions.R,lav_graph.R
 lav_groups_order,lav_graph_topological_mat,call,lav_plotinfo_positions.R,lav_graph.R
 lav_groups_order,lav_groups_mat,call,lav_plotinfo_positions.R,lav_plotinfo_positions.R
+lav_h1_implied_logl,lav_data_select_group,call,lav_h1_implied.R,lav_data_update.R
+lav_h1_implied_logl,lav_data_zero_coverage,call,lav_h1_implied.R,lav_data_patterns.R
 lav_h1_implied_logl,lav_h1_logl,call,lav_h1_implied.R,lav_h1_logl.R
-lav_h1_implied_logl,lav_mat_vech,call,lav_h1_implied.R,lav_matrix.R
 lav_h1_implied_logl,lav_msg_stop,call,lav_h1_implied.R,lav_msg.R
 lav_h1_implied_logl,lav_msg_view,call,lav_h1_implied.R,lav_msg.R
 lav_h1_implied_logl,lav_msg_warn,call,lav_h1_implied.R,lav_msg.R
@@ -1152,6 +1155,7 @@ lav_h1_implied_logl,lav_mvn_mi_h1_est_moments_chol,call,lav_h1_implied.R,lav_mvn
 lav_h1_implied_logl,lav_pt_attributes,call,lav_h1_implied.R,lav_partable_attributes.R
 lav_h1_implied_logl,lav_pt_set_cache,call,lav_h1_implied.R,lav_partable_cache.R
 lav_h1_implied_logl,lav_pt_unrestricted_chol,call,lav_h1_implied.R,lav_partable_unrestricted.R
+lav_h1_implied_logl,lav_samp_select_group,call,lav_h1_implied.R,lav_samplestats.R
 lav_h1_implied_logl,lav_samp_wls_2l_cat,call,lav_h1_implied.R,lav_samplestats_wls_2l_cat.R
 lav_h1_implied_logl,lav_verbose,call,lav_h1_implied.R,lav_options_default.R
 lav_h1_implied_logl,lavaan,call,lav_h1_implied.R,xxx_lavaan.R
@@ -2542,6 +2546,7 @@ lav_model_sigma,lav_model_sigma_extra,call,lav_model_compute.R,lav_model_compute
 lav_model_sigma,lav_msg_stop,call,lav_model_compute.R,lav_msg.R
 lav_model_sigma,lav_ram_sigmahat,call,lav_model_compute.R,lav_representation_ram.R
 lav_model_test,lav_bootstrap_internal,call,lav_test.R,lav_bootstrap.R
+lav_model_test,lav_data_zero_coverage,call,lav_test.R,lav_data_patterns.R
 lav_model_test,lav_msg_warn,call,lav_test.R,lav_msg.R
 lav_model_test,lav_pml_plrt,name,lav_test.R,lav_pml_plrt.R
 lav_model_test,lav_pml_plrt2,name,lav_test.R,lav_pml_plrt2.R
@@ -3020,7 +3025,14 @@ lav_mvn_mi_h1_est_moments,lav_mvn_mi_joint_setup,call,lav_mvnorm_missing_h1.R,la
 lav_mvn_mi_h1_est_moments,lav_mvn_mi_loglik_samp,call,lav_mvnorm_missing_h1.R,lav_mvnorm_missing.R
 lav_mvn_mi_h1_est_moments,lav_samp_mi_patterns,call,lav_mvnorm_missing_h1.R,lav_samplestats.R
 lav_mvn_mi_h1_est_moments,lav_verbose,call,lav_mvnorm_missing_h1.R,lav_options_default.R
+lav_mvn_mi_h1_est_moments_chol,lav_data_mi_patterns,call,lav_mvnorm_missing_h1.R,lav_data_patterns.R
+lav_mvn_mi_h1_est_moments_chol,lav_data_select_group,call,lav_mvnorm_missing_h1.R,lav_data_update.R
+lav_mvn_mi_h1_est_moments_chol,lav_mvn_mi_h1_est_moments,call,lav_mvnorm_missing_h1.R,lav_mvnorm_missing_h1.R
+lav_mvn_mi_h1_est_moments_chol,lav_mvn_mi_loglik_samp,call,lav_mvnorm_missing_h1.R,lav_mvnorm_missing.R
 lav_mvn_mi_h1_est_moments_chol,lav_pt_unrestricted_chol,call,lav_mvnorm_missing_h1.R,lav_partable_unrestricted.R
+lav_mvn_mi_h1_est_moments_chol,lav_samp_mi_patterns,call,lav_mvnorm_missing_h1.R,lav_samplestats.R
+lav_mvn_mi_h1_est_moments_chol,lav_samp_select_group,call,lav_mvnorm_missing_h1.R,lav_samplestats.R
+lav_mvn_mi_h1_est_moments_chol,lav_warn,call,lav_mvnorm_missing_h1.R,lav_options_default.R
 lav_mvn_mi_h1_est_moments_chol,lavaan,call,lav_mvnorm_missing_h1.R,xxx_lavaan.R
 lav_mvn_mi_h1_omega_sw,lav_data_mi_patterns,call,lav_mvnorm_missing_h1.R,lav_data_patterns.R
 lav_mvn_mi_h1_omega_sw,lav_mat_sym_inverse,call,lav_mvnorm_missing_h1.R,lav_matrix.R
@@ -3341,6 +3353,7 @@ lav_object_fit_by_level,lav_msg_warn,call,lav_fit_by_level.R,lav_msg.R
 lav_object_fit_by_level,lav_pt_df,call,lav_fit_by_level.R,lav_partable_utils.R
 lav_object_fit_by_level,lav_pt_partial_saturation,call,lav_fit_by_level.R,lav_fit_by_level.R
 lav_object_fit_by_level,lavaan,call,lav_fit_by_level.R,xxx_lavaan.R
+lav_object_gamma,lav_data_cl_nused,call,lav_samplestats_gamma.R,lav_data.R
 lav_object_gamma,lav_gamma_recipe,call,lav_samplestats_gamma.R,lav_samplestats_gamma_recipe.R
 lav_object_gamma,lav_gamma_recipe_cor_idx,call,lav_samplestats_gamma.R,lav_samplestats_gamma_recipe.R
 lav_object_gamma,lav_mat_bdiag,call,lav_samplestats_gamma.R,lav_matrix.R
@@ -4866,8 +4879,11 @@ lav_samp_cl_patterns,lav_msg_stop,call,lav_samplestats.R,lav_msg.R
 lav_samp_cl_patterns,lav_msg_warn,call,lav_samplestats.R,lav_msg.R
 lav_samp_cl_patterns,lav_mvn_h1_loglik_samp,call,lav_samplestats.R,lav_mvnorm_h1.R
 lav_samp_cl_patterns,lav_samp_cl_loglik_x_mi,call,lav_samplestats.R,lav_samplestats.R
+lav_samp_condx_no_x,lav_samp_mi_patterns_res,call,lav_samplestats.R,lav_mvreg_missing.R
 lav_samp_from_data,lav_cov2cor_partial,call,lav_samplestats.R,lav_matrix.R
 lav_samp_from_data,lav_cov_huber,call,lav_samplestats.R,lav_samplestats_robust.R
+lav_samp_from_data,lav_data_cl_nused,call,lav_samplestats.R,lav_data.R
+lav_samp_from_data,lav_data_sum_wt,call,lav_samplestats.R,lav_data.R
 lav_samp_from_data,lav_debug,call,lav_samplestats.R,lav_options_default.R
 lav_samp_from_data,lav_gamma_recipe,call,lav_samplestats.R,lav_samplestats_gamma_recipe.R
 lav_samp_from_data,lav_gamma_recipe_cor_idx,call,lav_samplestats.R,lav_samplestats_gamma_recipe.R
@@ -4882,6 +4898,7 @@ lav_samp_from_data,lav_mvn_mi_h1_omega_sw,call,lav_samplestats.R,lav_mvnorm_miss
 lav_samp_from_data,lav_mvnorm_missing_information_observed_samplestats,call,lav_samplestats.R,lav_mvnorm_missing.R
 lav_samp_from_data,lav_mvreg_mi_loglik_samp,call,lav_samplestats.R,lav_mvreg_missing.R
 lav_samp_from_data,lav_samp_cl_patterns,call,lav_samplestats.R,lav_samplestats.R
+lav_samp_from_data,lav_samp_condx_no_x,call,lav_samplestats.R,lav_samplestats.R
 lav_samp_from_data,lav_samp_cov_wt_pairwise,call,lav_samplestats.R,lav_samplestats.R
 lav_samp_from_data,lav_samp_gamma,call,lav_samplestats.R,lav_samplestats_gamma.R
 lav_samp_from_data,lav_samp_gamma_nt,call,lav_samplestats.R,lav_samplestats_gamma.R
@@ -4903,6 +4920,7 @@ lav_samp_from_moments,lav_msg_stop,call,lav_samplestats.R,lav_msg.R
 lav_samp_from_moments,lav_msg_view,call,lav_samplestats.R,lav_msg.R
 lav_samp_from_moments,lav_msg_warn,call,lav_samplestats.R,lav_msg.R
 lav_samp_from_moments,lav_samp_align_by_names,call,lav_samplestats.R,lav_samplestats.R
+lav_samp_from_moments,lav_samp_condx_no_x,call,lav_samplestats.R,lav_samplestats.R
 lav_samp_from_moments,lav_samp_gamma_nt,call,lav_samplestats.R,lav_samplestats_gamma.R
 lav_samp_from_moments,lav_samp_icov,call,lav_samplestats.R,lav_samplestats_icov.R
 lav_samp_from_moments,lav_samp_partial_cor_gamma_nt,call,lav_samplestats.R,lav_samplestats_gamma.R
