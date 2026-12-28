@@ -164,6 +164,19 @@ large <- quiet(fit_1(two_level("fw =~ y1 + y2 + y3 + y4", sat_4), Sing,
 stopifnot(fitMeasures(large, "logl") > fitMeasures(small, "logl") - 1e-04,
           quiet(lavTestLRT(small, large))[2, "Chisq diff"] >= 0)
 
+# the (scaled) test statistic of a single level is that of the model where the
+# other level is saturated
+within <- "fw =~ y1 + y2 + y3 \n y1 ~~ 0.5*y1"
+between <- "fb =~ y1 + y2 + y3 \n y1 ~~ 0.05*y1"
+measures <- c("chisq", "df", "chisq.scaled", "chisq.scaling.factor")
+fit <- sem(two_level(within, between), Data, cluster = "cluster",
+           estimator = "MLR")
+own <- list(two_level(within, saturated), two_level(saturated, between))
+for (level in 1:2) {
+  near(fitMeasures(fit, measures, level = level),
+       fitMeasures(fit_1(own[[level]], estimator = "MLR"), measures), 1e-03)
+}
+
 ## ordered variables: lavInspect() and lavResiduals() -----------------------
 
 # the element of a vector of statistics of one group with this name (the
