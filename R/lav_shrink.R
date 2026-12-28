@@ -283,7 +283,7 @@ lav_shrink_blocks <- function(lavpartable = NULL, ov_names = character(0L),
   block <- integer(length(ov_names))
   rows <- which(lavpartable$op == "=~" & lavpartable$rhs %in% ov_names)
   if (!is.null(lavpartable$group)) {
-    rows <- rows[lavpartable$group[rows] == group]
+    rows <- rows[lav_pt_group_idx(lavpartable)[rows] == group]
   }
   lv_names <- unique(lavpartable$lhs[rows])
   for (f in seq_along(lv_names)) {

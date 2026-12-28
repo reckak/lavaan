@@ -195,6 +195,28 @@ lavaan <- function(
     aux <- temp$aux
   }
 
+  # ------------ group blocks: use the order of the groups in the data ----
+  if (is.null(slot_par_table)) {
+    group_label <- dotdotdot[["group.label", exact = TRUE]]
+    if (is.null(group_label) && !is.null(slot_options)) {
+      group_label <- slot_options$group.label
+    }
+    flat_model_orig <- flat_model
+    flat_model <- lav_step01_ovnames_grouporder(
+      flat_model  = flat_model,
+      group_label = lav_step01_ovnames_grouplabel(
+        data        = data,
+        group       = group,
+        group_label = group_label,
+        sample_cov  = sample_cov,
+        slot_data   = slot_data
+      )
+    )
+    if (inherits(model, "lavaan") && !identical(flat_model, flat_model_orig)) {
+      model <- flat_model
+    }
+  }
+
   # ------------ ov.names 1b ----- handle 'old way' for composites -------
   if (!is.null(dotdotdot[["composites", exact = TRUE]]) &&
      !dotdotdot[["composites", exact = TRUE]] &&

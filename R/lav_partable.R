@@ -529,7 +529,9 @@ lav_model_pt  <- function(
         text = tmp_list[[block_lhs]], what = integer(),
         quiet = TRUE
       ), silent = TRUE)
-      if (inherits(tmp, "integer")) {
+      # (zero is not the number of a group: it is used for the constraints)
+      if (inherits(tmp, "integer") &&
+          (block_lhs != "group" || isTRUE(all(tmp > 0L)))) {
         tmp_list[[block_lhs]] <- tmp
       }
     }
@@ -626,23 +628,25 @@ lav_model_pt  <- function(
     # FIXME: not tested with > 2 levels
     ov_names <- lav_pt_vnames(tmp_list, "ov") ## all names
     level_values <- lav_pt_level_values(tmp_list)
-    other_names <- tmp_list$lhs[tmp_list$op == "~1" &
+    # (of the same group: the variables per level may differ across groups)
+    group_idx <- lav_pt_group_idx(tmp_list)
+    other_names <- paste(group_idx, tmp_list$lhs)[tmp_list$op == "~1" &
       tmp_list$level %in% level_values[-1L] &
       tmp_list$lhs %in% ov_names]
     fix_names_idx <- which(tmp_list$op == "~1" &
       tmp_list$level %in% level_values[1L] &
-      tmp_list$lhs %in% other_names)
+      paste(group_idx, tmp_list$lhs) %in% other_names)
     if (length(fix_names_idx) > 0L) {
       tmp_list$free[fix_names_idx] <- 0L
       tmp_list$ustart[fix_names_idx] <- 0
       # conditional.x = TRUE, a covariate that is part of both levels: if it is
       # regressed on the level-1 covariates, this is the residual intercept (the
       # mean is zero), see lav_start()
-      split_x <- unique(tmp_list$lhs[tmp_list$op == "~" &
+      split_x <- unique(paste(group_idx, tmp_list$lhs)[tmp_list$op == "~" &
         tmp_list$exo == 1L & tmp_list$free == 0L &
         tmp_list$level %in% level_values[1L]])
       split_idx <- fix_names_idx[tmp_list$exo[fix_names_idx] == 1L &
-        tmp_list$lhs[fix_names_idx] %in% split_x]
+        paste(group_idx, tmp_list$lhs)[fix_names_idx] %in% split_x]
       tmp_list$ustart[split_idx] <- as.numeric(NA)
     }
   }

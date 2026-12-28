@@ -101,9 +101,10 @@ lav_hc1_factor <- function(n = 0L, npar = 0L) {
 lav_hc_equations <- function(lavpartable = NULL, ngroups = 1L) {
   pt <- lavpartable
   free_idx <- pt$free
-  grp <- pt$group
-  if (is.null(grp) || ngroups == 1L) {
-    grp <- rep.int(1L, length(pt$lhs))
+  grp <- if (is.null(pt$group) || ngroups == 1L) {
+    rep.int(1L, length(pt$lhs))
+  } else {
+    lav_pt_group_idx(pt)
   }
   out <- vector("list", ngroups)
   for (g in seq_len(ngroups)) {

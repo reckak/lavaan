@@ -341,7 +341,8 @@ lav_sam_step1 <- function(cmd = "sem", mm_list = NULL, mm_args = list(),
     # (under conditional.x, lavData keeps the exogenous covariates OUT of
     # ov.names/X -- they live in ov.names.x/eXo -- so the block ov.names
     # must be the indicators only)
-    ov_names_block <- lapply(1:ngroups, function(g) {
+    group_values <- lav_pt_group_values(ptm)
+    ov_names_block <- lapply(group_values, function(g) {
       if (slot_options_mm$conditional.x) {
         unique(unlist(lav_pt_vnames(ptm, type = "ov.nox", group = g)))
       } else {
@@ -395,7 +396,7 @@ lav_sam_step1 <- function(cmd = "sem", mm_list = NULL, mm_args = list(),
     # covariates -- count the indicators only)
     n_ind_block <- length(unlist(ov_names_block))
     if (slot_options_mm$conditional.x) {
-      n_ind_block <- length(unlist(lapply(1:ngroups, function(g) {
+      n_ind_block <- length(unlist(lapply(group_values, function(g) {
         unique(unlist(lav_pt_vnames(ptm, type = "ov.nox", group = g)))
       })))
     }

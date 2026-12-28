@@ -35,6 +35,7 @@ lavCompareGroups <- function(object, what = "loadings", # nolint
                            ci = FALSE, standardized = standardized,
                            remove.system.eq = FALSE, remove.eq = FALSE,
                            remove.ineq = FALSE, remove.def = TRUE)
+  pe$group <- lav_pt_group_idx(pe)
   est_col <- if (standardized) "std.all" else "est"
   if (!est_col %in% names(pe)) {
     lav_msg_stop(gettextf("column %s is not available.", dQuote(est_col)))

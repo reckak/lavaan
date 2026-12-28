@@ -33,6 +33,7 @@ lav_export_mplus <- function(object, data_file = "data.raw") {
   if (is.null(pt$group))  pt$group  <- ifelse(pt$block == 0L, 0L, 1L)
   if (is.null(pt$level))  pt$level  <- ifelse(pt$block == 0L, 0L, 1L)
   pt$label[is.na(pt$label)] <- ""
+  pt$group <- lav_pt_group_idx(pt)
 
   # NOTE: variable names are sanitized (dots -> underscores) only when emitting
   # model statements (in lav_export_mplus_block), *after* label/constraint

@@ -1373,11 +1373,16 @@ lav_pt_vnames <- function(partable, type = NULL, ...,
 
     # ----- lav_pt_vnames ---- no cache ------------------------
     # new in 0.6-14: if 'da' operator, change order! (for ov_order = "data")
-    # now via attribute "ovda"
-    ov_names_data <- attr(partable, "ovda")
-    if (!is.null(ov_names_data)) {
+    # now via attribute "ovda"; a list if the order is different per block
+    ov_names_da <- attr(partable, "ovda")
+    if (!is.null(ov_names_da)) {
       return_value <- lapply(return_value, function(x) {
         for (b in seq_along(x)) {
+          ov_names_data <- if (is.list(ov_names_da)) {
+            ov_names_da[[b]]
+          } else {
+            ov_names_da
+          }
           # match against the base ov name: threshold-type names look like
           # "y1|t1", so strip the "|..." suffix before matching (plain ov
           # names are unaffected). This keeps "th" ordering consistent with
