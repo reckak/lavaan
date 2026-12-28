@@ -20,8 +20,9 @@ were checked there with the examples in `dev/repro/`
    without the helper functions) with the results before and after, and the
    checks that were made. The change was made with the help of an AI tool: say so.
 4. Before it is sent: run the test series for the branch against `original`,
-   `R CMD check`, and the examples of the unit. All differences must belong to
-   the unit.
+   `R CMD check` (on GitHub: see
+   [branches.md](branches.md#checks-of-a-pull-request-with-base-original)), and
+   the examples of the unit. All differences must belong to the unit.
 5. Then write the number of the pull request (without a link) into the state here.
 
 Sizes are the added lines in `R/` and `man/` in the fork, rounded. The files are
@@ -756,7 +757,8 @@ the items in every node for EAP scores.
 - **Commits:** 1. `optim_method = "newton"` for all patterns at once, and a clear
   message for an unknown method; 2. EAP scores; 3. residual covariances, pairs;
   4. residual covariances, three or more ordered items; 5. `parallel=`
-- **Files:** R/lav_predict.R, man/lavPredict.Rd
+- **Files:** R/lav_predict.R, the new file `lav_predict_newton.R` in `R/`,
+  man/lavPredict.Rd
 - **Size:** about 1000 lines, and a script with tests
 - **Needs:** none
 - **Source in the fork:** pull requests 5, 7, 10, 13
