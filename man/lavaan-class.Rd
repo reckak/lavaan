@@ -119,9 +119,11 @@ the independence model) (if available).}
       further options, see the \code{\link{lavTestLRT}} page.}
     \item{update}{\code{signature(object = "lavaan", model, add, ...,
         evaluate = TRUE)}: update a fitted lavaan object and evaluate it
-        (unless \code{evaluate = FALSE}). Note that we use the environment
-        that is stored within the lavaan object, which is not necessarily
-        the parent frame. The \code{add} argument is analogous to the one
+        (unless \code{evaluate = FALSE}). The arguments of the original
+        call are evaluated again in the environment from which
+        \code{update()} is called. If the \code{model} argument of the
+        original call can not be evaluated there, the parameter table of the
+        fitted object is used. The \code{add} argument is analogous to the one
         described in the \code{\link{lavTestScore}} page, and can be used to
         add parameters to the specified model rather than passing an entirely
         new \code{model} argument.}

@@ -21,10 +21,10 @@ official version moves.
 
 | File | Cases | Quick | What is checked |
 |---|---|---|---|
-| [cases.R](cases.R) | 219 fitted models: 23 one-level and 10 two-level models with 49 settings (estimators, missing values, weights, clusters, covariates, groups) | 99 | all outputs are the same in two versions |
+| [cases.R](cases.R) | 222 fitted models: 23 one-level and 10 two-level models with 49 settings (estimators, missing values, weights, clusters, covariates, groups) | 99 | all outputs are the same in two versions |
 | [scores.R](scores.R) | 372 models with known parameters for `lavPredict()`: a grid of structures and types of items, awkward parameters, random models | 25 | the scores (EBM, ML, EAP) are the same; the EBM scores of eight cases are those of [reference.R](reference.R) |
-| [rules.R](rules.R) | 116 checks with an independent computation or a rule | 37 | the result is right |
-| `../repro/` | 136 examples of known bugs | 0 | the bug does not show |
+| [rules.R](rules.R) | 155 checks with an independent computation or a rule | 46 | the result is right |
+| `../repro/` | 137 examples of known bugs | 0 | the bug does not show |
 
 [data.R](data.R) simulates the data, and [outputs.R](outputs.R) collects the
 results of a model: estimates, standard errors, tests, fit measures, implied and
@@ -47,6 +47,11 @@ standard errors, predictions, reliabilities, distances, warnings and errors.
 | `labels.*` | the order of `group:` blocks and of the data changes nothing |
 | `levels.*` | the chi-square of one level = a likelihood ratio test, with the other level saturated |
 | `newdata.*` | the scores of a case do not depend on the other cases |
+| `sam.*` | `sam()`: the means of the covariates do not matter, integer weights = replicated rows, standard errors with weights and clusters close to those of `sem()`, two levels with `conditional.x` |
+| `covariance.*` | `a ~~ b` = `b ~~ a` |
+| `list.*` | `cfaList()` = separate fits, also with another order of the groups |
+| `names.*` | sample statistics are matched with the groups by name |
+| `update.*` | `update()` = a new fit |
 | `integration.*` | MML, EAP scores and polychoric correlations by numerical integration |
 
 ## Reading the comparison
@@ -90,6 +95,6 @@ Sensitivity: with N - 1 instead of N in the standard errors (0.13%), four rules
 of the quick set are broken, and the comparison lists the standard errors of
 several models.
 
-**Not covered:** `efa()`, `sam()`, `lavaanList()`, bootstrap tests, random slopes,
-nonlinear constraints, plots and printed output, and two-level categorical models
+**Not covered:** `efa()`, `sam()` with latent interactions, composites or higher-order
+factors, bootstrap tests, random slopes, nonlinear constraints, plots and printed output, and two-level categorical models
 with several groups. `R CMD check` and the examples cover a part of this.

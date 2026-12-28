@@ -645,6 +645,111 @@ rule_polychoric <- function() {
                               r[1, 3] - own(d$u1, d$u4)), 1e-4))
 }
 
+## ---------------------------------------------------------------------------
+## sam(), and the arguments of the fitting functions
+
+# the regressions of a model fitted by sam()
+sam_paths <- function(fit, what = "est") {
+  p <- parTable(fit)
+  p <- p[p$op == "~" & p$free > 0, ]
+  stats::setNames(p[[what]], paste(p$lhs, p$rhs, p$block))
+}
+sam_same <- function(a, b, tolerance = 1e-3) {
+  test <- function(fit) vapply(fit@test, function(x) x$stat[1], 0)
+  list(estimates = check(apart(sam_paths(a), sam_paths(b)), tolerance),
+       `standard errors` = check(apart(sam_paths(a, "se"), sam_paths(b, "se")),
+                                 tolerance),
+       tests = check(apart(test(a), test(b)), 10 * tolerance))
+}
+
+# the means of the covariates do not matter (the intercepts are free)
+rule_sam_origin <- function(model, data, ..., shift = c(x = 3, z = -5),
+                            method = "global") {
+  d <- e <- bench_data(data)
+  for (v in intersect(names(shift), names(d))) e[[v]] <- d[[v]] + shift[[v]]
+  sam_same(quiet_fit(model, d, fun = "sam", sam.method = method, ...),
+           quiet_fit(model, e, fun = "sam", sam.method = method, ...))
+}
+
+# frequency weights are the same as replicated rows
+rule_sam_weights <- function(model, ...) {
+  sam_same(quiet_fit(model, bench_data("one"), fun = "sam",
+                     sampling.weights = "k",
+                     sampling.weights.normalization = "none",
+                     sampling.weights.type = "frequency", ...),
+           quiet_fit(model, bench_data("one_replicated"), fun = "sam", ...))
+}
+
+# the standard errors are similar to the robust ones of sem()
+rule_sam_se <- function(model, data, ..., method = "local") {
+  a <- quiet_fit(model, bench_data(data), fun = "sam", sam.method = method,
+                 ...)
+  b <- quiet_fit(model, bench_data(data), estimator = "MLR", ...)
+  list(estimates = check(apart(sam_paths(a), sam_paths(b)), 0.1),
+       `ratio of the standard errors` =
+         check(log(sam_paths(a, "se") / sam_paths(b, "se")), 0.15))
+}
+
+# two levels: conditional.x = TRUE and FALSE have the same regressions
+rule_sam_condx <- function(model, data, ...) {
+  sam_same(quiet_fit(model, bench_data(data), fun = "sam",
+                     conditional.x = TRUE, ...),
+           quiet_fit(model, bench_data(data), fun = "sam",
+                     conditional.x = FALSE, ...))
+}
+
+# a ~~ b is the same as b ~~ a
+rule_covariance <- function(model, data, pairs, swapped, ...) {
+  fits <- lapply(list(pairs, swapped), function(lines) {
+    quiet_fit(paste(model, lines, sep = "\n"), bench_data(data), ...)
+  })
+  value <- function(fit) c(chisq(fit), fitMeasures(fit, "npar"))
+  pt <- parTable(fits[[2]])
+  pt <- pt[pt$op == "~~", ]
+  key <- paste(pmin(pt$lhs, pt$rhs), pmax(pt$lhs, pt$rhs), pt$block)
+  list(fit = check(apart(value(fits[[1]]), value(fits[[2]])), 1e-3),
+       twice = check(sum(duplicated(key)), 0.5))
+}
+
+# several data sets, with another order of the groups = separate fits
+rule_list <- function(model, data, ...) {
+  d <- bench_data(data)
+  d <- d[order(d$g), ]
+  lists <- list(d, d[rev(seq_len(nrow(d))), ])
+  a <- suppressMessages(suppressWarnings(
+    cfaList(model, lists, group = "g", ...)))
+  b <- lapply(lists, function(x) {
+    coef(quiet_fit(model, x, fun = "cfa", group = "g",
+                   group.label = unique(d$g), ...))
+  })
+  list(estimates = check(as.numeric(coef(a)) - unlist(b), 1e-3))
+}
+
+# sample statistics with the names of the groups in another order = raw data
+rule_group_names <- function(model, data, variables, ...) {
+  d <- bench_data(data)
+  parts <- split(d[variables], d$g)
+  label <- rev(names(parts))
+  a <- quiet_fit(model, d, group = "g", group.label = label,
+                 meanstructure = TRUE, ...)
+  b <- quiet_fit(model, NULL, sample.cov = lapply(parts, cov),
+                 sample.mean = lapply(parts, colMeans)[label],
+                 sample.nobs = vapply(parts, nrow, 1L), group.label = label,
+                 ...)
+  list(estimates = check(apart(estimates(a), estimates(b)), 1e-3),
+       `chi-square` = check(apart(chisq(a), chisq(b)), 1e-3))
+}
+
+# update() of a model with a computed model argument = a new model
+rule_update <- function(model, data, add) {
+  d <- bench_data(data)
+  fit <- cfa(paste(model), d)
+  list(estimator = check(apart(chisq(update(fit, estimator = "GLS")),
+                               chisq(cfa(model, d, estimator = "GLS"))), 1e-3),
+       add = check(apart(chisq(update(fit, add = add)),
+                         chisq(cfa(paste(model, "\n", add), d))), 1e-3))
+}
+
 rule_cases <- function() {
   one <- one_level_models()
   u <- one_level_models("u")
@@ -863,6 +968,65 @@ rule_cases <- function() {
       missing = "ml")
   add("newdata.ordered", FALSE, "rule_newdata", u[["cfa1b"]], "one",
       ordered = paste0("u", 1:5))
+  # sam()
+  add("sam.origin", TRUE, "rule_sam_origin", one[["mimic"]], "one",
+      meanstructure = TRUE)
+  add("sam.origin.outcome", FALSE, "rule_sam_origin", one[["outcome"]], "one",
+      meanstructure = TRUE, se = "twostep.robust")
+  add("sam.origin.FIML", FALSE, "rule_sam_origin", one[["mimic"]],
+      "one_missing", missing = "ml")
+  add("sam.origin.groups", FALSE, "rule_sam_origin", one[["mimic"]], "one",
+      group = "g", group.equal = c("loadings", "intercepts"))
+  add("sam.origin.WLSMV", FALSE, "rule_sam_origin", u[["mimic"]], "one",
+      ordered = paste0("u", 1:6))
+  add("sam.origin.two", FALSE, "rule_sam_origin", two[["two_x"]], "two",
+      cluster = "id", shift = c(z = -5, w = 4))
+  add("sam.origin.local", TRUE, "rule_sam_origin", one[["mimic"]], "one",
+      meanstructure = TRUE, se = "twostep", method = "local")
+  add("sam.origin.local.hw", FALSE, "rule_sam_origin", one[["outcome"]], "one",
+      meanstructure = TRUE, se = "twostep.huber.white", method = "local")
+  add("sam.origin.local.FIML", FALSE, "rule_sam_origin", one[["mimic"]],
+      "one_missing", missing = "ml", se = "twostep.robust", method = "local")
+  add("sam.origin.local.condx", FALSE, "rule_sam_origin", one[["mimic"]],
+      "one", group = "g", conditional.x = TRUE, method = "local")
+  add("sam.origin.local.WLSMV", FALSE, "rule_sam_origin", u[["mimic"]], "one",
+      ordered = paste0("u", 1:6), conditional.x = FALSE, se = "twostep.robust",
+      method = "local")
+  add("sam.weights", TRUE, "rule_sam_weights", one[["mimic"]])
+  add("sam.weights.global", FALSE, "rule_sam_weights", one[["mimic"]],
+      sam.method = "global", se = "twostep.robust")
+  add("sam.weights.groups", FALSE, "rule_sam_weights", one[["mimic"]],
+      group = "g")
+  add("sam.weights.WLSMV", FALSE, "rule_sam_weights", u[["mimic"]],
+      ordered = paste0("u", 1:6))
+  add("sam.se", FALSE, "rule_sam_se", one[["mimic"]], "one")
+  for (method in c("local", "global")) {
+    add(paste0("sam.se.weights.", method), FALSE, "rule_sam_se",
+        one[["mimic"]], "one", sampling.weights = "w", method = method)
+    add(paste0("sam.se.cluster.", method), FALSE, "rule_sam_se",
+        one[["mimic"]], "one", sampling.weights = "w", cluster = "id",
+        method = method)
+    add(paste0("sam.se.clusterFIML.", method), FALSE, "rule_sam_se",
+        one[["mimic"]], "one_missing", missing = "ml", cluster = "id",
+        method = method)
+  }
+  add("sam.condx.two", FALSE, "rule_sam_condx", two[["two_x"]], "two",
+      cluster = "id")
+  # arguments
+  add("covariance.latent", TRUE, "rule_covariance", one[["cfa3"]], "one",
+      "f1 ~~ f2\nf1 ~~ f3", "f2 ~~ f1\nf3 ~~ f1")
+  add("covariance.observed", TRUE, "rule_covariance", "y3 + y2 + y1 ~ x",
+      "one", "y1 ~~ y2\ny2 ~~ 0*y3", "y2 ~~ y1\ny3 ~~ 0*y2")
+  add("covariance.covariates", FALSE, "rule_covariance", one[["mimic"]],
+      "one", "x ~~ z", "z ~~ x", fixed.x = FALSE)
+  add("covariance.two", FALSE, "rule_covariance",
+      "level: 1\ny1 + y2 + y3 ~ z\nlevel: 2\ny3 + y2 + y1 ~ w", "two",
+      "y1 ~~ y2\ny2 ~~ y3", "y2 ~~ y1\ny3 ~~ y2", cluster = "id", se = "none")
+  add("list.groups", TRUE, "rule_list", one[["cfa1"]], "one")
+  add("list.blocks", FALSE, "rule_list", one[["groups"]], "one")
+  add("names.groups", TRUE, "rule_group_names", one[["cfa3"]], "one",
+      paste0("y", 1:9))
+  add("update.model", TRUE, "rule_update", one[["cfa3"]], "one", "y1 ~~ y4")
   # integration
   add("integration.MML", TRUE, "rule_integration")
   add("integration.EAP", TRUE, "rule_eap")

@@ -69,7 +69,12 @@ sam(model = NULL, data = NULL, aux = NULL, cmd = "sem", se = "default",
     \code{se = "twostep"} is automatically replaced by
     \code{se = "twostep.robust"}, and the standard errors (also for
     \code{se = "local"} and \code{se = "bootstrap"}, which resamples whole
-    clusters) account for the clustering. If
+    clusters) account for the clustering. The same replacement is made
+    with sampling weights (\code{sampling_weights}): \code{se = "local"},
+    \code{"twostep.robust"} and \code{"twostep.huber.white"} account for the
+    variability of the weights, but \code{"standard"}, \code{"naive"} and
+    \code{"local.nt"} do not (a warning is given). Sampling weights are not
+    available (yet) in combination with latent interaction terms. If
     \code{sam_method = "fsr"} (naive factor score regression),
     \code{se = "twostep"} is also replaced by \code{se = "twostep.robust"}
     (if the raw data are available): the classic two-step correction is
@@ -149,10 +154,20 @@ sam(model = NULL, data = NULL, aux = NULL, cmd = "sem", se = "default",
     then says so.}
 \item{sam_method}{Character. Can be set to \code{"local"}, \code{"global"}
     or \code{"fsr"}. In the latter case, the results are the same as if
-    Bartlett factor scores were used, without any bias correction.}
+    Bartlett factor scores were used, without any bias correction.
+    If \code{"global"}, the measurement parameters are fixed in the joint
+    model, with one exception: in the first step, the latent means are zero,
+    and the intercepts (or thresholds) of the indicators are based on this. If
+    the joint model implies another mean for a latent variable (for example, if
+    it is regressed on an observed covariate with a nonzero mean), the free
+    intercepts (or thresholds) of its indicators are estimated again in the
+    second step. Therefore, the regression coefficients do not depend on the
+    means of the covariates.}
 \item{...}{Many more options can be specified, using 'name = value'.
     See \code{\link{lavOptions}} for a complete list. These options affect
-    both the measurement blocks and the structural part.}
+    both the measurement blocks and the structural part. For two-level
+    models, \code{conditional_x = TRUE} is not available (yet): a warning is
+    given, and \code{conditional_x = FALSE} is used.}
 \item{local_options}{List. Options specific for local SAM method (these
      options may change over time; both the dot.case and the snake_case
      spelling of the element names are accepted, e.g.,

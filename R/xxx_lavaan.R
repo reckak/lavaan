@@ -195,22 +195,42 @@ lavaan <- function(
     aux <- temp$aux
   }
 
+  # ------------ the labels of the groups, in the order of the groups -----
+  group_label <- dotdotdot[["group.label", exact = TRUE]]
+  if (is.null(group_label) && !is.null(slot_options)) {
+    group_label <- slot_options$group.label
+  }
+  group_label <- lav_step01_ovnames_grouplabel(
+    data        = data,
+    group       = group,
+    group_label = group_label,
+    sample_cov  = sample_cov,
+    slot_data   = slot_data
+  )
+  # named sample statistics: use the order of the groups
+  if (is.null(slot_sample_stats)) {
+    temp <- lav_step01_ovnames_groupstats(
+      stats = list(
+        sample_cov = sample_cov, sample_mean = sample_mean,
+        sample_th = sample_th, sample_nobs = sample_nobs,
+        nacov = nacov, wls_v = wls_v
+      ),
+      group_label = group_label
+    )
+    sample_cov <- temp$sample_cov
+    sample_mean <- temp$sample_mean
+    sample_th <- temp$sample_th
+    sample_nobs <- temp$sample_nobs
+    nacov <- temp$nacov
+    wls_v <- temp$wls_v
+  }
+
   # ------------ group blocks: use the order of the groups in the data ----
   if (is.null(slot_par_table)) {
-    group_label <- dotdotdot[["group.label", exact = TRUE]]
-    if (is.null(group_label) && !is.null(slot_options)) {
-      group_label <- slot_options$group.label
-    }
     flat_model_orig <- flat_model
     flat_model <- lav_step01_ovnames_grouporder(
       flat_model  = flat_model,
-      group_label = lav_step01_ovnames_grouplabel(
-        data        = data,
-        group       = group,
-        group_label = group_label,
-        sample_cov  = sample_cov,
-        slot_data   = slot_data
-      )
+      group_label = group_label
     )
     if (inherits(model, "lavaan") && !identical(flat_model, flat_model_orig)) {
       model <- flat_model

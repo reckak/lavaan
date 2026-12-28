@@ -580,7 +580,10 @@ lav_pt_subset_sm <- function(pt_1 = NULL,
                                                  free_fixed_var = FALSE,
                                                  fix_exo_unit_var = FALSE,
                                                  meanstructure = FALSE,
-                                                 lv_struc_only = NULL) {
+                                                 lv_struc_only = NULL,
+                                                 extra_idx = integer(0L)) {
+  # extra_idx: rows of the measurement part that belong to the structural
+  # part too (see lav_sam_global_int_idx())
   # lv_struc_only: split treatment of higher-order factors (see
   # lav_sam_lv_split()): a list (per block) with the names of the
   # higher-order factors that belong to the structural part only; their
@@ -697,6 +700,8 @@ lav_pt_subset_sm <- function(pt_1 = NULL,
     # means/intercepts
     int_idx <- which(pt_1$op == "~1" & pt_1$block == block_values[g] &
       pt_1$lhs %in% eqs_names)
+    int_idx <- union(int_idx,
+                     extra_idx[pt_1$block[extra_idx] == block_values[g]])
 
     keep_idx <- c(
       keep_idx, load_idx, reg_idx, var_idx, cov_idx, int_idx

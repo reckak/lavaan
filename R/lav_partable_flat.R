@@ -433,8 +433,13 @@ lav_pt_flat <- function(flat = NULL,
   )
 
   # check for duplicated elements in tmp.user
+  # (a ~~ b and b ~~ a are the same parameter; the parser orders the
+  #  variables of a covariance, but the order can be different in this block)
   tmp_tmp <- tmp_user[, 1:3]
-  idx <- which(duplicated(tmp_tmp))
+  key <- lav_pt_flat_key(rbind(tmp_user[, 1:3], tmp_default[, 1:3]))
+  user_key <- key[seq_len(nrow(tmp_user))]
+  default_key <- key[-seq_len(nrow(tmp_user))]
+  idx <- which(duplicated(user_key))
   if (length(idx) > 0L) {
     txt <- sapply(seq_along(idx), function(i) {
       paste(
@@ -447,6 +452,7 @@ lav_pt_flat <- function(flat = NULL,
       "duplicated elements in model syntax have been ignored:"),
       lav_msg_view(txt, "none"))
     tmp_user <- tmp_user[-idx, ]
+    user_key <- user_key[-idx]
   }
 
   # check for duplicated elements in tmp.default
@@ -454,23 +460,9 @@ lav_pt_flat <- function(flat = NULL,
   # - for example, if the user model includes 'x1 ~~ x1'
   #   or 'x1 ~ 1'
   # - remove them from tmp.default
-  tmp_tmp <- rbind(tmp_default[, 1:3], tmp_user[, 1:3])
-  idx <- which(duplicated(tmp_tmp, fromLast = TRUE))
-  # idx should be in tmp.default
-  if (length(idx)) {
-    for (i in idx) {
-      flat_idx <- which(tmp_user$lhs == tmp_default$lhs[i] &
-        tmp_user$op == tmp_default$op[i] &
-        tmp_user$rhs == tmp_default$rhs[i])
-      if (length(flat_idx) != 1L) {
-        cat("[lavaan DEBUG] idx in tmp.tmp: i = ", i, "\n")
-        print(tmp_tmp[i, ])
-        cat("[lavaan DEBUG] idx in tmp.default: i = ", i, "\n")
-        print(tmp_default[i, ])
-        cat("[lavaan DEBUG] flat.idx:")
-        print(flat_idx)
-      }
-    }
+  idx <- which(default_key %in% user_key |
+    duplicated(default_key, fromLast = TRUE))
+  if (length(idx) > 0L) {
     tmp_default <- tmp_default[-idx, ]
   }
 
@@ -1054,6 +1046,18 @@ lav_pt_flat <- function(flat = NULL,
   )
 
   tmp_list <- c(tmp_list, tmp_list2)
+}
+
+# a key for each row (lhs, op, rhs) that identifies the parameter: the order
+# of the two variables of a (co)variance does not matter
+lav_pt_flat_key <- function(x) {
+  var_names <- unique(c(x$lhs, x$rhs))
+  swap_idx <- which(x$op == "~~" &
+    match(x$lhs, var_names) > match(x$rhs, var_names))
+  tmp <- x$lhs[swap_idx]
+  x$lhs[swap_idx] <- x$rhs[swap_idx]
+  x$rhs[swap_idx] <- tmp
+  paste(x$lhs, x$op, x$rhs, sep = "\r")
 }
 
 # default covariances for random slopes (auto.cov.rv = TRUE), for a single
