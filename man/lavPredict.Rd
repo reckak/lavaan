@@ -171,9 +171,9 @@ for the optimization. If \code{"bfgs"} or \code{"BFGS"} (the default in 0.6),
 the \code{"optim()"} function is used with the BFGS method. If
 \code{"newton"}, a Newton-Raphson algorithm with analytic derivatives is used
 for all the (unique) response patterns at once, which is usually much faster;
-the BFGS method is still used if this algorithm does not converge, if
-\code{method = "EAP"}, and for models with residual covariances (unless
-\code{local_independence = TRUE}). The choice of the algorithm is visible if
+the BFGS method is still used if this algorithm does not converge, and for
+models with residual covariances (unless \code{local_independence = TRUE}).
+The choice of the algorithm is visible if
 \code{method = "ML"} and no finite ML estimate exists: for example, if all the
 (ordered) indicators of a latent variable with positive loadings are in the
 lowest (or highest) category, the likelihood keeps increasing if the score goes
