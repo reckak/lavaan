@@ -1851,6 +1851,7 @@ lav_samp_from_moments <- function(sample_cov = NULL,
   sample_mean_x <- attr(sample_cov, "mean.x")
   if (!is.null(sample_res_slopes)) {
     conditional_x <- TRUE
+    fixed_x <- TRUE
     # strip attributes
     attr(sample_cov, "res.slopes") <- NULL
     attr(sample_cov, "cov.x") <- NULL
