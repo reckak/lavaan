@@ -76,6 +76,21 @@ lav_step10_cache <- function(slot_cache = NULL,
       tmp_ov_types <- tmp_ov_types[-tmp_ov_x_idx]
     }
 
+    # PML: the derivatives for the pairs with a numeric variable do not
+    # include the slopes of the covariates; they are needed for the analytic
+    # gradient, the standard errors, and the test statistic
+    if (lavoptions$estimator == "PML" && lavoptions$do.fit &&
+        lavmodel@conditional.x && sum(lavmodel@nexo) > 0L &&
+        any(tmp_ov_types != "ordered") &&
+        (lavoptions$optim.gradient %in% c("analytic", "analytical") ||
+         lavoptions$se != "none" || lavoptions$test[1] != "none")) {
+      lav_msg_stop(gettextf(
+        "estimator %1$s is not available (yet) for models with numeric
+         dependent variables and covariates, if conditional.x = TRUE;
+         use estimator %2$s, or conditional.x = FALSE.",
+        dQuote("PML"), dQuote("WLSMV")))
+    }
+
     if (lavoptions$estimator == "PML" && all(tmp_ov_types == "ordered")) {
       th <- lav_model_th(lavmodel)
       bi <- lav_tables_pairwise_freq_cell(lavdata)
