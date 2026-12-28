@@ -46,6 +46,9 @@ lav_pt_group_values <- function(partable) {
 # column can be labels (or numbers) from the model syntax; zero for the rows
 # that do not belong to a group
 lav_pt_group_idx <- function(partable) {
+  if (is.null(partable$group)) {
+    return(as.integer(partable$block > 0L))
+  }
   match(partable$group, lav_pt_group_values(partable), nomatch = 0L)
 }
 
@@ -168,22 +171,21 @@ lav_pt_ndat <- function(partable) {
         # all zero
         pstar <- pstar - nvar
 
+        # the variables at the other level(s) of the same group
+        ov_names_other <- unlist(lav_pt_vnames(partable, "ov",
+          block = b + seq_len(nlevels - 1L)
+        ))
+
         # except within-only 'y'
         ov_names_y <- lav_pt_vnames(partable, "ov.nox", block = b)
-        ov_names_y2 <- unlist(lav_pt_vnames(partable, "ov",
-          block = seq_len(nblocks)[-b]
-        ))
-        ov_names_y <- ov_names_y[!ov_names_y %in% ov_names_y2]
+        ov_names_y <- ov_names_y[!ov_names_y %in% ov_names_other]
         if (length(ov_names_y) > 0L) {
           pstar <- pstar + length(ov_names_y)
         }
 
         # except within-only 'x' (unless fixed.x)
         ov_names_x <- lav_pt_vnames(partable, "ov.x", block = b)
-        ov_names_x2 <- unlist(lav_pt_vnames(partable, "ov",
-          block = seq_len(nblocks)[-b]
-        ))
-        ov_names_x <- ov_names_x[!ov_names_x %in% ov_names_x2]
+        ov_names_x <- ov_names_x[!ov_names_x %in% ov_names_other]
         if (!fixed_x && length(ov_names_x) > 0L) {
           pstar <- pstar + length(ov_names_x)
         }

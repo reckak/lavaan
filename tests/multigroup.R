@@ -159,3 +159,44 @@ fit <- sam(blocks(dQuote(schools, FALSE), 2:1, model), HolzingerSwineford1939,
            group = "school")
 near(coef(fit), unlist(lapply(single, coef)), 1e-03)
 near(sam_se(fit), unlist(lapply(single, sam_se)), 1e-03)
+
+## two-level models: the levels of a group do not depend on the other groups --
+
+two_level <- function(within, between) {
+  paste("level: 1 \n fw =~ y1 + y2 + y3 \n", within,
+        "\n level: 2 \n fb =~ y1 + y2 + y3 \n", between, "\n")
+}
+# the sum of the results of the separate models
+sum_check <- function(model, data, ...) {
+  fit_model <- function(model, data, ...) {
+    sem(model, data, cluster = "cluster", fit.by.level = FALSE, ...)
+  }
+  results <- function(fit) {
+    fitMeasures(fit, c("chisq", "df", "baseline.chisq", "baseline.df", "npar",
+                       "logl", "unrestricted.logl"))
+  }
+  label <- names(model)
+  single <- lapply(label, function(g) {
+    fit_model(model[g], data[data$g == g, ], ...)
+  })
+  data <- data[data$g %in% label, ]
+  fit <- fit_model(blocks(label, seq_along(model), model), data, group = "g",
+                   ...)
+  near(results(fit), rowSums(sapply(single, results)), 5e-03)
+  near(fit@test$standard$stat.group[match(label, unique(data$g))],
+       sapply(single, fitMeasures, "chisq"), 5e-03)
+}
+Data2$g <- c("a", "b", "c")[1 + Data2$cluster %% 3]
+same <- two_level("fw ~ x1", "fb ~ w1")
+# x1 at both levels, or at level 1 only
+split_x <- c(a = two_level("fw ~ x1 + x2", "fb ~ w1 + x1"), b = same)
+# y4 at level 1 only, or at both levels; w2 is a dependent variable
+split_y <- c(a = two_level("fw ~ x1 \n y4 ~ x2", "fb ~ w2"),
+             b = two_level("y4 ~ fw + x1", "y4 ~ fb \n w2 ~ w1"),
+             c = same)
+sum_check(c(a = same, b = same), Data2, fixed.x = FALSE, se = "none")
+sum_check(split_x, Data2, fixed.x = TRUE, se = "none")
+sum_check(split_x, Data2, fixed.x = FALSE, se = "none")
+sum_check(split_x, Data2, conditional.x = TRUE, se = "none")
+sum_check(split_y, Data2, fixed.x = TRUE, se = "none")
+sum_check(split_y, Data2, fixed.x = FALSE, se = "none")
