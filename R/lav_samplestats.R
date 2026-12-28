@@ -354,7 +354,7 @@ lav_samp_from_data <- function(lavdata = NULL,        # nolint start
         nacov <- list(nacov)
       } else {
         lav_msg_stop(gettextf(
-          "nacov= argument should be a list of length ", ngroups))
+          "nacov= argument should be a list of length %s", ngroups))
       }
     } else {
       if (length(nacov) != ngroups) {
@@ -1333,8 +1333,8 @@ lav_samp_from_data <- function(lavdata = NULL,        # nolint start
               !gamma_nt_flavor) {
             if (ngroups > 1L) {
               lav_msg_warn(gettextf(
-              "number of observations (%s) too small to compute Gamma",
-              nrow(x[[g]]), " in group %s", g))
+              "number of observations (%1$s) too small to compute Gamma in
+              group %2$s", nrow(x[[g]]), g))
             } else {
               lav_msg_warn(gettextf(
               "number of observations (%s) too small to compute Gamma",
