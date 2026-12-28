@@ -967,12 +967,8 @@ lav_model_vcov <- function(lavmodel = NULL,
 
   if (!inherits(nvar_cov, "try-error")) {
     # denominator!
-    # (MML: the likelihood option is not used; with sampling weights, the
-    # standard errors are those of estimator = "ML")
-    if ((lavmodel@estimator %in% c("ML", "PML", "FML") &&
-         likelihood == "normal") ||
-        (lavmodel@estimator == "MML" &&
-         length(lavdata@sampling.weights) > 0L)) {
+    if (lavmodel@estimator %in% c("ML", "PML", "FML", "MML") &&
+        likelihood == "normal") {
       if (lavdata@nlevels == 1L) {
         n <- lavsamplestats@ntotal
         # new in 0.6-9 (to mimic method="lm" in effectLite)

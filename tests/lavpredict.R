@@ -3070,8 +3070,10 @@ for (fit in fits) {
       check(inspect("theta")[[b]][dep, dep], e$theta[dep, dep], 1e-12)
       e$theta["x", "x"] <- 0
       check(inspect("cov.ov")[[b]][dep, dep], v_y, 1e-10)
-      check(inspect("cov.all")[[b]][dep, dep], v_y, 1e-10)
+      # ("cov.all" contains the variance due to z (or w, v))
       slopes <- a %*% e$gamma[c(lv, "x"), x]
+      check(inspect("cov.all")[[b]][dep, dep],
+            v_y + l %*% slopes %*% e$cov.x[x, x] %*% t(l %*% slopes), 1e-10)
       mean_lv <- a %*% e$alpha[c(lv, "x"), 1] + slopes %*% e$mean.x[x, 1]
       check(inspect("mean.lv")[[b]][lv], mean_lv[1], 1e-10)
       # the derivatives of the slopes, with respect to the effect of z (or w, v)

@@ -689,6 +689,13 @@ lav_options_est_mml <- function(opt) {
                             c("default", "none", "standard")], "none")))
   }
   opt$test <- "none"
+  # likelihood: there is no covariance matrix, and no Wishart likelihood
+  if (opt$likelihood == "wishart") {
+    lav_msg_warn(gettextf(
+      "likelihood = %1$s is not available for estimator = %2$s; this option
+       will be ignored.", dQuote("wishart"), dQuote("MML")))
+  }
+  opt$likelihood <- "normal"
   # link
   if (opt$link == "default") {
     # opt$link <- "logit"

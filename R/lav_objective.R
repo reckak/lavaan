@@ -652,6 +652,10 @@ lav_model_objective_pml <- function(sigma_hat = NULL, # model-based var/cov/cor
               pi_y2 = pi0[j, ],
               missing_ind = missing
             )
+          # weights (as in lav_bvreg_lik() and lav_bvmix_lik())
+          if (!is.null(wt)) {
+            lik[, pstar_idx] <- lik[, pstar_idx]^wt
+          }
         }
       }
     } # all pairs
@@ -692,6 +696,9 @@ lav_model_objective_pml <- function(sigma_hat = NULL, # model-based var/cov/cor
       }
 
       uni_log_lik_cases <- log(uni_lik) * lavcache$uniweights.casewise
+      if (!is.null(wt)) {
+        uni_log_lik_cases <- uni_log_lik_cases * wt
+      }
 
       # sum over cases
       uni_log_lik_varwise <- colSums(uni_log_lik_cases)

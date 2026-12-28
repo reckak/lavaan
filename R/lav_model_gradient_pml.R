@@ -30,7 +30,7 @@ lav_pml_dploglik_dimplied <- function(
                        num_idx = NULL, # which variables are numeric
                        x = NULL, # data
                        exo = NULL, # external covariates
-                       wt = NULL, # case weights (not used yet)
+                       wt = NULL, # case weights
                        lavcache = NULL, # housekeeping stuff
                        pi0 = NULL, # slopes
                        missing = "listwise", # how to deal with missings
@@ -338,6 +338,9 @@ lav_pml_dploglik_dimplied <- function(
               sl_y2 = pi0[j, ],
               missing_ind = missing
             )
+          if (!is.null(wt)) {
+            sc_cor_uni <- lapply(sc_cor_uni, function(sc) sc * wt)
+          }
         }
 
         if (scores) {
@@ -434,6 +437,10 @@ lav_pml_dploglik_dimplied <- function(
         uni_gradient <- colSums(uni_scores)
       }
     } else {
+      uniweights_casewise <- lavcache$uniweights.casewise
+      if (!is.null(wt)) {
+        uniweights_casewise <- uniweights_casewise * wt
+      }
       uni_scores <- matrix(0, nrow(x), ncol = (n_th + n_sl))
       for (i in seq_len(nvar)) {
         th_idx_i <- which(th_idx == i)
@@ -441,7 +448,7 @@ lav_pml_dploglik_dimplied <- function(
         der_y1 <- lav_pml_uni_sc(
           y1 = x[, i], th_y1 = th[th_idx == i],
           exo = exo, sl_y1 = pi0[i, ],
-          weights_casewise = lavcache$uniweights.casewise
+          weights_casewise = uniweights_casewise
         )
         uni_scores[, th_idx_i] <- der_y1$dx.th.y1
         uni_scores[, sl_idx_i] <- der_y1$dx.sl.y1

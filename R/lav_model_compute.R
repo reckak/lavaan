@@ -508,6 +508,9 @@ lav_model_vetax <- function(lavmodel = NULL, glist = NULL,
 }
 
 # COV: observed+latent variances variances/covariances
+# - these are the marginal (co)variances; if conditional.x = TRUE, the
+#   exogenous covariates of the block are inserted between the observed and
+#   the latent variables
 lav_model_cov_both <- function(lavmodel = NULL, glist = NULL,
                                remove_dummy_lv = FALSE, delta = TRUE) {
   # state or final?
@@ -528,7 +531,11 @@ lav_model_cov_both <- function(lavmodel = NULL, glist = NULL,
     mlist <- glist[mm_in_group]
 
     if (representation == "LISREL") {
-      cov_g <- lav_lisrel_cov_both(mlist = mlist, delta = delta)
+      if (lavmodel@conditional.x) {
+        cov_g <- lav_lisrel_cov_both_x(mlist = mlist, delta = delta)
+      } else {
+        cov_g <- lav_lisrel_cov_both(mlist = mlist, delta = delta)
+      }
 
       if (remove_dummy_lv) {
         # remove all dummy latent variables
@@ -537,10 +544,8 @@ lav_model_cov_both <- function(lavmodel = NULL, glist = NULL,
           lavmodel@ov.x.dummy.lv.idx[[g]]
         )
         if (!is.null(lv_idx)) {
-          # offset for ov
-          lambda_names <-
-            lavmodel@dimNames[[which(names(glist) == "lambda")[g]]][[1L]]
-          lv_idx <- lv_idx + length(lambda_names)
+          # offset for ov (and the covariates)
+          lv_idx <- lv_idx + nrow(cov_g) - ncol(mlist$lambda)
           cov_g <- cov_g[-lv_idx, -lv_idx, drop = FALSE]
         }
       }

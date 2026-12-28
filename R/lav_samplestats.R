@@ -692,16 +692,27 @@ lav_samp_from_data <- function(lavdata = NULL,        # nolint start
         #  EM-based statistics are computed below)
 
         y <- cbind(x[[g]], exo[[g]])
-    cov_1 <- unname(stats::cov(y, use = "pairwise.complete.obs"))
+        if (!is.null(wt[[g]])) {
+          # weighted moments; same convention (N or N-1) as if
+          # conditional.x = FALSE, see below
+          out <- lav_samp_cov_wt_pairwise(y,
+            wt = wt[[g]],
+            unbiased = !rescale
+          )
+          cov_1 <- unname(out$cov)
+          mean_1 <- unname(out$center)
+        } else {
+          cov_1 <- unname(stats::cov(y, use = "pairwise.complete.obs"))
+          mean_1 <- unname(colMeans(y, na.rm = TRUE))
+          # rescale cov by (N-1)/N? (only COV!)
+          if (rescale) {
+            # we 'transform' the sample cov (divided by n-1)
+            # to a sample cov divided by 'n'
+            cov_1 <- ((nobs[[g]] - 1) / nobs[[g]]) * cov_1
+          }
+        }
         # if we have missing values (missing by design?), replace them by 0
         cov_1[is.na(cov_1)] <- 0
-        mean_1 <- unname(colMeans(y, na.rm = TRUE))
-        # rescale cov by (N-1)/N? (only COV!)
-        if (rescale) {
-          # we 'transform' the sample cov (divided by n-1)
-          # to a sample cov divided by 'n'
-          cov_1 <- ((nobs[[g]] - 1) / nobs[[g]]) * cov_1
-        }
         cov[[g]] <- cov_1
         var[[g]] <- diag(cov_1)
         if (ridge) {
@@ -1174,7 +1185,11 @@ lav_samp_from_data <- function(lavdata = NULL,        # nolint start
             m_y = y, cor_idx = cor_idx_g,
             meanstructure = meanstructure,
             fixed_x = fixed_x, x_idx = x_idx[[g]],
-            conditional_x = conditional_x
+            conditional_x = conditional_x,
+            # FIXME: also if conditional.x = FALSE
+            cluster_idx = if (conditional_x) cluster_idx,
+            wt = if (conditional_x) wt[[g]],
+            sampling_weights_type = swt_type
           )
     } else {
           nacov[[g]] <-
@@ -1266,7 +1281,11 @@ lav_samp_from_data <- function(lavdata = NULL,        # nolint start
               m_y = y, cor_idx = cor_idx_g,
               meanstructure = meanstructure,
               fixed_x = fixed_x, x_idx = x_idx[[g]],
-              conditional_x = conditional_x
+              conditional_x = conditional_x,
+              # FIXME: also if conditional.x = FALSE
+              cluster_idx = if (conditional_x) cluster_idx,
+              wt = if (conditional_x) wt[[g]],
+              sampling_weights_type = swt_type
             )
       } else {
             # the NT flavor may only replace the ADF Gamma for the

@@ -54,16 +54,9 @@ lav_msg <- function(wat, txt_width = getOption("width", 80L),
     sc_i <- length(sc)
     sc_naam <- ""
     while (sc_i > 0L) {
-      x <- tryCatch(
-        as.character(sc[[sc_i]][[1L]]),
-        error = function(e) "unknown"
-      )
-      if (length(x) == 3L) {
-        # needed if a function specified in namespace, e.g.
-        # as.character(str2lang("lavaan::sem(m, d)")[[1L]])
-        x <- x[[3L]]
-      }
-      skip <- FALSE
+      x <- lav_msg_fun_name(sc[[sc_i]], sys.function(sc_i))
+      # (a function without a name: use the name of its caller)
+      skip <- x == ""
       for (re in ignore_in_stack) {
         if (grepl(re, x)) {
           skip <- TRUE
@@ -126,6 +119,33 @@ lav_msg <- function(wat, txt_width = getOption("width", 80L),
   paste(chunks, collapse = " ")
 }
 
+# the name of the function in a call (an element of sys.calls()), or "" if it
+# has no name; fun is the function itself. The function part of a call is not
+# always a name: lavaan::sem(...), obj$f(...), get("sem")(...),
+# (function(x) ...)(...), and do.call(sem, ...) puts the function itself there
+lav_msg_fun_name <- function(call_1, fun = NULL) {
+  ns <- topenv()
+  x <- call_1[[1L]]
+  name <- ""
+  if (is.call(x) && length(x) == 3L &&
+      as.character(x[[1L]])[1L] %in% c("::", ":::", "$", "@", "[[")) {
+    x <- x[[3L]]
+  }
+  if (is.name(x) || (is.character(x) && length(x) == 1L)) {
+    name <- as.character(x)
+  }
+  # no name (or just FUN, see lapply()): it may be a function of this package
+  if (name %in% c("", "FUN") && is.function(fun) &&
+      identical(environment(fun), ns)) {
+    for (ns_name in ls(ns)) {
+      if (identical(get(ns_name, envir = ns), fun)) {
+        return(ns_name)
+      }
+    }
+  }
+  name
+}
+
 # ----------------------- lav_msg_optnames -------------------------------- #
 # Display spelling of option names in messages: the options are stored
 # under their dotted (canonical) names, but the man pages document them in
@@ -186,7 +206,8 @@ lav_msg_view <- function(x,
 # parameter times specifies how many times the warning should be generated
 # during one "lavaan-package-session"
 lav_deprecated <- function(new,
-                           old = as.character(sys.call(sys.parent()))[1L],
+                           old = lav_msg_fun_name(sys.call(sys.parent()),
+                                                  sys.function(sys.parent())),
                            times = 1L) {
   dprmsg <-  get0(paste0("dpr_", old), lavaan_cache_env,
                   ifnotfound = as.integer(times))

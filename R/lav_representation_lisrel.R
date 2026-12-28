@@ -1926,22 +1926,49 @@ lav_lisrel_cov_both <- function(mlist = NULL, delta = TRUE) {
       mm_delta %*% cov_1[seq_len(nvar), seq_len(nvar)] %*% mm_delta
   }
 
+  cov_1
+}
 
-  # if GAMMA, also x part
-  mm_gamma <- mlist$gamma
-  if (!is.null(mm_gamma)) {
-    cov_x <- mlist$cov.x
-    if (is.null(mm_beta)) {
-      sx <- tcrossprod(mm_gamma %*% cov_x, mm_gamma)
-    } else {
-      ib_inv__gamma <- ib_inv %*% mm_gamma
-      sx <- tcrossprod(ib_inv__gamma %*% cov_x, ib_inv__gamma)
-    }
-    cov_1[(nvar + 1):(nvar + nlat), (nvar + 1):(nvar + nlat)] <-
-      cov_1[(nvar + 1):(nvar + nlat), (nvar + 1):(nvar + nlat)] + sx
+# the same, if conditional.x = TRUE: the (marginal) variances/covariances of
+# the observed variables, the exogenous covariates, and the latent variables
+# (in this order)
+#   y   = nu + LAMBDA eta + epsilon      (premultiplied by DELTA, if any)
+#   eta = (I-B)^-1 (alpha + GAMMA x + zeta)
+lav_lisrel_cov_both_x <- function(mlist = NULL, delta = TRUE) {
+  mm_lambda <- mlist$lambda
+  mm_theta <- mlist$theta
+  mm_psi <- mlist$psi
+  nlat <- nrow(mm_psi)
+
+  if (delta && !is.null(mlist$delta)) {
+    delta_y <- mlist$delta[, 1L]
+    mm_lambda <- delta_y * mm_lambda
+    mm_theta <- delta_y * t(delta_y * mm_theta)
+  }
+  if (is.null(mlist$beta)) {
+    ib_inv <- diag(nlat)
+  } else {
+    ib_inv <- lav_lisrel_ibinv(mlist = mlist)
   }
 
-  cov_1
+  # no covariates in this block?
+  mm_gamma <- mlist$gamma
+  cov_x <- mlist$cov.x
+  if (is.null(mm_gamma)) {
+    mm_gamma <- matrix(0, nlat, 0L)
+    cov_x <- matrix(0, 0L, 0L)
+  }
+  nexo <- ncol(mm_gamma)
+
+  # the effects of zeta and x on y, x and eta
+  eta_zeta <- ib_inv
+  eta_x <- ib_inv %*% mm_gamma
+  all_zeta <- rbind(mm_lambda %*% eta_zeta, matrix(0, nexo, nlat), eta_zeta)
+  all_x <- rbind(mm_lambda %*% eta_x, diag(nexo), eta_x)
+
+  tcrossprod(all_zeta %*% mm_psi, all_zeta) +
+    tcrossprod(all_x %*% cov_x, all_x) +
+    lav_mat_bdiag(mm_theta, matrix(0, nexo + nlat, nexo + nlat))
 }
 
 

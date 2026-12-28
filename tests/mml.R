@@ -473,7 +473,6 @@ meat <- crossprod(Data2$wt / mean(Data2$wt) * jac)
 near(sqrt(diag(vcov(fit)) / diag(solve(meat))), 1 + 0 * est, 1e-03)
 
 # clusters, with only numeric variables: the results of estimator = "ML"
-# (without weights, vcov() has N - (number of groups) in the denominator)
 for (args in list(
   list(cluster = "cl"), list(cluster = "cl", group = "g"),
   list(cluster = "cl", se = "robust.huber.white"),
@@ -489,15 +488,30 @@ for (args in list(
     do.call(sem, c(list("f =~ y4 + z + y3 + z2; f ~ x", Data2,
                         estimator = estimator, meanstructure = TRUE), args))
   })
-  denom <- if (is.null(args$sampling.weights)) {
-    n2 / (n2 - lavInspect(fits[[1]], "ngroups"))
-  } else {
-    1
-  }
-  near(diag(vcov(fits[[1]])) / diag(vcov(fits[[2]])) / denom,
+  near(diag(vcov(fits[[1]])) / diag(vcov(fits[[2]])),
        1 + 0 * coef(fits[[1]]), 2e-03)
 }
 stopifnot(lavInspect(fits[[1]], "options")$information[1] == "first.order")
+
+# the likelihood option is ignored: a warning, and the same results (N, and not
+# N minus the number of groups, is the denominator of vcov())
+args <- list("f =~ u1 + u2 + y4; f ~ x", Data2, ordered = c("u1", "u2"),
+             estimator = "MML", group = "g", group.equal = "loadings")
+fit <- do.call(sem, args)
+msg <- NULL
+fit_w <- withCallingHandlers(
+  do.call(sem, c(args, likelihood = "wishart")),
+  warning = function(w) {
+    msg <<- c(msg, gsub("\\s+", " ", conditionMessage(w)))
+    invokeRestart("muffleWarning")
+  }
+)
+stopifnot(length(msg) == 1L,
+          grepl("likelihood = .wishart. is not available", msg))
+near(vcov(fit), vcov(fit_w), 1e-12)
+info <- lavInspect(fit, "inverted.information")
+near(diag(vcov(fit)) * lavInspect(fit, "ntotal") / diag(info),
+     1 + 0 * coef(fit), 1e-06)
 
 # weights that are frequencies: the same results as for replicated rows
 Data_rep <- Data2[rep(seq_len(n2), Data2$freq), ]
@@ -512,9 +526,7 @@ near(coef(fit), coef(fit_rep), 1e-04)
 near(logLik(fit), logLik(fit_rep), 1e-06)
 near(AIC(fit), AIC(fit_rep), 1e-06)
 near(BIC(fit), BIC(fit_rep), 1e-06)
-# (without weights, vcov() has N - 2 instead of N in the denominator)
-near(diag(vcov(fit)) / diag(vcov(fit_rep)) * nrow(Data_rep) /
-       (nrow(Data_rep) - 2), 1 + 0 * coef(fit), 1e-04)
+near(diag(vcov(fit)) / diag(vcov(fit_rep)), 1 + 0 * coef(fit), 1e-04)
 
 # the gradient
 check_gradient("f1 =~ u1 + u2 + y4; f2 =~ v1 + v2 + y3; f1 ~ x; v2 ~ x",
