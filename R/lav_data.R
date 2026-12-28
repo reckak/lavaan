@@ -78,6 +78,12 @@ lav_lavdata <- function(data = NULL, # data.frame
   if (std_ov_x_only) {
     std_ov <- TRUE
   }
+  # correlation structure + conditional.x: use the sampling weights (if any)
+  # to standardize, so that the intercepts and the slopes are in the metric
+  # of the (weighted) correlations
+  # FIXME: also if conditional.x = FALSE
+  std_ov_wt <- isTRUE(lavoptions$correlation) &&
+    isTRUE(lavoptions$conditional.x)
   # partial correlation structure: only these (observed) variables are
   # standardized to unit variance (empty -> all, the usual std.ov behavior)
   correlation_ov <- lavoptions$.correlation.ov
@@ -192,6 +198,7 @@ lav_lavdata <- function(data = NULL, # data.frame
       std_ov = std_ov,
       std_ov_x_only = std_ov_x_only,
       std_ov_x_rescale = isTRUE(lavoptions$sample.cov.rescale),
+      std_ov_wt = std_ov_wt,
       correlation_ov = correlation_ov,
       missing = missing,
       allow_single_case = allow_single_case,
@@ -668,6 +675,7 @@ lav_data_full <- function(data = NULL, # data.frame
                           std_ov = FALSE, # standardize ov's?
                           std_ov_x_only = FALSE, # only the exo x (D-aug ML)
                           std_ov_x_rescale = TRUE, # n (TRUE) or n-1 denominator
+                          std_ov_wt = FALSE, # use the sampling weights?
                           correlation_ov = character(0L), # std only these
                           missing = "listwise", # remove missings?
                           allow_single_case = FALSE, # allow single case?
@@ -1098,6 +1106,8 @@ lav_data_full <- function(data = NULL, # data.frame
   aux <- vector("list", length = ngroups)
   lp <- vector("list", length = ngroups)
   weights <- vector("list", length = ngroups)
+  # columns of x and exo that are standardized (if std.ov)
+  std_x_idx <- std_exo_idx <- vector("list", length = ngroups)
 
   # collect information per upper-level group
   # datam <- data.matrix(data) # YR: not yet, this breaks the stuart package!
@@ -1309,6 +1319,7 @@ lav_data_full <- function(data = NULL, # data.frame
         num_idx <- integer(0L)
       }
       if (length(num_idx) > 0L) {
+        std_x_idx[[g]] <- num_idx
         x[[g]][, num_idx] <-
           scale(x[[g]][, num_idx, drop = FALSE])[, , drop = FALSE]
         # three copies are made!!!!!
@@ -1322,6 +1333,7 @@ lav_data_full <- function(data = NULL, # data.frame
           ex_std <- seq_len(ncol(exo[[g]]))
         }
         if (length(ex_std) > 0L) {
+          std_exo_idx[[g]] <- ex_std
           if (std_ov_x_only) {
             # Delta-augmented ML + conditional.x: the y side stays in the
             # metric of the sample statistics (the free ~*~ scales), so
@@ -1624,6 +1636,26 @@ lav_data_full <- function(data = NULL, # data.frame
       lav_msg_stop(gettext(
         "sampling_weights_normalization should be total, group or none."))
     }
+
+    # standardize again, but now with the (normalized) sampling weights
+    if (std_ov && std_ov_wt) {
+      for (g in seq_len(ngroups)) {
+        num_idx <- std_x_idx[[g]]
+        if (length(num_idx) > 0L) {
+          x[[g]][, num_idx] <- lav_data_std_x(
+            x[[g]][, num_idx, drop = FALSE],
+            rescale = std_ov_x_rescale, wt = weights[[g]]
+          )
+        }
+        ex_std <- std_exo_idx[[g]]
+        if (length(ex_std) > 0L) {
+          exo[[g]][, ex_std] <- lav_data_std_x(
+            exo[[g]][, ex_std, drop = FALSE],
+            rescale = std_ov_x_rescale, wt = weights[[g]]
+          )
+        }
+      }
+    }
   }
 
   # cluster sampling weights, again: normalization; the cluster weights
@@ -1715,9 +1747,15 @@ lav_data_full <- function(data = NULL, # data.frame
 
 # center and scale the columns of x to unit variance, with the variance
 # computed with denominator n (rescale = TRUE, the lavaan default for the
-# sample statistics) or n - 1 (rescale = FALSE)
-lav_data_std_x <- function(x, rescale = TRUE) {
+# sample statistics) or n - 1 (rescale = FALSE); if weights are provided,
+# the weighted mean and variance are used (and n is the sum of the weights)
+lav_data_std_x <- function(x, rescale = TRUE, wt = NULL) {
   x <- as.matrix(x)
+  if (!is.null(wt)) {
+    out <- lav_samp_cov_wt_pairwise(x, wt = wt, unbiased = !rescale)
+    xc <- sweep(x, 2L, out$center, "-")
+    return(sweep(xc, 2L, sqrt(diag(out$cov)), "/"))
+  }
   n <- nrow(x)
   xc <- sweep(x, 2L, colMeans(x), "-")
   denom <- if (rescale) n else n - 1L

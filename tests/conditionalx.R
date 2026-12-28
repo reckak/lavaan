@@ -1,0 +1,220 @@
+# tests for conditional.x = TRUE: the results are compared with an
+# independent computation (that does not use any lavaan code), with a fit to
+# data in which the rows are replicated, or with conditional.x = FALSE
+library(lavaan)
+
+near <- function(x, y, tol) {
+  x <- as.numeric(x)
+  y <- as.numeric(y)
+  stopifnot(length(x) == length(y), length(x) > 0L, all(is.finite(x)),
+            all(is.finite(y)), all(abs(x - y) < tol))
+}
+
+# stops with a message that contains 'text'
+fails <- function(expr, text) {
+  msg <- tryCatch({
+    expr
+    ""
+  }, error = function(e) gsub("\\s+", " ", conditionMessage(e)))
+  stopifnot(grepl(text, msg, fixed = TRUE))
+}
+
+# the parameters of the conditional model (not the moments of x)
+par_cond <- function(fit, x = c("z1", "z2")) {
+  tab <- parameterEstimates(fit, ci = FALSE)
+  tab <- tab[!tab$lhs %in% x, ]
+  if (is.null(tab$group)) tab$group <- 1L
+  tab[order(tab$group, tab$op, tab$lhs, tab$rhs), c("est", "se")]
+}
+
+## data --------------------------------------------------------------------
+
+set.seed(1)
+n <- 240
+z1 <- rexp(n)
+z2 <- 0.4 * z1 + rnorm(n)
+f <- 0.5 * z1 - 0.3 * z2 + rnorm(n)
+Data <- data.frame(
+  z1 = z1, z2 = z2,
+  y1 = 1 + f + rnorm(n),
+  y2 = 0.8 * f + 0.4 * z1 + rnorm(n),
+  y3 = -1 + 1.2 * f + rexp(n),
+  y4 = 0.7 * f + rnorm(n),
+  w = rexp(n) + 0.1,
+  k = sample(1:3, n, TRUE),
+  cl = rep(1:40, 6),
+  id = seq_len(n),
+  g = rep(1:2, c(140, 100))
+)
+Rep <- Data[rep(seq_len(n), Data$k), ]
+model <- "f =~ y1 + y2 + y3 + y4
+          f ~ z1 + z2"
+
+## sampling weights and clusters: ML ---------------------------------------
+
+# casewise loglikelihood of the model (given z1 and z2)
+ref_logl <- function(par, data) {
+  lambda <- c(1, par[1:3])
+  mu <- outer(par[4] * data$z1 + par[5] * data$z2, lambda)
+  mu <- sweep(mu, 2, par[11:14], "+")
+  sigma <- par[10] * tcrossprod(lambda) + diag(par[6:9])
+  res <- as.matrix(data[paste0("y", 1:4)]) - mu
+  -0.5 * (4 * log(2 * pi) + log(det(sigma)) +
+            rowSums((res %*% solve(sigma)) * res))
+}
+
+# numerical first derivatives (one column per parameter)
+ref_grad <- function(fun, par, h = 1e-4) {
+  sapply(seq_along(par), function(j) {
+    e <- replace(numeric(length(par)), j, h)
+    (8 * (fun(par + e) - fun(par - e)) -
+       (fun(par + 2 * e) - fun(par - 2 * e))) / (12 * h)
+  })
+}
+
+# loglikelihood, sum of the scores, and the robust standard errors
+ref_ml <- function(par, data, wt, cluster = NULL) {
+  score <- wt * ref_grad(function(p) ref_logl(p, data), par)
+  hess <- ref_grad(function(p) {
+    colSums(wt * ref_grad(function(q) ref_logl(q, data), p))
+  }, par)
+  meat <- if (is.null(cluster)) {
+    crossprod(score)
+  } else {
+    nc <- length(unique(cluster))
+    crossprod(rowsum(score, cluster)) * nc / (nc - 1)
+  }
+  list(logl = sum(wt * ref_logl(par, data)), score = colSums(score),
+       se = sqrt(diag(solve(hess) %*% meat %*% solve(hess))),
+       se0 = sqrt(diag(solve(-hess))))
+}
+
+wt <- Data$w / sum(Data$w) * n
+args <- list(model, Data, estimator = "MLR", conditional.x = TRUE)
+for (extra in list(list(sampling.weights = "w"),
+                   list(cluster = "cl"),
+                   list(sampling.weights = "w", cluster = "cl"))) {
+  fit <- do.call(sem, c(args, extra))
+  ref <- ref_ml(
+    coef(fit), Data,
+    wt = if (is.null(extra$sampling.weights)) rep(1, n) else wt,
+    cluster = if (!is.null(extra$cluster)) Data$cl
+  )
+  near(logLik(fit), ref$logl, 1e-6)
+  near(ref$score, rep(0, 14), 0.01)
+  near(sqrt(diag(vcov(fit))) / ref$se, rep(1, 14), 1e-4)
+}
+
+# all the results are those of conditional.x = FALSE
+same_as_uncond <- function(..., tol = 0.01, measures = character(0L)) {
+  fit <- lapply(c(TRUE, FALSE), function(condx) {
+    sem(..., data = Data, conditional.x = condx, meanstructure = TRUE,
+        baseline.conditional.x.free.slopes = FALSE)
+  })
+  near(as.matrix(par_cond(fit[[1]])), as.matrix(par_cond(fit[[2]])), 1e-3)
+  fm <- sapply(fit, fitMeasures, c("chisq", "baseline.chisq", measures))
+  near(fm[, 1], fm[, 2], tol)
+  invisible(fit)
+}
+robust <- c("chisq.scaled", "baseline.chisq.scaled")
+for (extra in list(list(sampling.weights = "w"),
+                   list(cluster = "cl"),
+                   list(sampling.weights = "w", cluster = "cl",
+                        group = "g", group.equal = "loadings",
+                        sampling.weights.normalization = "group"),
+                   list(sampling.weights = "w", group = "g"))) {
+  fits <- do.call(same_as_uncond, c(list(model, estimator = "MLR",
+                                         measures = robust), extra))
+}
+do.call(same_as_uncond, list(model, estimator = "ML", se = "standard",
+                             information = "expected", test = "standard",
+                             sampling.weights = "w"))
+do.call(same_as_uncond, list(model, estimator = "MLF", cluster = "cl",
+                             sampling.weights = "w"))
+
+# comparison of models, scores
+fit1 <- fits
+fit0 <- lapply(c(TRUE, FALSE), function(condx) {
+  sem("f =~ y1 + c(a, b)*y2 + c(a, b)*y3 + y4
+       f ~ z1 + z2", Data, estimator = "MLR", sampling.weights = "w",
+      group = "g", conditional.x = condx, meanstructure = TRUE)
+})
+near(lavTestLRT(fit1[[1]], fit0[[1]])[2, "Chisq diff"],
+     lavTestLRT(fit1[[2]], fit0[[2]])[2, "Chisq diff"], 1e-3)
+near(colSums(lavScores(fit1[[1]])), rep(0, 28), 0.01)
+
+## sampling weights: replicated rows ---------------------------------------
+
+# frequency weights are the same as a fit to the replicated rows
+same_as_rep <- function(..., data = Data, rep_data = Rep) {
+  fit <- sem(..., data = data, conditional.x = TRUE, sampling.weights = "k",
+             sampling.weights.normalization = "none",
+             sampling.weights.type = "frequency")
+  ref <- sem(..., data = rep_data, conditional.x = TRUE)
+  near(as.matrix(par_cond(fit)), as.matrix(par_cond(ref)), 1e-5)
+  if (fit@test[[1]]$test != "none") {
+    near(unlist(lapply(fit@test, `[[`, "stat")),
+         unlist(lapply(ref@test, `[[`, "stat")), 1e-4)
+  }
+}
+for (est in c("MLM", "MLMV", "WLS")) {
+  same_as_rep(model, estimator = est)
+}
+same_as_rep(model, estimator = "MLM", group = "g")
+same_as_rep(model, estimator = "GLS", se = "robust.sem", test = "standard")
+same_as_rep(model, estimator = "ULS", se = "robust.sem",
+            test = "satorra.bentler")
+same_as_rep(model, estimator = "ML", se = "standard",
+            test = "browne.residual.adf")
+
+# correlation structures
+same_as_rep(model, estimator = "WLS", correlation = TRUE)
+same_as_rep(model, estimator = "ML", se = "robust.sem",
+            test = "satorra.bentler", correlation = TRUE)
+
+# ordered data
+cut3 <- function(y) findInterval(y, quantile(y, c(0.3, 0.7))) + 1L
+Ord <- Data
+Ord[c("y1", "y2", "y3")] <- lapply(Data[c("y1", "y2", "y3")], cut3)
+RepOrd <- Ord[rep(seq_len(n), Ord$k), ]
+model3 <- "f =~ y1 + y2 + y3
+           f ~ z1"
+same_as_rep(model3, estimator = "WLSMV", ordered = c("y1", "y2", "y3"),
+            data = Ord, rep_data = RepOrd)
+same_as_rep(model3, estimator = "PML", ordered = c("y1", "y2", "y3"),
+            test = "none", data = Ord, rep_data = RepOrd)
+fits <- NULL
+
+## clusters: clusters of identical rows ------------------------------------
+
+# the clustered standard errors of the replicated rows are those of the
+# (design) weights, apart from the factor G / (G - 1)
+for (extra in list(
+  list(se = "robust.sem", test = "satorra.bentler", correlation = TRUE),
+  list(estimator = "ULS", se = "robust.sem", test = "satorra.bentler",
+       correlation = TRUE)
+)) {
+  args <- c(list(model, conditional.x = TRUE), extra)
+  fit <- do.call(sem, c(args, list(data = Data, sampling.weights = "k",
+                                   sampling.weights.normalization = "none")))
+  ref <- do.call(sem, c(args, list(data = Rep, cluster = "id")))
+  near(coef(fit), coef(ref), 1e-5)
+  near(par_cond(fit)$se * sqrt(n / (n - 1)), par_cond(ref)$se, 1e-5)
+  near(fit@test[[2]]$scaling.factor * n / (n - 1),
+       ref@test[[2]]$scaling.factor, 1e-5)
+}
+
+# the Gamma matrix (with clusters) does not depend on missing = "ml"
+fits <- lapply(c("listwise", "ml"), function(missing) {
+  sem(model, Data, estimator = "MLR", conditional.x = TRUE, cluster = "cl",
+      missing = missing)
+})
+near(lavInspect(fits[[1]], "gamma"), lavInspect(fits[[2]], "gamma"), 1e-4)
+
+# not available
+fails(sem(model, Data, estimator = "MLM", conditional.x = TRUE,
+          sampling.weights = "w", cluster = "cl"),
+      "not available (yet) for clustered data")
+fails(sem(model, Data, conditional.x = TRUE, sampling.weights = "w",
+          test = "peba4_ug_rls"),
+      "not available if conditional_x = TRUE")

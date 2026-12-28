@@ -816,9 +816,10 @@ lav_model_h1_info_firstorder <- function(lavobject = NULL,
           b1[[g]] <- lav_mvreg_info_firstorder(
             y              = lavdata@X[[g]],
             exo            = lavdata@eXo[[g]],
+            wt             = wt,
+            cluster_idx    = cluster_idx,
             res_int        = res_int,
             res_slopes     = res_slopes,
-            # wt            = WT,
             # meanstructure = lavmodel@meanstructure,
             res_cov        = implied$res.cov[[g]]
           )
