@@ -11,6 +11,15 @@ near <- function(x, y, tol) {
 
 quiet <- suppressWarnings
 
+# stops with a message that contains 'text'
+fails <- function(expr, text) {
+  msg <- tryCatch({
+    expr
+    ""
+  }, error = function(e) gsub("\\s+", " ", conditionMessage(e)))
+  stopifnot(grepl(text, msg, fixed = TRUE))
+}
+
 # numerical first derivatives
 ref_grad <- function(fun, par, h = 1e-4) {
   vapply(seq_along(par), function(j) {
@@ -154,3 +163,32 @@ large <- quiet(fit_1(two_level("fw =~ y1 + y2 + y3 + y4", sat_4), Sing,
                      se = "none"))
 stopifnot(fitMeasures(large, "logl") > fitMeasures(small, "logl") - 1e-04,
           quiet(lavTestLRT(small, large))[2, "Chisq diff"] >= 0)
+
+## one level: cov.all, cor.all ----------------------------------------------
+
+# the covariances of the items with the factors, if the scaling factors (delta)
+# are not one: the scaled loadings times the covariances of the factors
+set.seed(1)
+n <- 1000
+g <- rep(1:2, n / 2)
+f1 <- rnorm(n, 0, g)
+f2 <- 0.5 * f1 + rnorm(n)
+Ord1 <- as.data.frame(lapply(1:6, function(i) {
+  findInterval(0.8 * (if (i < 4) f1 else f2) + rnorm(n), c(-1, 0, 1))
+}))
+names(Ord1) <- paste0("u", 1:6)
+Ord1$g <- g
+for (parameterization in c("delta", "theta")) {
+  fit <- cfa("f1 =~ u1 + u2 + u3 \n f2 =~ u4 + u5 + u6 \n f2 ~ f1", Ord1,
+             ordered = TRUE, group = "g", parameterization = parameterization,
+             group.equal = c("loadings", "thresholds"))
+  est <- lavInspect(fit, "est")[[2]]
+  phi <- solve(diag(2) - est$beta) %*% est$psi %*% t(solve(diag(2) - est$beta))
+  cov_yf <- est$delta[, 1] * est$lambda %*% phi
+  stopifnot(any(abs(est$delta[, 1] - 1) > 0.1))
+  near(lavInspect(fit, "cov.all")[[2]][1:6, 7:8], cov_yf, 1e-10)
+  near(lavInspect(fit, "cov.all")[[2]][7:8, 1:6], t(cov_yf), 1e-10)
+  sigma <- lavInspect(fit, "cov.ov")[[2]]
+  near(lavInspect(fit, "cor.all")[[2]][1:6, 7:8],
+       cov_yf / sqrt(outer(diag(sigma), diag(phi))), 1e-10)
+}
