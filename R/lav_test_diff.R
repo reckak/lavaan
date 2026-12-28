@@ -373,8 +373,11 @@ lav_test_diff_m10 <- function(m1, m0, test = FALSE) {
   pt_m1 <- lav_pt_set_cache(m1@ParTable, m1@pta)
 
   # `extend' PT.M1 partable to include all `fixed-to-zero parameters'
+  # (if conditional.x = TRUE, the covariates must remain exogenous: no
+  # regressions of the covariates on other variables)
+  strict_exo <- m1@Model@conditional.x
   pt_m1_full <- lav_pt_full(
-    partable = pt_m1,
+    partable = pt_m1, strict_exo = strict_exo,
     free = TRUE, start = TRUE
   )
   pt_m1_extended <- lav_pt_merge(pt_m1, pt_m1_full,
@@ -392,7 +395,7 @@ lav_test_diff_m10 <- function(m1, m0, test = FALSE) {
 
   # `extend' PT.M0 partable to include all `fixed-to-zero parameters'
   pt_m0_full <- lav_pt_full(
-    partable = pt_m0,
+    partable = pt_m0, strict_exo = strict_exo,
     free = TRUE, start = TRUE
   )
   pt_m0_extended <- lav_pt_merge(pt_m0, pt_m0_full,

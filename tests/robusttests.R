@@ -333,3 +333,44 @@ for (group in list(NULL, "g")) {
   v <- sapply(fits, diff_mi)
   near(v[1] / v[2], 1, 1e-3)
 }
+
+## the difference test of Satorra and Bentler (2010) ------------------------
+
+# the scaling factor of the larger model, at the estimates of the smaller one
+sb2010 <- function(fit1, fit0, ...) {
+  m10 <- sem(..., start = fit0, optim.method = "none",
+             optim.force.converged = TRUE, baseline = FALSE,
+             fixed.x = TRUE)
+  near(m10@test[[1]]$stat, fit0@test[[1]]$stat, 1e-4)
+  t_df_c <- sapply(list(fit1, fit0, m10), function(x) {
+    c(x@test[[1]]$stat, x@test[[1]]$df, x@test[[2]]$scaling.factor)
+  })
+  (t_df_c[1, 2] - t_df_c[1, 1]) * (t_df_c[2, 2] - t_df_c[2, 1]) /
+    (t_df_c[2, 2] * t_df_c[3, 2] - t_df_c[2, 1] * t_df_c[3, 3])
+}
+one_level <- list(paste(model1, "\n f ~ z"), paste(model0, "\n f ~ z"))
+two_level <- lapply(c("", "a*"), function(a) {
+  paste0("level: 1 \n fw =~ y1 + y2 + y3 \n fw ~ x1
+          level: 2 \n fb =~ y1 + ", a, "y2 + ", a, "y3 \n fb ~ w1")
+})
+for (args in list(
+  list(one_level, data = Data, estimator = "MLR"),
+  list(one_level, data = Data, estimator = "MLM"),
+  list(two_level, data = Two[Two$g == "a", ], cluster = "cl",
+       estimator = "ML", se = "none", test = "yuan.bentler",
+       information = "expected")
+)) {
+  stat <- sapply(c(TRUE, FALSE), function(condx) {
+    fits <- lapply(1:2, function(i) {
+      do.call(sem, c(args[[1]][[i]], args[-1], conditional.x = condx,
+                     meanstructure = TRUE))
+    })
+    out <- lavTestLRT(fits[[1]], fits[[2]], method = "satorra.bentler.2010")
+    ref <- do.call(sb2010, c(fits, args[[1]][[1]], args[-1],
+                             conditional.x = condx, meanstructure = TRUE))
+    near(out[2, "Chisq diff"], ref, 1e-4)
+    out[2, "Chisq diff"]
+  })
+  # (MLM: the scaling factors of the models depend on conditional.x)
+  if (args$estimator != "MLM") near(stat[1], stat[2], 1e-3)
+}
