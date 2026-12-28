@@ -20,8 +20,9 @@ were checked there with the examples in `dev/repro/`
    without the helper functions) with the results before and after, and the
    checks that were made. The change was made with the help of an AI tool: say so.
 4. Before it is sent: run the test series for the branch against `original`,
-   `R CMD check`, and the examples of the unit. All differences must belong to
-   the unit.
+   `R CMD check` (on GitHub: see
+   [branches.md](branches.md#checks-of-a-pull-request-with-base-original)), and
+   the examples of the unit. All differences must belong to the unit.
 5. Then write the number of the pull request (without a link) into the state here.
 
 Sizes are the added lines in `R/` and `man/` in the fork, rounded. The files are

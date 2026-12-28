@@ -42,6 +42,27 @@ git worktree add --no-track -b fix-topic .claude/worktrees/fix-topic origin/mast
 - If the branch is behind, merge `origin/master` (for `upstream-` branches:
   `origin/original`) into it. No rebase after a push: it needs a force push.
 
+## Checks of a pull request with base `original`
+
+`CI.yml` comes from the official version and only reacts to `master`. For the
+drafts for the official version there is
+[check-original.yml](../.github/workflows/check-original.yml): `R CMD check` with
+the same steps, for the head commit of the pull request. It is read from `master`,
+so neither `original` nor the `upstream-` branch needs it. **It belongs only to the
+fork: never add it to an `upstream-` branch.**
+
+```sh
+# Ubuntu; with -F all_systems=true also Windows and macOS
+gh workflow run check-original.yml --repo reckak/lavaan -F pr=<number>
+gh run list --repo reckak/lavaan --workflow check-original.yml
+```
+
+- Only for branches of this repository, not of forks. It has no secrets, and does
+  not write to the package cache.
+- The automatic start (`pull_request_target`) needs an Actions policy of the
+  repository that allows this event: GitHub blocks it by default in public
+  repositories. Without it, start the check by hand after every push.
+
 ## Clean up
 
 Right after the merge of the pull request:
