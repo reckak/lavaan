@@ -254,3 +254,62 @@ Strong$y1[1:150] <- NA
 Strong$y2[151:300] <- NA
 fit <- quiet(cfa(model, Strong, missing = "ml"))
 near(fitMeasures(fit, "unrestricted.logl"), ref_h1(Strong), 1e-3)
+
+## groups without covariates -----------------------------------------------
+
+# the results are the sums of those of the separate models, in any order of the
+# groups: a covariate is fixed in the groups that have one
+Cat <- Data
+for (v in items) Cat[[v]] <- as.integer(cut(Data[[v]], 3))
+syntax <- c(a = model, b = paste(model, "\n f ~ x"))
+settings <- list(
+  list(data = Used, missing = "ml"),
+  list(data = Used, missing = "ml", conditional.x = TRUE),
+  list(data = Used, missing = "ml", conditional.x = TRUE,
+       sampling.weights = "w", sampling.weights.normalization = "group"),
+  list(data = Used, estimator = "GLS", conditional.x = TRUE),
+  list(data = Cat, ordered = items, estimator = "DWLS")
+)
+for (setting in settings) {
+  data <- setting$data
+  setting$data <- NULL
+  separate <- lapply(names(syntax), function(g) {
+    if (g == "a") setting$conditional.x <- NULL
+    quiet(do.call(sem, c(list(syntax[[g]], data[data$g == g, ],
+                              meanstructure = TRUE), setting)))
+  })
+  fits <- lapply(list(c("a", "b"), c("b", "a")), function(groups) {
+    quiet(do.call(sem, c(
+      list(paste0("group: ", groups, "\n", syntax[groups], collapse = "\n"),
+           data, group = "g", group.label = groups, meanstructure = TRUE),
+      setting
+    )))
+  })
+  measures <- intersect(c("logl", "unrestricted.logl", "chisq", "df",
+                          "baseline.chisq"), names(fitMeasures(fits[[1]])))
+  expected <- rowSums(sapply(separate, fitMeasures, measures))
+  near(fitMeasures(fits[[1]], measures), expected, 0.01)
+  near(fitMeasures(fits[[2]], measures), expected, 0.01)
+  near(coef(fits[[1]]), unlist(lapply(separate, coef)), 1e-3)
+  near(sqrt(diag(vcov(fits[[1]]))),
+       unlist(lapply(separate, function(fit) sqrt(diag(vcov(fit))))), 2e-3)
+  # the residuals of the group without covariates
+  near(lavResiduals(fits[[1]])$a$summary$total[1],
+       lavResiduals(separate[[1]])$summary$total[1], 1e-3)
+}
+# the same from the moments
+Complete <- Used[rowSums(is.na(Used[items])) == 0, ]
+moments <- lapply(split(Complete, Complete$g), function(d) {
+  v <- if (d$g[1] == "b") c(items, "x") else items
+  list(cov = cov(d[v]) * (1 - 1 / nrow(d)), mean = colMeans(d[v]), n = nrow(d))
+})
+for (conditional in c(FALSE, TRUE)) {
+  text <- paste0("group: ", c("a", "b"), "\n", syntax, collapse = "\n")
+  fit1 <- sem(text, Complete, group = "g", group.label = c("a", "b"),
+              conditional.x = conditional)
+  fit2 <- sem(text, sample.cov = lapply(moments, `[[`, "cov"),
+              sample.mean = lapply(moments, `[[`, "mean"),
+              sample.nobs = sapply(moments, `[[`, "n"),
+              sample.cov.rescale = FALSE, conditional.x = conditional)
+  same(fit1, fit2)
+}

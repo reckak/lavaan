@@ -474,6 +474,12 @@ rule_groups <- function(model, data, labels = c("b", "a"), ...) {
   scores <- function(f) lapply(seq_len(lavInspect(f, "nlevels")), function(l) {
     lavPredict(f, level = l)
   })
+  # (the loglikelihood of the model and of the saturated model)
+  logl <- function(f) {
+    m <- fitMeasures(f)
+    m[names(m) %in% c("logl", "unrestricted.logl")]
+  }
+  logl_diff <- logl(a) - logl(s[[1]]) - logl(s[[2]])
   joint <- scores(a)
   apart_scores <- unlist(lapply(1:2, function(g) {
     own <- scores(s[[g]])
@@ -486,6 +492,7 @@ rule_groups <- function(model, data, labels = c("b", "a"), ...) {
                                  1e-3),
        `chi-square` = check(apart(chisq(a), chisq(s[[1]]) + chisq(s[[2]])),
                             1e-3),
+       `log-likelihood` = check(max(0, abs(logl_diff)), 1e-2),
        scores = check(apart_scores, 1e-2))
 }
 
@@ -817,6 +824,13 @@ rule_cases <- function() {
       cluster = "id", fixed.x = FALSE)
   add("groups.two.different.fixed", FALSE, "rule_groups", mixed, "two",
       cluster = "id")
+  # one of the groups has no covariate
+  cfa <- sub("\nf1 ~.*", "", one[["mimic"]])
+  add("groups.no_x", TRUE, "rule_groups", c(cfa, one[["mimic"]]), "one")
+  add("groups.no_x.condx", FALSE, "rule_groups", c(cfa, one[["mimic"]]), "one",
+      conditional.x = TRUE)
+  add("groups.no_x.FIML", FALSE, "rule_groups", c(cfa, one[["mimic"]]),
+      "one_missing", missing = "ml", conditional.x = TRUE)
   # labels of the groups in the syntax
   blocks <- c(b = "f =~ y1 + y2 + y3\ny1 ~~ 0.7*y1\nf ~ x",
               a = "f =~ y1 + y2 + y3\ny1 ~~ 0.3*y1\nf ~ z")
