@@ -1,0 +1,156 @@
+# tests for two-level models: the results are compared with an independent
+# computation (that does not use any lavaan code), or with a rule
+library(lavaan)
+
+near <- function(x, y, tol) {
+  x <- as.numeric(x)
+  y <- as.numeric(y)
+  stopifnot(length(x) == length(y), length(x) > 0L, all(is.finite(x)),
+            all(is.finite(y)), all(abs(x - y) < tol))
+}
+
+quiet <- suppressWarnings
+
+# numerical first derivatives
+ref_grad <- function(fun, par, h = 1e-4) {
+  vapply(seq_along(par), function(j) {
+    e <- replace(numeric(length(par)), j, h)
+    (fun(par + e) - fun(par - e)) / (2 * h)
+  }, numeric(1L))
+}
+
+# loglikelihood of two-level data: every cluster is one normal vector (without
+# the missing values)
+ref_logl <- function(data, id, mu, sigma_w, sigma_b) {
+  y <- as.matrix(data)
+  sum(vapply(split(seq_len(nrow(y)), id), function(idx) {
+    n <- length(idx)
+    v <- kronecker(sigma_w, diag(n)) + kronecker(sigma_b, matrix(1, n, n))
+    e <- as.numeric(sweep(y[idx, , drop = FALSE], 2, mu))
+    ok <- !is.na(e)
+    r <- chol(v[ok, ok])
+    -0.5 * (sum(ok) * log(2 * pi) + 2 * sum(log(diag(r))) +
+              sum(backsolve(r, e[ok], transpose = TRUE)^2))
+  }, numeric(1L)))
+}
+
+y <- paste0("y", 1:3)
+saturated <- "y1 ~~ y1 + y2 + y3 \n y2 ~~ y2 + y3 \n y3 ~~ y3 \n"
+two_level <- function(within, between) {
+  paste("level: 1 \n", within, "\n level: 2 \n", between, "\n")
+}
+
+## a saturated level: the maximum of the likelihood -------------------------
+
+Data <- Demo.twolevel[Demo.twolevel$cluster <= 60, ]
+set.seed(1)
+Mis <- Data
+Mis[y] <- lapply(Mis[y], function(x) replace(x, runif(length(x)) < 0.1, NA))
+Two <- rbind(cbind(Data, g = 1), cbind(Mis, g = 2))
+Two$cluster <- Two$cluster + 1000 * Two$g
+
+factor_1 <- "f =~ y1 + y2 + y3 \n y1 ~~ 0.5*y1 \n"
+factor_2 <- "f =~ y1 + y2 + y3 \n y1 ~~ 0.05*y1 \n"
+unvech <- function(x) {
+  s <- matrix(0, 3, 3)
+  s[lower.tri(s, TRUE)] <- x
+  s[upper.tri(s)] <- t(s)[upper.tri(s)]
+  s
+}
+# loglikelihood as a function of the free parameters (one level with a factor,
+# and fixed residual variance of y1; the other level is saturated)
+own_logl <- function(par, data, factor_level) {
+  s1 <- par[3] * tcrossprod(c(1, par[1:2])) +
+    diag(c(c(0.5, 0.05)[factor_level], par[4:5]))
+  s2 <- unvech(par[6:11])
+  if (factor_level == 1) {
+    ref_logl(data[y], data$cluster, par[12:14], s1, s2)
+  } else {
+    ref_logl(data[y], data$cluster, par[12:14], s2, s1)
+  }
+}
+own_par <- function(fit, factor_level, group = 1) {
+  b <- (group - 1) * 2
+  est <- lavInspect(fit, "est")
+  a <- est[[b + factor_level]]
+  s <- est[[b + 3 - factor_level]]$theta
+  c(a$lambda[2:3, 1], a$psi, diag(a$theta)[2:3], s[lower.tri(s, TRUE)],
+    est[[b + 2]]$nu)
+}
+# the derivatives are zero for all the parameters, and the chi-square is the
+# likelihood ratio statistic
+max_check <- function(fit, data, factor_level, tol = 1e-02) {
+  data <- if (is.data.frame(data)) list(data) else data
+  h1 <- lavInspect(fit, "h1")
+  logl <- vapply(seq_along(data), function(g) {
+    par <- own_par(fit, factor_level[g], g)
+    fun <- function(p) own_logl(p, data[[g]], factor_level[g])
+    # in units of the standard errors (about 0.1): much less than 1
+    near(ref_grad(fun, par), 0 * par, 0.25)
+    b <- (g - 1) * 2
+    c(fun(par), ref_logl(data[[g]][y], data[[g]]$cluster, h1[[b + 2]]$mean,
+                         h1[[b + 1]]$cov, h1[[b + 2]]$cov))
+  }, numeric(2L))
+  near(fitMeasures(fit, "logl"), sum(logl[1, ]), 1e-05)
+  near(fitMeasures(fit, "chisq"), 2 * sum(logl[2, ] - logl[1, ]), tol)
+}
+fit_1 <- function(model, data = Data, ...) {
+  sem(model, data, cluster = "cluster", baseline = FALSE,
+      fit.by.level = FALSE, ...)
+}
+between_sat <- two_level(factor_1, saturated)
+within_sat <- two_level(saturated, factor_2)
+fit_b <- fit_1(between_sat, estimator = "MLR")
+max_check(fit_b, Data, 1)
+fit_w <- fit_1(within_sat, se = "none")
+max_check(fit_w, Data, 2)
+fit_em <- fit_1(between_sat, optim.method = "em", se = "none")
+max_check(fit_em, Data, 1)
+fit <- fit_1(between_sat, Mis, missing = "ml", se = "none")
+max_check(fit, Mis, 1)
+fit <- fit_1(paste("group: 1 \n", between_sat, "group: 2 \n", within_sat),
+             Two, group = "g", missing = "ml", se = "none")
+max_check(fit, list(Data, Two[Two$g == 2, ]), 1:2)
+# all the parameters are free: the same solution and standard errors
+free <- fit_1(between_sat, estimator = "MLR", optim.fix.saturated = FALSE)
+near(coef(fit_b), coef(free), 1e-03)
+near(parTable(fit_b)$se, parTable(free)$se, 1e-03)
+near(fitMeasures(fit_b, c("chisq", "chisq.scaled")),
+     fitMeasures(free, c("chisq", "chisq.scaled")), 1e-03)
+# the covariates are fixed: the conditional and the joint model are the same
+with_x <- two_level("f =~ y1 + y2 + y3 \n f ~ x1", saturated)
+near(fitMeasures(fit_1(with_x, conditional.x = TRUE, se = "none"), "chisq"),
+     fitMeasures(fit_1(with_x, conditional.x = FALSE, se = "none"), "chisq"),
+     1e-03)
+# a level without free parameters is not saturated
+fixed <- two_level("y1 ~~ y1 + 0.2*y2 + 0.2*y3 \n y2 ~~ 1*y2 + 0.2*y3
+                    y3 ~~ 1*y3 \n y1 ~~ 1*y1", saturated)
+fit <- fit_1(fixed, se = "none")
+fun <- function(p) {
+  ref_logl(Data[y], Data$cluster, p[7:9],
+           matrix(0.2, 3, 3) + diag(0.8, 3), unvech(p[1:6]))
+}
+s <- lavInspect(fit, "est")[[2]]
+near(ref_grad(fun, c(s$theta[lower.tri(s$theta, TRUE)], s$nu)), rep(0, 9), 0.25)
+# both levels are saturated: the h1 estimates, no iterations
+fit <- fit_1(two_level(saturated, saturated), se = "none")
+near(fitMeasures(fit, c("chisq", "df")), c(0, 0), 1e-06)
+near(lavInspect(fit, "implied")[[2]]$cov, lavInspect(fit, "h1")[[2]]$cov, 1e-08)
+
+# nested models, nearly singular covariance matrix at the between level: the
+# larger model never has a larger chi-square
+set.seed(1)
+id <- rep(1:40, each = 5)
+f <- rnorm(200) + rnorm(40, 0, 0.6)[id]
+Sing <- as.data.frame(lapply(1:4, function(i) {
+  f * (0.6 + 0.1 * i) + rnorm(40, 0, 0.2)[id] + rnorm(200)
+}))
+names(Sing) <- paste0("y", 1:4)
+Sing$cluster <- id
+sat_4 <- paste(saturated, "y4 ~~ y1 + y2 + y3 + y4")
+small <- quiet(fit_1(two_level("fw =~ y1 + y2 + y3 + y4",
+                               "fb =~ y1 + y2 + y3 + y4"), Sing, se = "none"))
+large <- quiet(fit_1(two_level("fw =~ y1 + y2 + y3 + y4", sat_4), Sing,
+                     se = "none"))
+stopifnot(fitMeasures(large, "logl") > fitMeasures(small, "logl") - 1e-04,
+          quiet(lavTestLRT(small, large))[2, "Chisq diff"] >= 0)

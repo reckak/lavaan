@@ -1329,11 +1329,21 @@ Optimization options:
       models. If \code{TRUE} (the default), and one or more blocks (levels)
       of the model are saturated (i.e., all variances/covariances and
       means/intercepts of the observed variables of that block are free
-      and unconstrained), the free parameters of these blocks are
-      (temporarily) fixed to their h1 (unrestricted model) estimates during
-      optimization, as their estimated values are already known. This often
-      helps convergence. After the optimization, they are treated as free
-      parameters again (e.g., when standard errors are computed).}
+      and unconstrained), the h1 (unrestricted model) estimates are used for
+      the free parameters of these blocks. If all levels (of a group) are
+      saturated, these are the maximum likelihood estimates, and the
+      parameters are (temporarily) fixed to these values during
+      optimization; after the optimization, they are treated as free
+      parameters again (e.g., when standard errors are computed). If another
+      level is not saturated, the estimates for the saturated level depend on
+      the model for that other level: the h1 estimates are only used as
+      starting values. (Up to version 0.7-4.3548, the parameters were also
+      fixed in this case; the solution was not the maximum of the
+      likelihood, and the chi-square statistic was too large.) If
+      \code{FALSE}, the h1 estimates are not used. Both settings give
+      the same solution. Note that the covariance matrix of a saturated
+      level is not restricted to be positive definite if another level is
+      not saturated.}
     \item{\code{optim_dx_tol}}{Numeric. Tolerance used for checking if
       the elements of the (unscaled) gradient are all zero (in absolute
       value). The default value is 0.001.}

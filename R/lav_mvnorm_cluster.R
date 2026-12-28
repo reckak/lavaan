@@ -980,10 +980,10 @@ lav_mvn_cl_em_h0 <- function(lavsamplestats = NULL,
                              fused = TRUE, # = em.args$fused
                              # optim.fix.saturated: positions (in the packed
                              # parameter vector) and h1 values of the free
-                             # parameters of a saturated block (within or
-                             # between); these are held fixed at their h1
-                             # values throughout the EM, exactly as the
-                             # NLMINB path does (see lav_model_est())
+                             # parameters if both blocks are saturated; these
+                             # are held fixed at their h1 values throughout
+                             # the EM, exactly as the NLMINB path does (see
+                             # lav_model_est())
                              sat_x_idx = integer(0L),
                              sat_x_value = numeric(0L)) {
   if (is.null(fused)) {
@@ -1021,7 +1021,7 @@ lav_mvn_cl_em_h0 <- function(lavsamplestats = NULL,
   # initial values
   x_current <- lav_model_get_parameters(lavmodel)
 
-  # pin the saturated block(s) at their h1 values from the very start, and
+  # pin a saturated model at its h1 values from the very start, and
   # force the implied moments to be recomputed from the pinned parameters
   if (fix_sat) {
     x_current[sat_x_idx] <- sat_x_value
@@ -1233,9 +1233,7 @@ lav_mvn_cl_em_h0 <- function(lavsamplestats = NULL,
     rownames(implied$Sigma.B) <- ov_names_l[[2]]
     local_fit <- em_mstep(implied, x_start = x)
     x_new <- local_fit@optim$x
-    # keep the saturated block(s) pinned at their h1 values (the M-step
-    # factorizes across levels, so discarding its saturated-block update
-    # is equivalent to fitting only the non-saturated block)
+    # keep the parameters of a saturated model pinned at their h1 values
     if (fix_sat) {
       x_new[sat_x_idx] <- sat_x_value
     }
@@ -1415,8 +1413,8 @@ lav_mvn_cl_em_h0 <- function(lavsamplestats = NULL,
       local_fit <- em_mstep(implied, x_start = x_current)
       x_mstep <- local_fit@optim$x
 
-      # keep the saturated block(s) pinned at their h1 values; recompute
-      # the implied moments from the pinned parameters (optim.fix.saturated)
+      # keep the parameters of a saturated model pinned at their h1 values;
+      # recompute the implied moments (optim.fix.saturated)
       if (fix_sat) {
         x_mstep[sat_x_idx] <- sat_x_value
         implied2 <- lav_model_implied(
@@ -1502,8 +1500,8 @@ lav_mvn_cl_em_h0 <- function(lavsamplestats = NULL,
     em_iterations <- i
   }
 
-  # final safeguard: the returned solution has the saturated block(s)
-  # exactly at their h1 values (all EM branches funnel through here)
+  # final safeguard: the solution of a saturated model is exactly equal to
+  # the h1 values (all EM branches funnel through here)
   if (fix_sat) {
     x[sat_x_idx] <- sat_x_value
   }
