@@ -1550,7 +1550,21 @@ lav_sam_global_test <- function(joint = NULL, step1 = NULL, step2 = NULL,
         wd <- lav_sam_wls_delta(wls_v[[g]], delta_theta_list[[g]])
         a_theta <- a_theta + fg[g] * crossprod(delta_theta_list[[g]], wd)
       }
-      e_theta_inv <- solve(a_theta)
+      # (with the equality constraints of the structural part)
+      fit_pa <- step2$FIT.PA
+      pts_free <- fit_pa@ParTable$free
+      if (fit_pa@Model@ceq.simple.only) {
+        pts_free[pts_free > 0L] <- seq_len(fit_pa@Model@nx.unco)
+      }
+      e_theta_inv <- lav_sam_step2_se_info_inv(
+        information = a_theta, fit_pa = fit_pa, step2 = step2,
+        pts_free = pts_free, pt_free = step1$PT.free,
+        step2_free_idx = step2_free_idx
+      )
+      if (inherits(e_theta_inv, "try-error")) {
+        lav_msg_stop(gettext(
+          "the information matrix of the structural part is singular"))
+      }
 
       # D (stacked) = I - Delta.gamma P ; Gamma.tilde = D Gamma D'
       delta_gamma_all <- do.call(rbind, delta_gamma_list)
@@ -2286,6 +2300,61 @@ lav_sam_lv_mean_nonzero <- function(pt_1 = NULL, block = 1L,
   }
 
   lv_names[lv_names %in% reached]
+}
+
+# single-level clustered data: Gamma (N times the covariance matrix of the
+# saturated moments) for the settings where lav_object_gamma() ignores the
+# clusters (missing data), or where it is not available (clusters and
+# sampling weights); the result is stored in the NACOV slot
+#
+# this is the sandwich I^{-1} J I^{-1} of the saturated model, where J is
+# computed from the (weighted) casewise scores, summed within the clusters
+lav_sam_gamma_cluster <- function(fit = NULL) {
+  lavdata <- fit@Data
+  lavsamplestats <- fit@SampleStats
+  if (length(lavdata@cluster) == 0L || lavdata@nlevels > 1L ||
+      lavdata@data.type != "full" || fit@Model@categorical ||
+      fit@Model@conditional.x ||
+      (length(lavsamplestats@NACOV) > 0L &&
+       !is.null(lavsamplestats@NACOV[[1]]))) {
+    return(fit)
+  }
+  recipe <- lav_gamma_recipe(lavoptions = fit@Options, lavdata = lavdata,
+                             nacov_compute = TRUE)
+  complete <- recipe$missing %in% c("listwise", "pairwise")
+  if (complete && (!recipe$wt || recipe$fixed.x)) {
+    return(fit)
+  }
+
+  nacov <- vector("list", length = lavdata@ngroups)
+  for (g in seq_len(lavdata@ngroups)) {
+    y <- lavdata@X[[g]]
+    if (complete) {
+      if (anyNA(y)) {
+        return(fit)
+      }
+      mu <- lavsamplestats@mean[[g]]
+      sigma <- lavsamplestats@cov[[g]]
+    } else {
+      mu <- lavsamplestats@missing.h1[[g]]$mu
+      sigma <- lavsamplestats@missing.h1[[g]]$sigma
+    }
+    gamma_g <- lav_mvn_mi_h1_omega_sw(
+      y = y, mp = if (complete) NULL else lavdata@Mp[[g]],
+      yp = if (complete) NULL else lavsamplestats@missing[[g]],
+      wt = lavdata@weights[[g]],
+      cluster_idx = lavdata@Lp[[g]]$cluster.idx[[2]],
+      mu = mu, sigma_1 = sigma,
+      x_idx = if (recipe$fixed.x) lavsamplestats@x.idx[[g]] else integer(0L),
+      information = "observed"
+    )
+    if (complete && !recipe$meanstructure) {
+      gamma_g <- gamma_g[-seq_len(ncol(y)), -seq_len(ncol(y)), drop = FALSE]
+    }
+    nacov[[g]] <- gamma_g
+  }
+  fit@SampleStats@NACOV <- nacov
+  fit
 }
 
 # merge the measurement blocks that are connected by equality (or

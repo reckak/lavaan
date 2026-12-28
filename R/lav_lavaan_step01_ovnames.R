@@ -259,6 +259,81 @@ lav_step01_ovnames_grouplabel <- function(data = NULL,
   label[!is.na(label)]
 }
 
+# the sample statistics of several groups (sample_cov=, sample_nobs=, nacov=,
+# ...): put them in the order of the groups, each one by its own names
+# - the names are the labels of the groups: by name
+# - no names (or only one group): by position
+# - none of the names is the label of a group: by position, with a warning
+# - only some of them: error
+#
+# by position: if sample_cov has names, and must be reordered, the elements
+# without names belong to the matrix at the same position in sample_cov
+#
+# stats: a named list, with sample_cov as the first element
+lav_step01_ovnames_groupstats <- function(stats = list(),
+                                          group_label = character(0L)) {
+  if (length(group_label) < 2L) {
+    return(stats)
+  }
+  cov_idx <- integer(0L)
+  for (arg in names(stats)) {
+    x <- stats[[arg]]
+    if (is.matrix(x) || length(x) < 2L) {
+      next
+    }
+    idx <- seq_along(x)
+    x_names <- names(x)
+    if (length(x) == length(group_label) &&
+        setequal(x_names, group_label)) {
+      idx <- match(group_label, x_names)
+      if (arg == "sample_cov") {
+        cov_idx <- idx
+      }
+    } else if (any(x_names %in% group_label)) {
+      lav_msg_stop(gettextf(
+        "The names of %1$s do not match the group labels. Names: %2$s. Group
+        labels: %3$s.", paste0(arg, "="),
+        lav_msg_view(x_names, "none"), lav_msg_view(group_label, "none")))
+    } else {
+      if (!is.null(x_names)) {
+        lav_msg_warn(gettextf(
+          "The names of %1$s are not the group labels; the order of the groups
+          was used instead. Names: %2$s. Group labels: %3$s.",
+          paste0(arg, "="), lav_msg_view(x_names, "none"),
+          lav_msg_view(group_label, "none")))
+      }
+      if (is.unsorted(cov_idx) && length(x) == length(cov_idx)) {
+        lav_msg_warn(gettextf(
+          "The groups in %1$s are in another order than the group labels, and
+          the names of %2$s do not tell which group is which; it is assumed
+          that they are in the same order as in %1$s.", "sample_cov=",
+          paste0(arg, "=")))
+        idx <- cov_idx
+      }
+    }
+    if (is.unsorted(idx)) {
+      stats[[arg]] <- lav_step01_ovnames_reorder(x, idx, group_label)
+    }
+  }
+  stats
+}
+
+# x[idx], with the attributes that have one element for each group (th.idx, or
+# the moments of the covariates if conditional.x = TRUE)
+lav_step01_ovnames_reorder <- function(x, idx, group_label = character(0L)) {
+  out <- x[idx]
+  x_attr <- attributes(x)
+  for (a in setdiff(names(x_attr), c("names", "class"))) {
+    this <- x_attr[[a]]
+    if (is.list(this) && length(this) == length(x)) {
+      this_idx <- match(group_label, names(this))
+      this <- this[if (anyNA(this_idx)) idx else this_idx]
+    }
+    attr(out, a) <- this
+  }
+  out
+}
+
 # assign the groups of the model to the groups in the data:
 # - the labels in the model are the labels of the groups in the data: by label
 #   (the groups in the model are reordered)

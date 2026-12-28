@@ -495,6 +495,38 @@ sam <- function(model = NULL,
       instead."))
   }
 
+  # sampling weights: the model-based standard errors do not account for
+  # the variability of the weights
+  if (length(fit@Data@sampling.weights) > 0L) {
+    frequency_flag <-
+      identical(fit@Options$sampling.weights.type, "frequency")
+    if (se %in% c("standard", "naive", "local.nt") && !frequency_flag) {
+      lav_msg_warn(gettextf(
+        "se = \"%1$s\" is not valid with sampling weights: it does not account
+         for the variability of the weights; use se = \"%2$s\" instead.", se,
+        if (sam_method == "global") "twostep.robust" else "local"))
+    }
+    if (frequency_flag && !fit@Model@categorical &&
+        fit@Options$missing != "listwise" &&
+        !se %in% c("none", "standard", "naive", "local.nt")) {
+      lav_msg_warn(gettext(
+        "sampling_weights_type = \"frequency\" is not available for the
+         standard errors of sam() if missing data are not deleted listwise;
+         the weights are treated as design weights."))
+    }
+    if (lv_interaction_flag) {
+      lav_msg_stop(gettext(
+        "sampling weights are not supported by sam() if the model contains
+         latent interaction terms (yet)."))
+    }
+  }
+
+  # clustered data: the Gamma for the settings that lav_object_gamma() does
+  # not cover
+  if (!se %in% c("none", "bootstrap")) {
+    fit <- lav_sam_gamma_cluster(fit)
+  }
+
   # twostep.huber.white (casewise-score sandwich): current scope is
   # continuous ML, single level, no equality constraints, no clustering,
   # complete data or missing = "ml"; single- or multigroup. Outside that
@@ -521,6 +553,10 @@ sam <- function(model = NULL,
       hw_fallback <- "twostep.robust"
     } else if (length(fit@Data@cluster) > 0L) {
       # the casewise meat would need within-cluster score aggregation (yet)
+      hw_fallback <- "twostep.robust"
+    } else if (length(fit@Data@sampling.weights) > 0L &&
+      identical(fit@Options$sampling.weights.type, "frequency")) {
+      # the casewise meat treats the weights as design weights
       hw_fallback <- "twostep.robust"
     }
     if (!is.null(hw_fallback)) {
@@ -771,7 +807,7 @@ sam <- function(model = NULL,
           step1$caseB <- TRUE
         }
       } # no lv-interaction
-      step1$Gamma.eta <- gamma_eta
+      step1$Gamma.eta <- lav_sam_gamma_eta_nobs(gamma_eta, fit = fit)
       step1$Gamma.eta.rows <- gamma_rows
       TRUE
     }, error = function(e) e)
