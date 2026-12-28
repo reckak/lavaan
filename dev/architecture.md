@@ -105,7 +105,7 @@ In this order:
 | estimator.args$rbm_method | `lav_model_est_rbm()` (R/lav_model_estimate_rbm.R) |
 | everything else | `lav_model_est()` (R/lav_model_estimate.R): nlminb, L-BFGS-B (`lav_optim_auto_lbfgsb()`, many parameters), BFGS, or `nlminb_constr()` (R/lav_optim_nlminb_constr.R) with nonlinear or general inequality constraints. Up to 4 attempts, then rstarts |
 
-Extras inside `lav_model_est()`: penalties (`lav_penalty_setup()`, R/lav_penalty.R), pd.lv (`lav_model_pd_setup()`, R/lav_model_pd.R), fixing saturated two-level parameters at h1 (`lav_model_est_h1_saturated()`).
+Extras inside `lav_model_est()`: penalties (`lav_penalty_setup()`, R/lav_penalty.R), pd.lv (`lav_model_pd_setup()`, R/lav_model_pd.R), saturated two-level parameters: h1 values as start, or fixed if all levels are saturated (`lav_model_est_h1_saturated()`).
 
 ## 2. Data between the steps: the slots
 
@@ -171,7 +171,7 @@ write a slot.
 | complete, one level | copy of @SampleStats | `lav_mvn_h1_loglik_samp()` (R/lav_mvnorm_h1.R) |
 | missing "ml" | @SampleStats@missing.h1 | `lav_mvn_mi_loglik_samp()`; conditional.x `lav_mvreg_mi_loglik_samp()` |
 | missing with zero coverage | `lav_mvn_mi_h1_est_moments_chol()` (fits a saturated Cholesky model through `lavaan()`) | same |
-| two-level complete | `lav_mvn_cl_em_sat()` (R/lav_mvnorm_cluster.R) | from the EM |
+| two-level complete | `lav_mvn_cl_em_sat()` (R/lav_mvnorm_cluster.R) | from the EM; `lav_mvn_cl_sat_refine()` continues with nlminb() if this is not the maximum |
 | two-level missing | `lav_mvn_cl_mi_em_sat()` (R/lav_mvnorm_cluster_missing.R); h1.missing.method = "fiml": `lav_pt_unrestricted_chol()` + `lavaan()` | from the EM / fit |
 | two-level categorical | `lav_samp_wls_2l_cat()` | - |
 

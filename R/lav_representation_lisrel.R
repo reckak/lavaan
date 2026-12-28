@@ -1897,7 +1897,6 @@ lav_lisrel_delta <- function(mlist = NULL, num_idx = NULL) {
 # compute Sigma/ETA: variances/covariances of BOTH observed and latent variables
 lav_lisrel_cov_both <- function(mlist = NULL, delta = TRUE) {
   mm_lambda <- mlist$lambda
-  nvar <- nrow(mm_lambda)
   mm_psi <- mlist$psi
   nlat <- nrow(mm_psi)
   mm_theta <- mlist$theta
@@ -1919,11 +1918,11 @@ lav_lisrel_cov_both <- function(mlist = NULL, delta = TRUE) {
   # compute augment COV matrix
   cov_1 <- tcrossprod(lambda__ib_inv %*% mm_psi, lambda__ib_inv) + theta2
 
-  # if delta, scale
+  # if delta, scale the observed variables (also their covariances with the
+  # latent variables)
   if (delta && !is.null(mlist$delta)) {
-    mm_delta <- diag(mlist$delta[, 1L], nrow = nvar, ncol = nvar)
-    cov_1[seq_len(nvar), seq_len(nvar)] <-
-      mm_delta %*% cov_1[seq_len(nvar), seq_len(nvar)] %*% mm_delta
+    delta_all <- c(mlist$delta[, 1L], rep(1, nlat))
+    cov_1 <- delta_all * t(delta_all * cov_1)
   }
 
   cov_1

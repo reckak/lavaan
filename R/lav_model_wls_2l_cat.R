@@ -450,3 +450,49 @@ lav_m07_delta <- function(lavmodel = NULL, glist = NULL) {
 
   delta_out
 }
+
+# the positions of the statistics of one group (see the layout above) in
+# matrices and vectors per level: a list with one element per level, with
+# elements cov, mean, th, and slopes (NULL without covariates); zero: a fixed
+# value (ordinal variables: the variance at the within level, and the means;
+# the within means of the variables that are part of both levels; the
+# thresholds at the within level)
+lav_m07_stat_pos <- function(lavmodel = NULL, g = 1L, nw = NULL, nb = NULL) {
+  bi <- lav_m07_block_info(lavmodel, g = g, nw = nw, nb = nb)
+  nexo <- if (lavmodel@conditional.x) {
+    lavmodel@nexo[c(bi$b1, bi$b2)]
+  } else {
+    c(0L, 0L)
+  }
+  ord <- seq_len(nw) %in% bi$ord_1
+
+  offset <- 0L
+  next_pos <- function(n) {
+    out <- offset + seq_len(n)
+    offset <<- offset + n
+    out
+  }
+  slopes_pos <- function(nvar, nx) {
+    if (nx > 0L) matrix(next_pos(nvar * nx), nvar, nx)
+  }
+
+  th <- next_pos(length(bi$th_idx_1))[bi$th_idx_1 > 0L]
+  mean_w <- integer(nw)
+  mean_w[!bi$between_flag] <- next_pos(sum(!bi$between_flag))
+  slopes_w <- slopes_pos(nw, nexo[1L])
+  var_w <- integer(nw)
+  var_w[!ord] <- next_pos(sum(!ord))
+  cov_w <- lav_mat_vech_rev(next_pos(nw * (nw - 1L) / 2L), diagonal = FALSE)
+  diag(cov_w) <- var_w
+
+  mean_b <- next_pos(nb)
+  mean_b[ord[bi$w2b]] <- 0L
+  slopes_b <- slopes_pos(nb, nexo[2L])
+  cov_b <- lav_mat_vech_rev(next_pos(nb * (nb + 1L) / 2L))
+
+  list(
+    list(cov = cov_w, mean = mean_w, th = 0L * th, slopes = slopes_w),
+    list(cov = cov_b, mean = mean_b, th = th, slopes = slopes_b)
+  )
+}
+
