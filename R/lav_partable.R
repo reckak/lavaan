@@ -529,7 +529,9 @@ lav_model_pt  <- function(
         text = tmp_list[[block_lhs]], what = integer(),
         quiet = TRUE
       ), silent = TRUE)
-      if (inherits(tmp, "integer")) {
+      # (zero is not the number of a group: it is used for the constraints)
+      if (inherits(tmp, "integer") &&
+          (block_lhs != "group" || isTRUE(all(tmp > 0L)))) {
         tmp_list[[block_lhs]] <- tmp
       }
     }

@@ -529,6 +529,9 @@ lav_test_diff_af_h1 <- function(m1, m0) {
   np1 <- length(p1$lhs)
   p0 <- pt_m0_extended
   np0 <- length(p0$lhs)
+  # the group labels may differ: use the position of the groups
+  p1$group <- lav_pt_group_idx(p1)
+  p0$group <- lav_pt_group_idx(p0)
 
   con_function <- function() NULL
   formals(con_function) <- alist(.x. = , ... = )

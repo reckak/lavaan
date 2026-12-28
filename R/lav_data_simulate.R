@@ -875,7 +875,9 @@ lav_data_simulate_sl <- function( # user-specified model    # nolint start
       }
       data_1$group <- rep(1:ngroups, times = sample_nobs)
     }
-    var_names <- lav_pt_vnames(fit@ParTable, type = "ov", group = 1L)
+    var_names <- lav_pt_vnames(fit@ParTable,
+      type = "ov", group = lav_pt_group_values(fit@ParTable)[1L]
+    )
     if (ngroups > 1L) var_names <- c(var_names, "group")
     names(data_1) <- var_names
     if (return_fit) {

@@ -108,7 +108,32 @@ lav_syntax_reorder_levels <- function(flat, between = NULL) {
   }
   row_order <- order(group_seg, level_key, seq_len(nrows))
 
-  # permute the rows (keeping the attributes of flat)
+  lav_syntax_permute_rows(flat, row_order)
+}
+
+# the order of the groups is determined by the order in which the "group:"
+# blocks appear in the model syntax. If the labels of these blocks are the
+# labels of the groups in the data, reorder the blocks, so that they have the
+# same order as the groups in the data
+lav_syntax_reorder_groups <- function(flat, group_label = character(0L)) {
+  group_flag <- flat$op == ":" & tolower(flat$lhs) == "group"
+  first <- which(group_flag)[1L]
+  if (is.na(first) || any(flat$op[seq_len(first - 1L)] == ":")) {
+    # no groups, or the groups are nested within another block
+    return(flat)
+  }
+  # the rows of each block, and the rows that precede the first block (zero)
+  group_seg <- cumsum(group_flag)
+  group_rank <- c(0L, match(flat$rhs[group_flag], group_label))[group_seg + 1L]
+
+  lav_syntax_permute_rows(flat, order(group_rank, seq_along(flat$op)))
+}
+
+# permute the rows of a flat model (keeping the attributes), and renumber the
+# blocks in order of appearance
+lav_syntax_permute_rows <- function(flat, row_order) {
+  nrows <- length(flat$op)
+  header_flag <- flat$op == ":"
   flat_attr <- attributes(flat)
   same_length <- vapply(flat, length, 1L) == nrows
   if (!all(same_length)) {

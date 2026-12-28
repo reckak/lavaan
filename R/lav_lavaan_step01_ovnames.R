@@ -229,6 +229,90 @@ lav_step01_ovnames_ovorder <- function(flat_model = NULL,
   flat_model
 }
 
+# the labels of the groups in the data, in the order of the groups (see
+# lav_lavdata()); character(0L) if there are no labels
+lav_step01_ovnames_grouplabel <- function(data = NULL,
+                                          group = NULL,
+                                          group_label = NULL,
+                                          sample_cov = NULL,
+                                          slot_data = NULL) {
+  if (!is.null(slot_data)) {
+    # no data: the labels are only names for the group numbers
+    label <- if (slot_data@data.type == "none") NULL else slot_data@group.label
+  } else if (!is.null(data)) {
+    if (!is.character(group) || length(group) != 1L ||
+        !group %in% colnames(data)) {
+      return(character(0L))
+    }
+    label <- unique(as.character(as.data.frame(data)[[group]]))
+    if (length(group_label) > 0L) {
+      group_label <- unique(as.character(group_label))
+      label <- group_label[group_label %in% label]
+    }
+  } else if (is.list(sample_cov)) {
+    label <- if (length(group_label) > 0L) group_label else names(sample_cov)
+  } else {
+    label <- NULL
+  }
+
+  label <- as.character(label)
+  label[!is.na(label)]
+}
+
+# assign the groups of the model to the groups in the data:
+# - the labels in the model are the labels of the groups in the data: by label
+#   (the groups in the model are reordered)
+# - none of the labels is the label of a group in the data: by position
+# - only some of them: error
+lav_step01_ovnames_grouporder <- function(flat_model = NULL,
+                                          group_label = character(0L)) {
+  syntax_flag <- any(flat_model$op == ":" &
+                     tolower(flat_model$lhs) == "group")
+  if (length(group_label) == 0L ||
+      (!syntax_flag && is.null(flat_model$group))) {
+    return(flat_model)
+  }
+  values <- lav_pt_group_values(flat_model)
+  position_flag <- all(values %in% seq_along(values))
+  # the group column of a parameter table: numbers may be labels, but the
+  # numbers 1, 2, ... (in this order) are positions
+  number_flag <- !syntax_flag && is.numeric(flat_model$group)
+  if (number_flag && !is.unsorted(values) && position_flag) {
+    return(flat_model)
+  }
+
+  idx <- match(values, group_label)
+  if (length(values) == length(group_label) && !anyNA(idx)) {
+    if (!is.unsorted(idx)) {
+      return(flat_model)
+    }
+    if (syntax_flag) {
+      return(lav_syntax_reorder_groups(flat_model, group_label))
+    }
+    return(lav_pt_reorder_groups(flat_model, group_label))
+  }
+  if (number_flag) {
+    return(flat_model)
+  }
+
+  if (any(!is.na(idx))) {
+    lav_msg_stop(gettextf(
+      "The group labels in the model do not match the groups in the data.
+      Labels in the model: %1$s. Labels in the data: %2$s.",
+      lav_msg_view(values, "none"), lav_msg_view(group_label, "none")))
+  }
+  # a different number of groups: see lav_model_pt()
+  if (!position_flag && length(values) == length(group_label)) {
+    lav_msg_warn(gettextf(
+      "The group labels in the model are not the labels of the groups in the
+      data; the order of the groups was used instead. Labels in the model:
+      %1$s. Labels in the data: %2$s.",
+      lav_msg_view(values, "none"), lav_msg_view(group_label, "none")))
+  }
+
+  flat_model
+}
+
 lav_step01_ovnames_group <- function(flat_model = NULL,
                                             ngroups    = 1L) {
   # if "group :" appears in flat_model

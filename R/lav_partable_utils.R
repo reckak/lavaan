@@ -42,6 +42,36 @@ lav_pt_group_values <- function(partable) {
   group_values
 }
 
+# the position (1, 2, ...) of the group of each row: the values in the group
+# column can be labels (or numbers) from the model syntax; zero for the rows
+# that do not belong to a group
+lav_pt_group_idx <- function(partable) {
+  match(partable$group, lav_pt_group_values(partable), nomatch = 0L)
+}
+
+# reorder the groups of a parameter table; 'group_label' contains the values
+# of the group column, in the new order
+lav_pt_reorder_groups <- function(partable, group_label = character(0L)) {
+  partable <- lav_pt_remove_cache(as.list(partable))
+  group_rank <- match(partable$group, group_label)
+  # the constraints come last
+  row_order <- order(group_rank, seq_along(partable$lhs), na.last = TRUE)
+  partable <- lapply(partable, "[", row_order)
+
+  # renumber the rows, the blocks and the free parameters
+  renumber <- function(x) {
+    match(x, unique(x[x > 0L]), nomatch = 0L)
+  }
+  for (n in intersect(c("block", "free", "unco"), names(partable))) {
+    partable[[n]] <- renumber(partable[[n]])
+  }
+  if (!is.null(partable$id)) {
+    partable$id <- seq_along(partable$lhs)
+  }
+
+  partable
+}
+
 # guess number of groups from a partable
 lav_pt_ngroups <- function(partable) {
   length(lav_pt_group_values(partable))

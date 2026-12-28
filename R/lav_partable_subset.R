@@ -310,7 +310,7 @@ lav_pt_subset_mm <- function(pt_1 = NULL,
             add$ustart <- if (free_flag) as.numeric(NA) else 0
           }
           if (!is.null(pt_1$group)) {
-            add$group <- unique(pt_1$block[pt_1$block == g])
+            add$group <- unique(pt_1$group[pt_1$block == g])
           }
           if (!is.null(pt_1$level)) {
             add$level <- unique(pt_1$level[pt_1$block == g])
@@ -415,7 +415,7 @@ lav_pt_add_exo_reg <- function(pt_1, lv_names = NULL, ov_names_x = NULL) {
         )
         # add group column
         if (!is.null(pt_1$group)) {
-          add$group <- unique(pt_1$block[pt_1$block == b])
+          add$group <- unique(pt_1$group[pt_1$block == b])
         }
         # add level column
         if (!is.null(pt_1$level)) {
@@ -500,7 +500,7 @@ lav_pt_add_lv_cov <- function(pt_1, lv_names = NULL, lv_split_flag = FALSE,
           add$ustart <- as.numeric(NA)
         }
         if (!is.null(pt_1$group)) {
-          add$group <- unique(pt_1$block[pt_1$block == b])
+          add$group <- unique(pt_1$group[pt_1$block == b])
         }
         if (!is.null(pt_1$level)) {
           add$level <- unique(pt_1$level[pt_1$block == b])
@@ -541,7 +541,7 @@ lav_pt_add_lv_cov <- function(pt_1, lv_names = NULL, lv_split_flag = FALSE,
           )
           # add group column
           if (!is.null(pt_1$group)) {
-            add$group <- unique(pt_1$block[pt_1$block == b])
+            add$group <- unique(pt_1$group[pt_1$block == b])
           }
           # add level column
           if (!is.null(pt_1$level)) {
@@ -941,7 +941,7 @@ lav_pt_subset_sm <- function(pt_1 = NULL,
           )
           # add group column
           if (!is.null(pt_1$group)) {
-            add$group <- unique(pt_1$block[pt_1$block == b])
+            add$group <- unique(pt_1$group[pt_1$block == b])
           }
           # add level column
           if (!is.null(pt_1$level)) {
@@ -1095,7 +1095,7 @@ lav_pt_add_exo_cov <- function(pt_1, ov_names_x = NULL) {
           )
           # add group column
           if (!is.null(pt_1$group)) {
-            add$group <- unique(pt_1$block[pt_1$block == b])
+            add$group <- unique(pt_1$group[pt_1$block == b])
           }
           # add level column
           if (!is.null(pt_1$level)) {
