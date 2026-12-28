@@ -82,9 +82,9 @@ standard errors, predictions, reliabilities, distances, warnings and errors.
 
 ## State (2026-12-28)
 
-`original` (d9384df1) against `master` (bfccedf6): 2853 outputs of 575 cases are
-different, and `known.csv` explains all of them. `original` breaks 318 rules
-(master: 29).
+`original` (d9384df1) against `master` (d145cde4): 3069 outputs of 578 cases are
+different, and `known.csv` explains all of them. `original` breaks 409 rules
+(master: 14).
 Without the examples, `master` breaks two: N109 and N110.
 
 All bugs that were fixed in the fork are detected in `original` by their
