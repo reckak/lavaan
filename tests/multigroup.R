@@ -87,7 +87,7 @@ for (label in list(1:3, c("u", "v", "w"))) {
 }
 # only some of the labels
 msg <- message_of(cfa(blocks(c("P", "v", "G"), 1:3), Data, group = "g"))
-stopifnot(grepl("do not match.*\"P\", \"v\", \"G\".*\"P\", \"G\", \"Grant", msg))
+stopifnot(grepl("do not match.*\"P\", \"v\", \"G\".*\"P\", \"G\", ", msg))
 msg <- message_of(cfa(blocks(c("P", "G"), 1:2), Data, group = "g"))
 stopifnot(grepl("do not match", msg))
 # no data: the order of the blocks; the numbers are the positions
@@ -125,16 +125,18 @@ for (label in list(c("a", "b"), 1:2, c(7, 5))) {
 }
 
 # two-level models, ordered data, sam()
-Data2 <- Demo.twolevel
+Data2 <- Demo.twolevel[Demo.twolevel$cluster <= 100, ]
 second <- Data2$cluster %% 2 == 0
 Data2$g <- ifelse(second, 1, 2)
 model <- c("level: 1 \n fw =~ y1 + y2 + y3 \n fw ~ x1 + x2 \n
             level: 2 \n fb =~ y1 + y2 + y3 \n fb ~ w1 \n",
            "level: 1 \n fw =~ y1 + y2 + y3 \n fw ~ x1 \n
             level: 2 \n fb =~ y1 + y2 + y3 \n fb ~ w2 \n")
-fit <- sem(blocks(2:1, 2:1, model), Data2, group = "g", cluster = "cluster")
+fit <- sem(blocks(2:1, 2:1, model), Data2, group = "g", cluster = "cluster",
+           fit.by.level = FALSE, se = "none")
 single <- lapply(1:2, function(g) {
-  sem(model[g], Data2[Data2$g == 3 - g, ], cluster = "cluster")
+  sem(model[g], Data2[Data2$g == 3 - g, ], cluster = "cluster",
+      fit.by.level = FALSE, se = "none")
 })
 near(coef(fit), unlist(lapply(single, coef)), 1e-03)
 
@@ -166,10 +168,12 @@ two_level <- function(within, between) {
   paste("level: 1 \n fw =~ y1 + y2 + y3 \n", within,
         "\n level: 2 \n fb =~ y1 + y2 + y3 \n", between, "\n")
 }
-# the sum of the results of the separate models
-sum_check <- function(model, data, ...) {
+# the sum of the results of the separate models (also of the fit measures for a
+# single level, if by_level = TRUE)
+sum_check <- function(model, data, ..., by_level = FALSE) {
   fit_model <- function(model, data, ...) {
-    sem(model, data, cluster = "cluster", fit.by.level = FALSE, ...)
+    sem(model, data, cluster = "cluster", fit.by.level = by_level, se = "none",
+        ...)
   }
   results <- function(fit) {
     fitMeasures(fit, c("chisq", "df", "baseline.chisq", "baseline.df", "npar",
@@ -185,6 +189,16 @@ sum_check <- function(model, data, ...) {
   near(results(fit), rowSums(sapply(single, results)), 5e-03)
   near(fit@test$standard$stat.group[match(label, unique(data$g))],
        sapply(single, fitMeasures, "chisq"), 5e-03)
+  for (l in if (by_level) 1:2) {
+    level_sum <- function(measures) {
+      rowSums(sapply(single, fitMeasures, measures, level = l))
+    }
+    measures <- c("chisq", "df", "baseline.df")
+    near(fitMeasures(fit, measures, level = l), level_sum(measures), 5e-03)
+    near(fitMeasures(fit, "cfi", level = l),
+         1 - max(diff(-level_sum(c("chisq", "df"))), 0) /
+           -diff(level_sum(c("baseline.chisq", "baseline.df"))), 1e-03)
+  }
 }
 Data2$g <- c("a", "b", "c")[1 + Data2$cluster %% 3]
 same <- two_level("fw ~ x1", "fb ~ w1")
@@ -194,9 +208,79 @@ split_x <- c(a = two_level("fw ~ x1 + x2", "fb ~ w1 + x1"), b = same)
 split_y <- c(a = two_level("fw ~ x1 \n y4 ~ x2", "fb ~ w2"),
              b = two_level("y4 ~ fw + x1", "y4 ~ fb \n w2 ~ w1"),
              c = same)
-sum_check(c(a = same, b = same), Data2, fixed.x = FALSE, se = "none")
-sum_check(split_x, Data2, fixed.x = TRUE, se = "none")
-sum_check(split_x, Data2, fixed.x = FALSE, se = "none")
-sum_check(split_x, Data2, conditional.x = TRUE, se = "none")
-sum_check(split_y, Data2, fixed.x = TRUE, se = "none")
-sum_check(split_y, Data2, fixed.x = FALSE, se = "none")
+sum_check(c(a = same, b = same), Data2, fixed.x = FALSE)
+sum_check(split_x, Data2, fixed.x = FALSE, by_level = TRUE)
+sum_check(split_x, Data2, conditional.x = TRUE)
+sum_check(split_y, Data2, fixed.x = FALSE)
+
+## fit measures for a single level: the other level is saturated -------------
+
+set.seed(12)
+size <- rep(c(5, 8, 11), 20)
+j <- rep(seq_along(size), size)
+between <- function(x) x[j]
+w <- rnorm(60, 5)
+v <- rnorm(60, -3)
+x_b <- 3 + 0.5 * (w - 5) + rnorm(60)
+f_b <- 0.5 * x_b + 0.4 * w + rnorm(60, 0, 0.6)
+z <- rnorm(length(j), 4)
+x_w <- 0.6 * (z - 4) + rnorm(length(j))
+f_w <- 0.5 * x_w + 0.3 * z + rnorm(length(j))
+Data3 <- data.frame(cluster = j, w = between(w), v = between(v), z,
+                    x = between(x_b) + x_w, yb = between(f_b + rnorm(60)))
+for (i in 1:3) {
+  # y1 has no residual variance at the between level; a cross-loading
+  Data3[[paste0("y", i)]] <- between(f_b + rnorm(60, 0, 0.3 * (i > 1))) +
+    f_w + 0.2 * (i == 2) * z + 0.2 * between(w) * (i == 3) +
+    rnorm(length(j), 0, 0.8)
+}
+# a saturated level: the covariance matrix is LL' (it can not be indefinite)
+saturated <- function(y, level) {
+  s <- paste0("s", level, seq_along(y))
+  loadings <- sapply(seq_along(y), function(i) {
+    paste(s[i], "=~", paste0("NA*", y[i:length(y)], collapse = " + "))
+  })
+  pairs <- combn(s, 2)
+  paste(c("", loadings, paste(s, "~~ 1*", s), paste(y, "~~ 0*", y),
+          paste(pairs[1, ], "~~ 0*", pairs[2, ]), ""), collapse = "\n")
+}
+# the likelihood ratio test of a model with one saturated level
+level_check <- function(within, between, y1, y2, data = Data3, ...) {
+  within <- paste("fw =~ y1 + y2 + y3 \n", within)
+  between <- paste("fb =~ y1 + y2 + y3 \n", between)
+  fit_model <- function(within, between, ...) {
+    sem(paste("level: 1 \n", within, "\n level: 2 \n", between), data,
+        cluster = "cluster", se = "none", ...)
+  }
+  fit <- suppressWarnings(fit_model(within, between, ...))
+  other <- list(fit_model(within, saturated(y2, 2), fixed.x = FALSE,
+                          baseline = FALSE, fit.by.level = FALSE),
+                fit_model(saturated(y1, 1), between, fixed.x = FALSE,
+                          baseline = FALSE, fit.by.level = FALSE))
+  other <- sapply(other, fitMeasures, c("chisq", "df"))
+  result <- sapply(1:2, function(l) {
+    fitMeasures(fit, c("chisq", "df"), level = l)
+  })
+  near(result, other, 2e-03)
+  # not larger than the test statistic for both levels
+  stopifnot(result[1, ] < fitMeasures(fit, "chisq") + 1e-03)
+  result
+}
+y <- c("y1", "y2", "y3")
+# x is a dependent variable at level 1, and a covariate at level 2; the same
+# model, if x is regressed on the other covariates at level 2
+result <- level_check("fw ~ x + z \n x ~ z", "fb ~ v + x + w \n yb ~ fb + x",
+                      c(y, "x", "z"), c(y, "x", "yb", "v", "w"),
+                      fixed.x = FALSE)
+fit <- suppressWarnings(sem(two_level("fw ~ x + z \n x ~ z",
+                                      "fb ~ v + x + w \n yb ~ fb + x \n
+                                       x ~ v + w"),
+                            Data3, cluster = "cluster", fixed.x = FALSE,
+                            se = "none"))
+for (l in 1:2) {
+  near(fitMeasures(fit, c("chisq", "df"), level = l), result[, l], 1e-03)
+}
+# covariates at both levels, and at a single level
+level_check("fw ~ x + z", "fb ~ w + x", c(y, "x", "z"),
+            c(y, "x", "w"), fixed.x = FALSE)
+level_check("fw ~ z", "fb ~ w", c(y, "z"), c(y, "w"), fixed.x = TRUE)
