@@ -105,7 +105,9 @@ anova(object, ...)
     chi-square distribution with the difference in the number of free
     parameters as degrees of freedom. The \code{method}, \code{test} and
     \code{type} arguments are ignored, and such models can not be
-    compared with models fitted to summary statistics.
+    compared with models fitted to summary statistics. In the same way,
+    models with \code{estimator = "MML"} are compared by their (marginal)
+    log-likelihoods; they can only be compared with each other.
 
     The chi-squared difference test is only valid when all models are
     (nested and) fitted to the same set of sample statistics. Several

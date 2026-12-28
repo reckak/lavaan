@@ -480,10 +480,11 @@ lav_object_summary <- function(object, header = TRUE,
          parameters that have not been estimated (no loglikelihood)"))
     } else if (length(object@Options$test) == 1L &&
       object@Options$test == "none" &&
+      object@Options$estimator != "MML" &&
       !lav_object_casewise_flag(object)) {
       # (casewise model classes -- random slopes, data-defined parameters
-      #  estimated by a backend -- do provide the loglikelihood-based
-      #  measures, despite test = "none")
+      #  estimated by a backend -- and estimator MML do provide the
+      #  loglikelihood-based measures, despite test = "none")
       lav_msg_warn(gettext(
         "fit measures not available if test = \"none\""))
     } else if (object@optim$npar > 0L && !object@optim$converged) {

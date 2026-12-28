@@ -135,7 +135,7 @@ lav_test_meat <- function(object, se = NULL) {
     }
   } else {
     # casewise (or clusterwise) scores
-    if (!lavmodel@estimator %in% c("ML", "PML")) {
+    if (!lavmodel@estimator %in% c("ML", "PML", "MML")) {
       return(NULL)
     }
     # allow information.meat/h1.information.meat overrides, as in

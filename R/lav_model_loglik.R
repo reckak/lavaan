@@ -71,10 +71,10 @@ lav_model_loglik <- function(lavdata = NULL,
       if (mml_flag) {
         # the function that is minimized: the integral over the latent
         # variables (not the normal loglikelihood of the category codes)
-        logl_group[g] <- sum(lav_model_mml_loglik(
+        logl_group[g] <- lav_mml_sum(lav_model_mml_loglik(
           lavmodel = lavmodel, glist = lavmodel@GLIST, group = g,
           lavdata = lavdata, lavcache = lavcache
-        ))
+        ), lavdata = lavdata, group = g)
       } else if (lavdata@nlevels > 1L &&
           lav_model_rs_flag(lavmodel)) {
         # random slopes (rv() modifier): conditional (on the exogenous

@@ -149,7 +149,8 @@ statistic and no (comparable) saturated model exist, and only the
 log-likelihood based measures are available: \code{"npar"},
 \code{"ntotal"}, \code{"logl"}, \code{"aic"}, \code{"bic"} and
 \code{"bic2"} (plus \code{"scaling.factor.h0"} for random slopes with
-robust standard errors). Requesting any other measure is an error.
+robust standard errors). Requesting any other measure is an error. The same
+holds for \code{estimator = "MML"}.
 
 For two-level models, \code{"srmr_within"} and \code{"srmr_between"} are
 based on the residual correlations (the difference between the unrestricted

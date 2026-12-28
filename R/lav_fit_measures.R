@@ -429,6 +429,12 @@ lav_fit <- function(object, fit_measures = "all",
                                output = output, model_class = "rv"))
   }
 
+  # MML: there is no test statistic (and no saturated model)
+  if (object@Model@estimator == "MML") {
+    return(lav_fit_loglik_only(object, fit_measures = fit_measures,
+                               output = output, model_class = "mml"))
+  }
+
   # do we have a test statistic?
   test <- lavInspect(object, "test")
   test_names <- unname(sapply(test, "[[", "test"))
@@ -1115,6 +1121,12 @@ lav_fit_loglik_only <- function(object, fit_measures = "all",
         lav_msg_stop(gettextf(
           "fit measure(s) not available for models with data-defined (:~)
            parameters: %s.", paste(bad, collapse = " ")))
+      } else if (model_class == "mml") {
+        lav_msg_stop(gettextf(
+          "Fit measure(s) not available for estimator = %1$s, where there is
+           no test statistic: %2$s; the available measures are: %3$s.",
+          dQuote("MML"), lav_msg_view(bad, "none"),
+          lav_msg_view(available, "none")))
       }
       lav_msg_stop(gettextf(
         "fit measure(s) not available for models with random slopes:

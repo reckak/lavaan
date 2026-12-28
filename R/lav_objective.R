@@ -800,10 +800,10 @@ lav_model_objective_fml <- function(sigma_hat = NULL, # model-based var/cov/cor
 lav_model_objective_mml <- function(lavmodel = NULL, glist = NULL, group = 1L,
                                     lavdata = NULL, lavcache = NULL) {
   # minus the (total) marginal loglikelihood
-  -sum(lav_model_mml_loglik(
+  -lav_mml_sum(lav_model_mml_loglik(
     lavmodel = lavmodel, glist = glist, group = group, lavdata = lavdata,
     lavcache = lavcache
-  ))
+  ), lavdata = lavdata, group = group)
 }
 
 lav_model_objective_2l <- function(lavmodel = NULL,

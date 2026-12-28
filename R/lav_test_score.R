@@ -114,6 +114,17 @@ lav_test_score_information <- function(object, information = "default") {
   }
   information <- tolower(information)
   h1 <- FALSE
+  if (object@Model@estimator == "MML") {
+    # there is no saturated model: use the hessian (or the scores)
+    if (information == "default") {
+      information <- "observed"
+    } else if (!information %in% c("observed", "first.order")) {
+      lav_msg_stop(gettextf(
+        "information = %1$s is not available for estimator = %2$s; use %3$s.",
+        dQuote(information), dQuote("MML"),
+        lav_msg_view(c("observed", "first.order"), "or")))
+    }
+  }
   if (information == "default") {
     information <- "expected"
     if (any(object@Options$missing == c("ml", "ml.x"))) {
@@ -157,6 +168,22 @@ lav_test_score_info <- function(object, information = "expected",
     what <- paste("inverted", what, sep = ".")
   }
   lavTech(object, what)
+}
+
+# estimator = "MML": is the information matrix (of the parameters that are free
+# if only the constraints r1 are kept) free of negative eigenvalues? The hessian
+# may have a negative eigenvalue, because the estimates are not a maximum of the
+# extended model: the test statistic is then not valid (a zero eigenvalue is not
+# a problem: a generalized inverse is used)
+lav_test_score_mml_ok <- function(information = NULL, r1 = NULL) {
+  if (nrow(r1) > 0L) {
+    z <- lav_mat_ortho_complement(t(r1))
+    information <- crossprod(z, information %*% z)
+  }
+  scale <- sqrt(pmax(diag(information), .Machine$double.eps))
+  value <- eigen(information / tcrossprod(scale), symmetric = TRUE,
+                 only.values = TRUE)$values
+  min(value) > -1e-06
 }
 
 lavTestScore <- function(object, add = NULL, release = NULL,       # nolint
@@ -269,6 +296,10 @@ lavTestScore <- function(object, add = NULL, release = NULL,       # nolint
 
     # extend model with extra set of parameters
     fit <- lav_object_extended(object, add = add)
+    if (object@Model@estimator == "MML") {
+      # is the marginal likelihood of the extended model available?
+      lav_mml_check(lavmodel = fit@Model, lavdata = fit@Data)
+    }
 
     # the object providing the ingredients for the robust versions
     # (Satorra, 2000): score/information/meat all live in the parameter
@@ -371,11 +402,20 @@ lavTestScore <- function(object, add = NULL, release = NULL,       # nolint
     class(table_1) <- c("lavaan.data.frame", "data.frame")
   }
 
-  # PML: lavTech(object, "gradient.logl") returns the TOTAL (summed over
-  # cases) pairwise gradient, while the information matrices are on the
+  # MML: check the hessian of the extended model (all: for all the tests)
+  mml_ok <- function(idx) {
+    ok <- object@Model@estimator != "MML" ||
+      lav_test_score_mml_ok(information_1, r_1[-idx, , drop = FALSE])
+    all_ok <<- all_ok && ok
+    ok
+  }
+  all_ok <- TRUE
+
+  # PML and MML: lavTech(object, "gradient.logl") returns the TOTAL (summed
+  # over cases) gradient, while the information matrices are on the
   # unit scale (see lav_model_info_firstorder()); rescale the score so
   # that both are on the same (unit) scale
-  if (object@Model@estimator == "PML") {
+  if (object@Model@estimator %in% c("PML", "MML")) {
     if (length(object@Data@sampling.weights) == 0L) {
       score <- score / object@SampleStats@ntotal
     } else {
@@ -451,6 +491,11 @@ lavTestScore <- function(object, add = NULL, release = NULL,       # nolint
       dQuote(lavoptions$se)))
   }
 
+  total_ok <- mml_ok(r_idx)
+  if (!total_ok) {
+    test$X2 <- test$p.value <- as.numeric(NA)
+  }
+
   class(test) <- c("lavaan.data.frame", "data.frame")
   attr(test, "header") <- "total score test:"
 
@@ -465,6 +510,10 @@ lavTestScore <- function(object, add = NULL, release = NULL,       # nolint
         information_1, r_1[-r, , drop = FALSE]
       )
       ts_1[r] <- as.numeric(n * t(score) %*% z1_plus1 %*% score)
+      if (!mml_ok(r)) {
+        ts_1[r] <- as.numeric(NA)
+        z1_plus1[] <- as.numeric(NA)
+      }
       if (!is.null(b_meat)) {
         # single restriction: the scaled, adjusted and generalized
         # versions all coincide (Satorra, 2000, eq. 25-28)
@@ -504,6 +553,11 @@ lavTestScore <- function(object, add = NULL, release = NULL,       # nolint
   }
 
   if (cumulative) {
+    if (!all_ok && anyNA(ts_1[r_idx])) {
+      lav_msg_stop(gettext(
+        "The cumulative score tests are not available, because some of the
+         univariate score tests are not available."))
+    }
     ts_order <- sort.int(ts_1, index.return = TRUE, decreasing = TRUE)$ix
     row_order <-
          sort.int(ts_1[r_idx], index.return = TRUE, decreasing = TRUE)$ix
@@ -516,6 +570,9 @@ lavTestScore <- function(object, add = NULL, release = NULL,       # nolint
         information_1, r_1[-rcumul_idx, , drop = FALSE]
       )
       ts_1[r] <- as.numeric(n * t(score) %*% z1_plus1 %*% score)
+      if (!mml_ok(rcumul_idx)) {
+        ts_1[r] <- as.numeric(NA)
+      }
       if (!is.null(b_meat)) {
         a_c <- r_1[rcumul_idx, , drop = FALSE]
         aj_c <- a_c %*% z1_plus1
@@ -563,6 +620,9 @@ lavTestScore <- function(object, add = NULL, release = NULL,       # nolint
     # to keep the 'sign' consistent with modindices(), which
     # uses epc = 'new - old'
     epc_all <- +1 * as.numeric(score %*% z1_plus1)
+    if (!total_ok) {
+      epc_all[] <- as.numeric(NA)
+    }
 
     # create epc table for the 'free' parameters
     if (!is.null(add) && all(nchar(add) > 0L)) {
@@ -652,6 +712,15 @@ lavTestScore <- function(object, add = NULL, release = NULL,       # nolint
       "expected parameter changes (epc) and expected parameter values (epv):"
 
     out$epc <- list_1
+  }
+
+  if (!all_ok) {
+    lav_msg_warn(gettextf(
+      "Some score tests are not available (NA): the information matrix of the
+       extended model, evaluated at the estimates of this model, has a negative
+       eigenvalue. Use %1$s, or fit both models and compare their
+       loglikelihoods with %2$s.", "information = \"first.order\"",
+      "lavTestLRT()"))
   }
 
   out

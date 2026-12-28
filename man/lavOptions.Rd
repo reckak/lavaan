@@ -434,9 +434,9 @@ Data options:
     \item{\code{sampling_weights_type}:}{Only used when sampling weights are
       provided and the estimator relies on a weight matrix or sandwich variance:
       the least-squares family (GLS/WLS/DWLS/ULS/DLS, both continuous and
-      categorical) and PML. Determines how the sampling weights enter the
-      asymptotic variance (the Gamma / \code{nacov} matrix, or the PML first-order
-      information), and hence the (robust) standard errors and the scaled test
+      categorical), PML and MML. Determines how the sampling weights enter the
+      asymptotic variance (the Gamma / \code{nacov} matrix, or the PML or MML
+      first-order information), and hence the (robust) standard errors and the scaled test
       statistic. For GLS and ULS only the standard errors are affected; for
       WLS/DWLS/DLS the Gamma also feeds the weight matrix, so the point
       estimates shift as well. If
@@ -1117,6 +1117,12 @@ Estimation options:
       If \code{"robust"}, either \code{"robust.sem"} or
       \code{"robust.huber.white"} is used depending on the estimator,
       the mimic option, and whether the data are complete or not.
+      For \code{estimator = "MML"}, \code{"robust"} is
+      \code{"robust.huber.white"}, which is also the default if sampling
+      weights are used. If there is a \code{cluster} variable, the scores are
+      summed within the clusters (\code{"robust.cluster"}). The
+      \code{information} is \code{"observed"} (the hessian, the default) or
+      \code{"first.order"}; \code{"expected"} is not available.
       If \code{"robust.sem.nt"} (the default for \code{estimator =
       "ULS"} and \code{"DWLS"} with continuous data), the sandwich is
       based on the normal-theory covariance matrix of the sample
@@ -1428,7 +1434,10 @@ Optimization options:
       may not have been estimated in the same way. The default is
       \code{FALSE}, unless the model contains random slopes (see the
       \code{rv()} modifier): in that case, the default is \code{"auto"},
-      except if \code{mimic = "Mplus"}.}
+      except if \code{mimic = "Mplus"}. The default is also \code{"auto"}
+      if \code{estimator = "MML"}: the marginal likelihood is only defined
+      if the variance-covariance matrix of the latent variables is positive
+      definite.}
     \item{\code{em_args}:}{List. Options related to the EM algorithm that
       is used to estimate the model parameters when
       \code{optim_method = "em"} (currently only available for multilevel
