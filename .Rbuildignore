@@ -10,3 +10,4 @@
 .claude
 ^CLAUDE.md
 ^tmp$
+^dev$
