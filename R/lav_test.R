@@ -447,7 +447,9 @@ lav_model_test <- function(lavobject = NULL,
     } else {
       chisq_group <- rep(as.numeric(NA), lavdata@ngroups)
     }
-  } else if (lavdata@missing == "ml" && any(lavdata@Mp[[1]]$coverage == 0)) {
+  } else if (lavsamplestats@missing.flag && lav_data_zero_coverage(lavdata)) {
+    # the objective function does not contain the h1 loglikelihood (of the
+    # groups with zero coverage)
     if (length(lavh1) > 0L) {
       chisq_group <- -2 * (lavloglik$loglik.group - lavh1$logl$loglik.group)
     } else {
