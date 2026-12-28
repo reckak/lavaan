@@ -373,14 +373,20 @@ Model-implied sample statistics:
     \item{\code{"mean_lv"}:}{The model-implied mean vector of the latent
         variables. Alias: \code{"eeta"} [for E(eta)].}
     \item{\code{"cov_ov"}:}{The model-implied variance-covariance matrix
-        of the observed variables.
+        of the observed variables. If \code{conditional_x = TRUE}, this is the
+        conditional (or residual) variance-covariance matrix of the observed
+        variables given the exogenous covariates (which are not included);
+        see \code{"cov_all"} for the marginal variances and covariances.
         Aliases: \code{"sigma"}, \code{"sigma_hat"}.}
     \item{\code{"cor_ov"}:}{The model-implied correlation matrix
         of the observed variables.}
     \item{\code{"mean_ov"}:}{The model-implied mean vector of the observed
         variables. Aliases: \code{"mu"}, \code{"mu_hat"}.}
     \item{\code{"cov_all"}:}{The model-implied variance-covariance matrix
-        of both the observed and latent variables.}
+        of both the observed and latent variables. These are always the
+        marginal variances and covariances, and the exogenous covariates are
+        always included (also if \code{conditional_x = TRUE}). For ordered
+        variables, they are those of the latent response variables.}
     \item{\code{"cor_all"}:}{The model-implied correlation matrix
         of both the observed and latent variables.}
     \item{\code{"th"}:}{The model-implied thresholds.

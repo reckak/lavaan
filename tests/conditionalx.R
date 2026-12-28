@@ -218,3 +218,83 @@ fails(sem(model, Data, estimator = "MLM", conditional.x = TRUE,
 fails(sem(model, Data, conditional.x = TRUE, sampling.weights = "w",
           test = "peba4_ug_rls"),
       "not available if conditional_x = TRUE")
+
+## lavInspect(, "cov.all") --------------------------------------------------
+
+# the marginal covariance matrix of the observed variables, the covariates
+# and the latent variables: the same as with conditional.x = FALSE
+same_cov_all <- function(...) {
+  fits <- lapply(c(TRUE, FALSE), function(condx) {
+    sem(..., conditional.x = condx, se = "none", test = "none")
+  })
+  for (what in c("cov.all", "cor.all")) {
+    v <- lapply(fits, lavInspect, what, drop_list_single_group = FALSE)
+    stopifnot(identical(lapply(v[[1]], dimnames), lapply(v[[2]], dimnames)))
+    near(unlist(v[[1]]), unlist(v[[2]]), 1e-3)
+    v <- lapply(fits, lavTech, what)
+    near(unlist(v[[1]]), unlist(v[[2]]), 1e-3)
+  }
+  invisible(fits)
+}
+fits <- same_cov_all("f =~ y1 + y2 + y3
+                      y4 ~ f + z1
+                      f ~ z1 + z2
+                      w ~~ w", Data, group = "g")
+# cov.ov is conditional on the covariates
+v <- lavInspect(fits[[1]], "cov.all")[[2]]
+y <- c("y1", "y2", "y3", "y4", "w")
+z <- c("z1", "z2")
+near(lavInspect(fits[[1]], "cov.ov")[[2]][y, y],
+     v[y, y] - v[y, z] %*% solve(v[z, z], v[z, y]), 1e-8)
+
+# two levels: different covariates in the two groups, and a covariate of
+# both levels
+Demo <- Demo.twolevel
+Demo$g <- ifelse(Demo$cluster %% 2 == 0, "a", "b")
+same_cov_all("group: a
+              level: 1
+                fw =~ y1 + y2 + y3
+                fw ~ x1
+              level: 2
+                fb =~ y1 + y2 + y3
+                fb ~ w1
+              group: b
+              level: 1
+                fw =~ y1 + y2 + y3
+                fw ~ x1 + x2
+              level: 2
+                fb =~ y1 + y2 + y3
+                fb ~ w1 + w2", Demo, cluster = "cluster", group = "g")
+same_cov_all("level: 1
+                fw =~ y1 + y2 + y3
+                fw ~ x1
+              level: 2
+                fb =~ y1 + y2 + y3
+                fb ~ w1 + x1", Demo, cluster = "cluster")
+
+# ordered variables: the covariances of the latent responses, scaled by delta
+for (par in c("delta", "theta")) {
+  fit <- sem("f =~ c(a, a)*y1 + c(b, b)*y2 + c(d, d)*y3
+              y4 ~ f + z1
+              f ~ z1", Ord, ordered = c("y1", "y2", "y3"), group = "g",
+             group.equal = "thresholds", parameterization = par,
+             estimator = "ULSMV", se = "none", test = "none")
+  est <- lavInspect(fit, "est")[[2]]
+  y <- c("y1", "y2", "y3", "y4")
+  a <- solve(diag(2) - est$beta) # f, y4
+  # columns: the disturbances of f and y4, and the errors of y1, y2 and y3
+  load <- rbind(cbind(est$delta[1:3] * (est$lambda[1:3, ] %*% a),
+                      diag(est$delta[1:3])),
+                cbind(a, matrix(0, 2, 3)))
+  gamma <- rbind(est$delta[1:3] * (est$lambda[1:3, ] %*% a), a) %*% est$gamma
+  v_z <- var(Ord$z1[Ord$g == 2])
+  joint <- cbind(rbind(load, 0), rbind(gamma, 1))
+  phi <- matrix(0, 6, 6)
+  phi[1:2, 1:2] <- est$psi
+  phi[3:5, 3:5] <- est$theta[1:3, 1:3]
+  phi[6, 6] <- v_z
+  v <- joint %*% phi %*% t(joint)
+  nm <- c("y1", "y2", "y3", colnames(est$beta), "z1")
+  near(lavInspect(fit, "cov.all")[[2]][nm, nm], v, 1e-8)
+  near(diag(lavInspect(fit, "cor.all")[[2]]), rep(1, 6), 1e-8)
+}

@@ -2027,6 +2027,23 @@ lav_inspect_cov_all <- function(object, correlation_metric = FALSE,
   nblocks <- length(return_value)
   ov_model <- lav_inspect_ov_model(object@Model, object@pta)
 
+  # conditional.x: the covariates come after the other observed variables;
+  # use the order of conditional.x = FALSE
+  if (object@Model@conditional.x) {
+    for (b in seq_len(nblocks)) {
+      ov_names_x <- object@pta$vnames$ov.x[[b]]
+      ov_names <- object@pta$vnames$ov[[b]]
+      ov_names[ov_names %in% ov_names_x] <- ov_names_x
+      # (two-level models: a covariate of both levels is part of ov_model)
+      ov_model[[b]] <- union(ov_model[[b]], ov_names_x)
+      ov_order <- order(match(ov_model[[b]], ov_names))
+      ov_model[[b]] <- ov_model[[b]][ov_order]
+      n_all <- nrow(return_value[[b]])
+      idx <- c(ov_order, seq_len(n_all)[-seq_along(ov_order)])
+      return_value[[b]] <- return_value[[b]][idx, idx, drop = FALSE]
+    }
+  }
+
   # cor + labels + class
   for (b in seq_len(nblocks)) {
 
