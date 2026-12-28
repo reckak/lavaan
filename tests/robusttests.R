@@ -104,7 +104,8 @@ w1 <- rnorm(length(nj))
 x1 <- rnorm(length(cl))
 fb <- 0.5 * w1 + rexp(length(nj)) - 1
 fw <- 0.4 * x1 + rnorm(length(cl))
-Two <- data.frame(cl = cl, x1 = x1, w1 = w1[cl], g = ifelse(cl <= 140, "a", "b"))
+Two <- data.frame(cl = cl, x1 = x1, w1 = w1[cl],
+                  g = ifelse(cl <= 140, "a", "b"))
 for (i in 1:3) {
   Two[[paste0("y", i)]] <- i + c(1, 0.8, 1.1)[i] * (fw + fb[cl]) +
     0.6 * (rexp(length(nj)) - 1)[cl] + rnorm(length(cl))
