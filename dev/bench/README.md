@@ -21,9 +21,9 @@ official version moves.
 
 | File | Cases | Quick | What is checked |
 |---|---|---|---|
-| [cases.R](cases.R) | 217 fitted models: 23 one-level and 10 two-level models with 49 settings (estimators, missing values, weights, clusters, covariates, groups) | 102 | all outputs are the same in two versions |
+| [cases.R](cases.R) | 219 fitted models: 23 one-level and 10 two-level models with 49 settings (estimators, missing values, weights, clusters, covariates, groups) | 99 | all outputs are the same in two versions |
 | [scores.R](scores.R) | 372 models with known parameters for `lavPredict()`: a grid of structures and types of items, awkward parameters, random models | 25 | the scores (EBM, ML, EAP) are the same; the EBM scores of eight cases are those of [reference.R](reference.R) |
-| [rules.R](rules.R) | 81 checks with an independent computation or a rule | 31 | the result is right |
+| [rules.R](rules.R) | 91 checks with an independent computation or a rule | 33 | the result is right |
 | `../repro/` | 136 examples of known bugs | 0 | the bug does not show |
 
 [data.R](data.R) simulates the data, and [outputs.R](outputs.R) collects the
@@ -41,7 +41,9 @@ standard errors, predictions, reliabilities, distances, warnings and errors.
 | `condx.*` | ML: `conditional.x = TRUE` = `FALSE` |
 | `units.*` | other units of the variables: the same chi-square and standardized solution |
 | `order.*` | another order of rows and columns changes nothing |
-| `groups.*` | several groups = separate models |
+| `groups.*` | several groups = separate models, also with different models |
+| `labels.*` | the order of `group:` blocks and of the data changes nothing |
+| `levels.*` | the chi-square of one level = a likelihood ratio test, with the other level saturated |
 | `newdata.*` | the scores of a case do not depend on the other cases |
 | `integration.*` | MML, EAP scores and polychoric correlations by numerical integration |
 
@@ -71,16 +73,15 @@ standard errors, predictions, reliabilities, distances, warnings and errors.
 
 ## State (2026-12-28)
 
-`original` (d9384df1) against `master` (bfccedf6): 2821 outputs of 573 cases are
-different, and `known.csv` explains all of them. `original` breaks 301 rules
+`original` (d9384df1) against `master` (bfccedf6): 2853 outputs of 575 cases are
+different, and `known.csv` explains all of them. `original` breaks 318 rules
 (master: 29).
 Without the examples, `master` breaks two: N109 and N110.
 
 All bugs that were fixed in the fork are detected in `original` by their
 examples. These are detected only by their example, so a similar bug in another
 model would not be noticed by the other cases: L6, L21, L22, N6, N8, N9, N11,
-N15, N21, N26, N33, N35, N40 to N43, N48, N51, N55, N61, N63, N67, N69, N101 to
-N103. The series can not detect slow code (E4, E5, E9, E10) by a rule; look
+N15, N21, N26, N33, N35, N40 to N43, N48, N51, N55, N67, N69, N101 to N103. The series can not detect slow code (E4, E5, E9, E10) by a rule; look
 at the times in the comparison.
 
 Sensitivity: with N - 1 instead of N in the standard errors (0.13%), four rules

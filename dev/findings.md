@@ -284,7 +284,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | ID | Problem | Type | Fork | Official | Unit |
 |---|---|---|---|---|---|
 | N57 | a covariate that is dependent at the other level: wrong estimates | wrong result | PR [27](https://github.com/reckak/lavaan/pull/27) | present | U11 |
-| N62 | several groups and fixed.x = FALSE: wrong degrees of freedom | wrong inference | PR [32](https://github.com/reckak/lavaan/pull/32) | present | U08 |
+| N62 | several groups with different covariates and fixed.x = FALSE: wrong degrees of freedom | wrong inference | PR [32](https://github.com/reckak/lavaan/pull/32) | present | U08 |
 | N71 | "satorra.2000" difference test and lavInspect(, "ugamma"): wrong scale | wrong inference | **open** | present |  |
 | N84 | a covariance that lavaan writes in another order is added twice | wrong inference | **open** | present |  |
 | N88 | the saturated model is not estimated precisely with nearly singular data | inaccuracy | **open** | present |  |

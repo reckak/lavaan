@@ -488,6 +488,7 @@ change, and in the series of `dev/bench/`.
 | **The first group decides** | A flag or a matrix is taken from group 1, or a flag is reset in the loop over the groups | N104, N105 |
 | **Order of the variables** | It differs between the syntax, the data, the groups, the levels, and with conditional.x. Match by name | L7, N25, N48, N52, N84 |
 | **Order of the groups** | Blocks in the syntax, `group.label`, lists of matrices, and several data sets can have different orders | N61, N85, N86 |
+| **Labels in the group column** | With `group:` blocks, the column `group` of a parameter table contains the labels of the syntax, also numbers, not positions. Use `lav_pt_group_idx()` for the positions and `lav_pt_group_values()` for the values | N61 |
 | **N or N - 1** | See section 4. The factor depends on the estimator, `likelihood=`, weights and groups | N69, N77 |
 | **Units of the total** | The sum over all cases, the mean per case, per group, or per cluster: matrices with different scales are combined | N28, N71 |
 | **Weights and clusters** | A new branch forgets `wt`, `cluster_idx`, or both. Rule: frequency weights equal replicated rows | N11, N54, N70, N75, N76, N78, N80, N81 |

@@ -213,8 +213,8 @@ case_table <- c(
   "two | ML* MLR* WLS | two",
   "two | FIML* | two_missing",
   "two | WLSMV* | two",
-  "two_x | ML* MLR* condx* condxR randomx* | two",
-  "two_x | FIML* | two_missing",
+  "two_x | ML* MLR* condx* condxR randomx | two",
+  "two_x | FIML | two_missing",
   "two_x | WLSMV | two",
   "two_both | ML* condx* condxR randomx MLR | two",
   "two_both | FIML | two_missing",
@@ -223,9 +223,10 @@ case_table <- c(
   "two_composite | ML* | two",
   "two_saturated | ML* | two",
   "two_no_factor | ML* | two",
+  "two two_saturated | ML | two_singular",
   "two_groups | groups:ML* groups:MLR | two",
   "two_groups_x | groups:ML* groups:randomx* groups:condx | two",
-  "two_groups_x | groups:FIML* | two_missing"
+  "two_groups_x | groups:FIML | two_missing"
 )
 
 group_options <- list(
@@ -278,10 +279,12 @@ fit_cases <- function() {
   out <- list()
   for (row in case_table) {
     part <- trimws(strsplit(row, "|", fixed = TRUE)[[1]])
-    for (setting in strsplit(part[2], " +")[[1]]) {
-      case <- make_case(part[1], sub("\\*$", "", setting), part[3])
-      case$quick <- grepl("\\*$", setting)
-      out[[case$id]] <- case
+    for (model in strsplit(part[1], " +")[[1]]) {
+      for (setting in strsplit(part[2], " +")[[1]]) {
+        case <- make_case(model, sub("\\*$", "", setting), part[3])
+        case$quick <- grepl("\\*$", setting)
+        out[[case$id]] <- case
+      }
     }
   }
   out

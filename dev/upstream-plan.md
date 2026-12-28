@@ -1,0 +1,806 @@
+# Plan of pull requests for the official version
+
+A plan only. **Nothing here is sent without an explicit order of the user**, and
+no branches exist yet. The units are ordered: small and undisputed fixes first,
+then larger ones, and at the end faster code and changes of a definition.
+
+State of the official version: d9384df1 (2026-12-28). All findings with a unit
+were checked there with the examples in `dev/repro/`
+(`Rscript dev/scripts/run_repro.R --version=original`).
+
+## Rules for a unit
+
+1. The branch starts from `original`, never from `master`. The commits of the
+   fork are a source, not something to merge: most of them touch other units.
+2. One commit for each part in the list below. Tests are a separate, last
+   commit, because the official version has no folder `tests/`; ask whether they
+   are wanted. The example goes into the description.
+3. The description consists of the draft, the example (from `dev/repro/`,
+   without the helper functions) with the results before and after, and the
+   checks that were made. The change was made with the help of an AI tool: say so.
+4. Before it is sent: run the test series for the branch against `original`,
+   `R CMD check`, and the examples of the unit. All differences must belong to
+   the unit.
+5. Then write the number of the pull request (without a link) into the state here.
+
+Sizes are the added lines in `R/` and `man/` in the fork, rounded. The files are
+those that the fork changed.
+
+## Overview
+
+| Unit | Title | Findings | Needs | State |
+|---|---|---|---|---|
+| [U01](#u01-probability-of-a-pair-with-a-strong-residual-correlation) | probability of a pair with a strong residual correlation | L11 | none | ready to be prepared |
+| [U02](#u02-fiml-with-sampling-weights-and-fixed-covariates) | FIML with sampling weights and fixed covariates | N11 | none | ready to be prepared |
+| [U03](#u03-messages-from-functions-that-are-called-as-getname) | messages from functions that are called as get("name")(...) | N67 | none | ready to be prepared |
+| [U04](#u04-lavpredict-clear-messages-for-wrong-input) | lavPredict(): clear messages for wrong input | L6, L20, L21, L22, N6 | none | ready to be prepared |
+| [U05](#u05-lavpredict-two-levels-the-right-block-and-the-means) | lavPredict(), two levels: the right block, and the means | L10, L13, L14, L15, N17, N26 | none | ready to be prepared |
+| [U06](#u06-lavpredict-ordered-data-mixed-items-in-several-groups-and-direct-effects) | lavPredict(), ordered data: mixed items in several groups, and direct effects | L7, L8 | none | ready to be prepared |
+| [U07](#u07-labels-of-group-blocks) | labels of "group:" blocks | N61 | none | ready to be prepared |
+| [U08](#u08-two-levels-several-groups-fixedx--false-degrees-of-freedom) | two levels, several groups, fixed.x = FALSE: degrees of freedom | N62 | none | ready to be prepared |
+| [U09](#u09-conditionalx--true-sampling-weights-and-clusters) | conditional.x = TRUE: sampling weights and clusters | N70 | none | ready to be prepared |
+| [U10](#u10-two-levels-conditionalx--true-covariates-of-both-levels) | two levels, conditional.x = TRUE: covariates of both levels | N25, N46, N47, N48, N51, N52 | none | ready to be prepared |
+| [U11](#u11-two-levels-fixedx--true-a-covariate-that-is-dependent-at-the-other-level) | two levels, fixed.x = TRUE: a covariate that is dependent at the other level | N57 | U10 (same functions) | ready to be prepared |
+| [U12](#u12-lavinspect-with-conditionalx--true-and-two-levels) | lavInspect() with conditional.x = TRUE and two levels | N59, N64, N65, N66 | none | ready to be prepared |
+| [U13](#u13-lavpredict-observed-dependent-variables) | lavPredict(): observed dependent variables | L23, L24, L25, L26, L27 | U06 | ready to be prepared |
+| [U14](#u14-lavpredict-type--yhat-resid-and-fy) | lavPredict(): type = "yhat", "resid" and "fy" | N1, N2, N9, N12, N14, N15, N21, N32, N33, N42 | U05, U13 | ready to be prepared |
+| [U15](#u15-lavpredictmethod--ml-scores-that-are-not-determined) | lavPredict(method = "ML"): scores that are not determined | L9, L17, L18, N5, N24, N50 | U13 | ready to be prepared |
+| [U16](#u16-lavpredict-two-levels-ml-scores-and-standard-errors) | lavPredict(), two levels: ML scores and standard errors | L16, N3, N4, N16, N60 | U05, U15 | ready to be prepared |
+| [U17](#u17-lavpredictmdist--true) | lavPredict(mdist = TRUE) | L19, N8, N13, N20, N23, N36, N37, N38, N39, N49 | U13, U15 | ready to be prepared |
+| [U18](#u18-lavpredict-fsm-rel-and-standard-errors) | lavPredict(): fsm, rel and standard errors | N34, N35, N40, N41, N43 | U13 | ready to be prepared |
+| [U19](#u19-composites-estimation-and-implied-moments) | composites: estimation and implied moments | N29, N31, N44, N45, N101, N102 | none | ready to be prepared |
+| [U20](#u20-lavpredict-composites) | lavPredict(): composites | N19, N30 | U14, U19 | ready to be prepared |
+| [U21](#u21-estimator--mml-the-likelihood) | estimator = "MML": the likelihood | N10, N18, N27, N28, N53 | U06 | ready to be prepared |
+| [U22](#u22-estimator--mml-weights-options-score-tests-convergence) | estimator = "MML": weights, options, score tests, convergence | N54, N55, N56, N68, N69, N103 | U21 | ready to be prepared |
+| [U23](#u23-fit-per-level-the-chi-square-of-a-single-level) | fit per level: the chi-square of a single level | N63 | U08 | ready to be prepared |
+| [U24](#u24-lavpredictmethod--eap-accuracy) | lavPredict(method = "EAP"): accuracy | N7 | U28 | ready to be prepared |
+| [U25](#u25-lavpredictmethod--ml-ordered-data-infinite-scores) | lavPredict(method = "ML"), ordered data: infinite scores | L4, L5, N22 | an answer to the question; U28 | waits for the user (question first) |
+| [U26](#u26-lavpredicttransform--true) | lavPredict(transform = TRUE) | N58 | an answer to the question; U13, U16 | waits for the user (question first) |
+| [U27](#u27-speed-missing--ml) | speed: missing = "ml" | E4, E5 | U02 | ready to be prepared |
+| [U28](#u28-speed-factor-scores-for-ordered-data) | speed: factor scores for ordered data | E6, E7, L1, L3, L12, N111 | none | ready to be prepared |
+| [U29](#u29-speed-modindices) | speed: modindices() | E9, E10 | none | ready to be prepared |
+
+The findings N71 to N90 and N104 to N110 are still open in the fork and have
+no unit yet.
+
+## Units
+
+### U01 probability of a pair with a strong residual correlation
+
+`pbinorm2()` returns NaN if the correlation is below -0.925 and a bound is
+infinite; the factor scores of such cases are wrong by up to 0.7 SD.
+
+- **Findings:** L11
+- **Example:** `dev/repro/L11.R`
+- **Commits:** 1. `pbinorm2()`: replace infinite bounds by 40 instead of
+  exp(10)
+- **Files:** R/lav_bvreg.R
+- **Size:** about 10 lines
+- **Needs:** none
+- **Source in the fork:** pull request 13
+- **State:** ready to be prepared
+
+Draft:
+
+> For two ordered items with a residual correlation below -0.925, the
+> probability of a pair of categories was NaN if a bound is infinite (the
+> lowest or the highest category), because pbivnorm() does not accept the
+> value exp(10) that replaced it. The factor scores of these cases were
+> wrong. The bound is now 40, where the normal distribution function is 1 in
+> double precision.
+
+### U02 FIML with sampling weights and fixed covariates
+
+A missing pattern with a single case and a weight above 1 stops with
+"incorrect number of dimensions"; with a sum of weights of at most 1, the
+log-likelihood is wrong without a warning.
+
+- **Findings:** N11
+- **Example:** `dev/repro/N11.R`
+- **Commits:** 1. `lav_mvn_mi_loglik_samp()`: decide with the matrix SY, not
+  with the sum of the weights, whether a pattern has a single case
+- **Files:** R/lav_mvnorm_missing.R
+- **Size:** 3 lines
+- **Needs:** none
+- **Source in the fork:** pull request 19
+- **State:** ready to be prepared
+
+Draft:
+
+> With missing = "ml", sampling weights and fixed.x = TRUE, the size of a
+> missing pattern was taken from the sum of its weights. For a pattern with
+> one case this gave an error, or a wrong log-likelihood. This is corrected;
+> integer weights give the same log-likelihood as replicated rows.
+
+### U03 messages from functions that are called as get("name")(...)
+
+The header of a warning is built from the call; if the call has no simple
+name, the warning becomes the error "the condition has length > 1".
+
+- **Findings:** N67
+- **Example:** `dev/repro/N67.R`
+- **Commits:** 1. `lav_msg()`: a name for every form of a call
+- **Files:** R/lav_msg.R
+- **Size:** 30 lines
+- **Needs:** none
+- **Source in the fork:** pull request 29
+- **State:** ready to be prepared
+
+Draft:
+
+> A warning inside a function that is called through get("name")(...), an
+> anonymous function or pkg::name() became an error, because the first
+> element of the call is not always a single name. The name is now found for
+> every form of a call.
+
+### U04 lavPredict(): clear messages for wrong input
+
+Empty `newdata`, an unknown `optim_method`, a wrong `eta`, or scores that are
+not available stop with technical errors.
+
+- **Findings:** L6, L20, L21, L22, N6
+- **Example:** `dev/repro/L6.R`
+- **Commits:** 1. `newdata` with empty rows (NA) or without rows; 2. `eta`
+  with a wrong number of columns; 3. ordered two-level models; 4. unknown
+  `optim_method`
+- **Files:** R/lav_predict.R, R/lav_data.R
+- **Size:** 30 lines
+- **Needs:** none
+- **Source in the fork:** pull requests 10, 15, 19
+- **State:** ready to be prepared
+
+Draft:
+
+> lavPredict() now checks its input. Rows of newdata without any observed
+> value get NA (as in the data of the model) instead of the error "missing
+> value where TRUE/FALSE needed". The other situations stop with a message
+> that says what is wrong.
+
+### U05 lavPredict(), two levels: the right block, and the means
+
+The matrices of a block are taken with the number of the group; the scores of
+level 2 are shifted by a constant.
+
+- **Findings:** L10, L13, L14, L15, N17, N26
+- **Example:** `dev/repro/L10.R`
+- **Commits:** 1. the means of the between level; 2. the block of a group and
+  a level, in the scores, `rel` and `mdist`; 3. a level without factors; 4.
+  `assemble = TRUE` with `level = 2`
+- **Files:** R/lav_predict.R
+- **Size:** 60 lines
+- **Needs:** none
+- **Source in the fork:** pull requests 13, 14, 20, 22
+- **State:** ready to be prepared
+
+Draft:
+
+> For two-level models, lavPredict() used the model matrices of block g for
+> group g. With two groups it stopped, and rel = TRUE and mdist = TRUE used
+> the wrong level. The scores were also shifted by a constant if the means
+> are not zero. The scores now agree with the conditional expectation given
+> all the values of a cluster.
+
+### U06 lavPredict(), ordered data: mixed items in several groups, and direct effects
+
+The type of an item (ordered or numeric) is looked up by its position in the
+first group. With `conditional.x = TRUE`, the direct effect of a covariate on
+an item is ignored.
+
+- **Findings:** L7, L8
+- **Example:** `dev/repro/L7.R`
+- **Commits:** 1. the type of an item by name; 2. direct effects in
+  `lav_lisrel_eyetax()`
+- **Files:** R/lav_predict.R, R/lav_representation_lisrel.R,
+  R/lav_model_compute.R
+- **Size:** 40 lines
+- **Needs:** none
+- **Source in the fork:** pull request 13
+- **State:** ready to be prepared
+
+Draft:
+
+> Two problems with factor scores for ordered data: in several groups with
+> different items, an ordered item could be treated as numeric (or the other
+> way round), and direct effects of covariates on items were not used. The
+> errors were up to 0.9 standard deviations of the factor.
+
+### U07 labels of "group:" blocks
+
+The labels are not matched with the values of the grouping variable: the
+blocks are used in the order of the syntax, so the parameters can go to the
+wrong group without a warning.
+
+- **Findings:** N61
+- **Example:** `dev/repro/N61.R`
+- **Commits:** 1. match the labels with the groups, with messages for unknown
+  labels; 2. numeric labels in the other functions
+- **Files:** R/lav_lavaan_step01_ovnames.R, R/lav_partable.R,
+  R/lav_partable_labels.R, R/lav_partable_utils.R, R/lav_test_alignment.R,
+  R/lav_sam_step1.R and 14 others, man/model.syntax.Rd
+- **Size:** about 260 lines
+- **Needs:** none
+- **Source in the fork:** pull request 32
+- **State:** ready to be prepared
+- **Note:** A change of behaviour: models with blocks in another order than
+  the groups in the data get other results. This has to be said clearly in the
+  description.
+
+Draft:
+
+> If the model has blocks with "group: label", the labels were ignored, and
+> the first block was used for the first group in the data. The blocks are
+> now matched with the groups by their labels. If no label is a group in the
+> data, the blocks are used by position, with a warning; if only some are,
+> there is an error.
+
+### U08 two levels, several groups, fixed.x = FALSE: degrees of freedom
+
+The covariates of the groups are not all counted, so df, the p-value and RMSEA
+are wrong; sometimes the chi-square too (5.20 instead of 4.05).
+
+- **Findings:** N62
+- **Example:** `dev/repro/N62.R`
+- **Commits:** 1. the levels of a variable depend on its own group only
+- **Files:** R/lav_partable.R, R/lav_partable_utils.R
+- **Size:** about 20 lines
+- **Needs:** none
+- **Source in the fork:** pull request 32
+- **State:** ready to be prepared
+
+Draft:
+
+> For two-level models with several groups and fixed.x = FALSE, the number
+> of sample statistics was too small (6 degrees of freedom instead of 8 in
+> the example). The degrees of freedom are now the sum of those of separate
+> models for the groups.
+
+### U09 conditional.x = TRUE: sampling weights and clusters
+
+ML and MLR ignore `sampling.weights=` and `cluster=` if `conditional.x =
+TRUE`, without a warning.
+
+- **Findings:** N70
+- **Example:** `dev/repro/N70.R`
+- **Commits:** 1. weighted sample moments; 2. standard errors and tests with
+  weights and clusters; 3. PML and the correlation structure
+- **Files:** R/lav_samplestats.R, R/lav_samplestats_gamma.R, R/lav_mvreg.R,
+  R/lav_model_h1_information.R, R/lav_data.R, R/lav_objective.R,
+  R/lav_model_gradient_pml.R, R/lav_test_fmg.R
+- **Size:** about 200 lines
+- **Needs:** none
+- **Source in the fork:** pull request 29
+- **State:** ready to be prepared
+- **Note:** The largest of the first units; can be split in the three parts.
+
+Draft:
+
+> With conditional.x = TRUE, the sampling weights and the clusters were
+> silently ignored for continuous data. With ML, the results are now the
+> same as with conditional.x = FALSE, and integer weights are the same as
+> replicated rows.
+
+### U10 two levels, conditional.x = TRUE: covariates of both levels
+
+Means and variances of the covariates are swapped or shifted, several groups
+stop, `estimator = "MLR"` stops, and SRMR depends on the order of the
+covariates.
+
+- **Findings:** N25, N46, N47, N48, N51, N52
+- **Example:** `dev/repro/N25.R`
+- **Commits:** 1. one order of the covariates; 2. start values and model
+  matrices by name; 3. a message for a covariate that is dependent at the
+  other level; 4. robust standard errors; 5. covariates with a variance in the
+  syntax
+- **Files:** R/lav_start.R, R/lav_model.R, R/lav_partable.R,
+  R/lav_mvreg_cluster.R, R/lav_model_h1_information.R, R/lav_model_implied.R,
+  R/lav_representation_lisrel.R, R/lav_test_browne.R,
+  R/lav_lavaan_step01_ovnames.R, R/xxx_lavaan.R
+- **Size:** about 200 lines
+- **Needs:** none
+- **Source in the fork:** pull requests 24, 26
+- **State:** ready to be prepared
+
+Draft:
+
+> In two-level models with conditional.x = TRUE and a covariate that is part
+> of both levels, the sample means and variances were given to the wrong
+> covariates. The estimates were wrong without a warning. The results now
+> agree with conditional.x = FALSE. Robust standard errors are available
+> too.
+
+### U11 two levels, fixed.x = TRUE: a covariate that is dependent at the other level
+
+x is a covariate at one level and a dependent variable at the other: it is
+fixed at both levels, which gives wrong estimates (0.34 instead of 0.58).
+
+- **Findings:** N57
+- **Example:** `dev/repro/N57.R`
+- **Commits:** 1. decide for each level whether a covariate is fixed
+- **Files:** R/lav_partable.R, R/lav_partable_flat.R, R/lav_partable_vnames.R,
+  R/lav_partable_utils.R, R/lav_lavaan_step01_ovnames.R, R/lav_fit_by_level.R
+- **Size:** about 85 lines
+- **Needs:** U10 (same functions)
+- **Source in the fork:** pull request 27
+- **State:** ready to be prepared
+
+Draft:
+
+> A variable that is a covariate at level 2 but has a regression at level 1
+> was fixed at both levels. The regression coefficient and the chi-square
+> were wrong. A covariate is now fixed only at the levels where it is
+> exogenous.
+
+### U12 lavInspect() with conditional.x = TRUE and two levels
+
+Several options stop with obscure errors; `"cov.all"` mixes residual and total
+covariances.
+
+- **Findings:** N59, N64, N65, N66
+- **Example:** `dev/repro/N59.R`
+- **Commits:** 1. `"data"`; 2. `"cov.all"`; 3. names per group; 4. `"gamma"`
+  and `"wls.obs"`
+- **Files:** R/lav_object_inspect.R, R/lav_object_inspect_sampstat.R,
+  R/lav_model_compute.R, R/lav_representation_lisrel.R,
+  R/lav_model_h1_information.R, R/lav_test_diff.R,
+  R/lav_test_satorra_bentler.R
+- **Size:** about 300 lines
+- **Needs:** none
+- **Source in the fork:** pull requests 27, 29
+- **State:** ready to be prepared
+- **Note:** The definition of "cov.all" can be questioned: make it a commit of
+  its own.
+
+Draft:
+
+> lavInspect() now works for two-level models with conditional.x = TRUE.
+> "cov.all" returns the covariance matrix of the observed and latent
+> variables without conditioning on the covariates; before, the block of the
+> items was conditional and the block of the factors was not.
+
+### U13 lavPredict(): observed dependent variables
+
+Relations between observed dependent variables and factors are ignored or
+counted twice.
+
+- **Findings:** L23, L24, L25, L26, L27
+- **Example:** `dev/repro/L23.R`
+- **Commits:** 1. regressions among factors are counted once; 2. numeric data:
+  use the covariances and regressions of the observed dependent variables; 3.
+  ordered data; 4. models without a mean structure
+- **Files:** R/lav_predict.R, R/lav_predict_mdist.R,
+  R/lav_representation_lisrel.R
+- **Size:** about 190 lines
+- **Needs:** U06
+- **Source in the fork:** pull requests 16, 17
+- **State:** ready to be prepared
+
+Draft:
+
+> In models where an observed variable is regressed on a factor, or a factor
+> on an observed dependent variable, lavPredict() did not use these
+> relations. The scores had a larger error (RMSE of 0.85 instead of 0.40 in
+> a simulation), and the standard errors were NA. For numeric data the
+> scores are now the conditional expectation given all the observed
+> variables.
+
+### U14 lavPredict(): type = "yhat", "resid" and "fy"
+
+Predictions ignore direct effects, the second level, and chains of observed
+variables.
+
+- **Findings:** N1, N2, N9, N12, N14, N15, N21, N32, N33, N42
+- **Example:** `dev/repro/N1.R`
+- **Commits:** 1. direct effects of covariates; 2. both levels; 3. chains of
+  observed variables; 4. missing and infinite scores; 5. models without latent
+  variables; 6. small probabilities; 7. casewise residuals
+- **Files:** R/lav_predict.R, R/lav_representation_lisrel.R,
+  R/lav_model_compute.R, R/lav_residuals_casewise.R
+- **Size:** about 450 lines
+- **Needs:** U05, U13
+- **Source in the fork:** pull requests 18, 19, 22, 23, 24
+- **State:** ready to be prepared
+- **Note:** Two pull requests if it is too large: 1 to 3, and 4 to 7.
+
+Draft:
+
+> The predicted values of the observed variables, given the factor scores,
+> ignored a part of the model: direct effects of covariates on observed
+> dependent variables, the scores of the second level, and the factors
+> behind a chain of observed variables. They now follow from all the
+> equations of the model.
+
+### U15 lavPredict(method = "ML"): scores that are not determined
+
+Factors without observed indicators get 0 instead of NA, higher-order factors
+get 0, and a vague prior is informative for factors with a large variance.
+
+- **Findings:** L9, L17, L18, N5, N24, N50
+- **Example:** `dev/repro/L9.R`
+- **Commits:** 1. which factors are determined; 2. higher-order factors; 3.
+  the scale of the prior; 4. effects of observed variables; 5. missing
+  covariates
+- **Files:** R/lav_predict.R, R/lav_predict_2l.R
+- **Size:** about 400 lines
+- **Needs:** U13
+- **Source in the fork:** pull requests 13, 15, 19, 22, 26
+- **State:** ready to be prepared
+
+Draft:
+
+> Maximum likelihood scores do not use the distribution of the factors. A
+> factor without any observed indicator now has NA instead of 0, and a
+> higher-order factor gets the maximum of the likelihood given its
+> lower-order factors. The scores no longer depend on the units of a factor.
+
+### U16 lavPredict(), two levels: ML scores and standard errors
+
+Standard errors, reliabilities and distances do not depend on the size of the
+cluster; ML scores are shrunken.
+
+- **Findings:** L16, N3, N4, N16, N60
+- **Example:** `dev/repro/L16.R`
+- **Commits:** 1. standard errors per cluster; 2. ML scores; 3. `rel` and
+  `mdist` per cluster; 4. `conditional.x = TRUE`; 5. missing covariates
+- **Files:** R/lav_predict.R, a new file R/lav_predict_2l.R,
+  R/lav_object_inspect.R
+- **Size:** about 1100 lines
+- **Needs:** U05, U15
+- **Source in the fork:** pull requests 15, 20, 27
+- **State:** ready to be prepared
+- **Note:** Large: discuss the new file with the maintainer first.
+
+Draft:
+
+> For two-level models, the precision of a score depends on the size of the
+> cluster and on the missing values. The standard errors, reliabilities and
+> distances now use this. The ML scores were a mixture of ML and EBM scores;
+> they are now the maximum of the likelihood.
+
+### U17 lavPredict(mdist = TRUE)
+
+Distances are wrong or stop with missing values, ordered data, a structural
+part, or models without factors; they depend on the units.
+
+- **Findings:** L19, N8, N13, N20, N23, N36, N37, N38, N39, N49
+- **Example:** `dev/repro/L19.R`
+- **Commits:** 1. the covariance matrix of the scores in models with a
+  structural part; 2. missing values; 3. independent of the units; 4. models
+  without factors; 5. ordered data: improbable patterns, the same definition
+  as for numeric data
+- **Files:** R/lav_predict.R, R/lav_predict_mdist.R
+- **Size:** about 600 lines
+- **Needs:** U13, U15
+- **Source in the fork:** pull requests 15, 19, 20, 22, 23, 24, 26
+- **State:** ready to be prepared
+
+Draft:
+
+> The squared Mahalanobis distances now have the mean that a chi-square
+> distribution predicts (the number of dimensions) also for cases with
+> missing values and for ordered data, and they do not change if a variable
+> is multiplied by a constant.
+
+### U18 lavPredict(): fsm, rel and standard errors
+
+The factor score matrix has no columns for some variables; `rel` is
+conditional on the covariates; standard errors are NA for items with a small
+variance.
+
+- **Findings:** N34, N35, N40, N41, N43
+- **Example:** `dev/repro/N34.R`
+- **Commits:** 1. a column for every observed variable; 2. marginal
+  reliabilities; 3. small variances; 4. needless warnings
+- **Files:** R/lav_predict.R
+- **Size:** about 90 lines
+- **Needs:** U13
+- **Source in the fork:** pull requests 23, 24
+- **State:** ready to be prepared
+
+Draft:
+
+> With fsm = TRUE, the scores can now be computed from the returned matrix
+> for every model. rel = TRUE with conditional.x = TRUE returns the same
+> reliabilities as with conditional.x = FALSE.
+
+### U19 composites: estimation and implied moments
+
+Composites with very different units do not converge or converge to a wrong
+solution; composites at level 2 stop; the mean of a composite in a chain is
+shifted.
+
+- **Findings:** N29, N31, N44, N45, N101, N102
+- **Example:** `dev/repro/N29.R`
+- **Commits:** 1. loadings and implied moments that do not depend on the
+  units; 2. chains; 3. level 2; 4. the rescaled metric; 5. fixed covariances
+  after rescaling; 6. a single ordered indicator
+- **Files:** R/lav_representation_lisrel.R, R/lav_rescale.R, R/lav_start.R,
+  R/lav_lavaan_step08_start.R, R/lav_lavaan_step11_optim.R, R/xxx_lavaan.R
+- **Size:** about 220 lines
+- **Needs:** none
+- **Source in the fork:** pull requests 23, 24
+- **State:** ready to be prepared
+
+Draft:
+
+> Models with composites (<~) now give the same fit if an indicator is
+> measured in other units. Before, the model did not converge, or it
+> converged to a solution with a larger chi-square (39.5 instead of 6.6 in
+> the example). Composites at level 2 are possible.
+
+### U20 lavPredict(): composites
+
+Scores of a composite with ordered indicators ignore its own indicators; the
+prediction of its indicators is their mean.
+
+- **Findings:** N19, N30
+- **Example:** `dev/repro/N19.R`
+- **Commits:** 1. ordered indicators; 2. predicted values of the indicators
+- **Files:** R/lav_predict.R, a new file R/lav_predict_comp.R,
+  R/lav_representation_lisrel.R
+- **Size:** about 1400 lines
+- **Needs:** U14, U19
+- **Source in the fork:** pull requests 22, 23
+- **State:** ready to be prepared
+- **Note:** Large for a rare model: ask first whether it is wanted.
+
+Draft:
+
+> For a composite with ordered indicators, the score was computed from the
+> other variables only. It is now the expected value of the composite given
+> all the ordered variables. The correlation with the true value increases
+> from 0.78 to 0.97 in the example.
+
+### U21 estimator = "MML": the likelihood
+
+Direct effects of covariates are exactly 0, observed dependent variables keep
+their start values, `logLik()` is the normal likelihood of the category codes,
+and models that converged are reported as not converged.
+
+- **Findings:** N10, N18, N27, N28, N53
+- **Example:** `dev/repro/N10.R`
+- **Commits:** 1. `logLik()`, `AIC()`, `BIC()`; 2. the scale of the objective
+  function; 3. direct effects; 4. observed dependent variables; 5. numeric
+  indicators without quadrature
+- **Files:** R/lav_model_lik.R, R/lav_model_gradient_mml.R,
+  R/lav_model_gradient.R, R/lav_model_loglik.R, R/lav_model_estimate.R,
+  R/lav_objective.R, R/lav_model_objective.R, R/lav_lavaan_step10_cache.R,
+  R/lav_object_methods.R, R/lav_representation_lisrel.R
+- **Size:** about 700 lines
+- **Needs:** U06
+- **Source in the fork:** pull request 25
+- **State:** ready to be prepared
+- **Note:** Commits 1 and 2 are small and can go first.
+
+Draft:
+
+> estimator = "MML" ignored a part of the model. The marginal likelihood is
+> now computed for all the relations between the observed variables, the
+> covariates and the factors. With numeric indicators only, the results are
+> those of ML; with ordered indicators, the log-likelihood agrees with
+> numerical integration.
+
+### U22 estimator = "MML": weights, options, score tests, convergence
+
+`sampling.weights`, `se = "first.order"` and `information=` are silently
+ignored; `modindices()` stops; models with correlated factors often do not
+converge.
+
+- **Findings:** N54, N55, N56, N68, N69, N103
+- **Example:** `dev/repro/N54.R`
+- **Commits:** 1. sampling weights; 2. the options for the information; 3.
+  score tests and `modindices()`; 4. convergence; 5. `N` in the standard
+  errors
+- **Files:** R/lav_model_lik.R, R/lav_model_gradient_mml.R, R/lav_options.R,
+  R/lav_options_estimator.R, R/lav_options_se.R, R/lav_test_score.R,
+  R/lav_modification.R, R/lav_model_estimate.R, R/lav_model_vcov.R and others
+- **Size:** about 750 lines
+- **Needs:** U21
+- **Source in the fork:** pull requests 28, 29
+- **State:** ready to be prepared
+
+Draft:
+
+> Options that estimator = "MML" ignored without a message are now used:
+> sampling weights, the type of information, and first-order standard
+> errors. lavTestScore() and modindices() work, and models with correlated
+> factors converge.
+
+### U23 fit per level: the chi-square of a single level
+
+The chi-square of one level depends on the way the model is written (7.1 or
+10.3 for the same model).
+
+- **Findings:** N63
+- **Example:** `dev/repro/N63.R`
+- **Commits:** 1. a likelihood ratio test for the level: both models are
+  fitted with the other level saturated
+- **Files:** R/lav_fit_by_level.R, R/lav_partable_vnames.R, man/fitMeasures.Rd
+- **Size:** about 270 lines
+- **Needs:** U08
+- **Source in the fork:** pull request 32
+- **State:** ready to be prepared
+- **Note:** The chi-square of a level can change a little also for other
+  models (for example from 1.363 to 1.211).
+
+Draft:
+
+> The fit measures per level compare the model with one where the other
+> level is saturated. The statistic depended on the way the covariates are
+> written. It is now a likelihood ratio statistic: the difference between
+> the model with the other level saturated and the model with both levels
+> saturated.
+
+### U24 lavPredict(method = "EAP"): accuracy
+
+With the default number of nodes, the error is 0.04 SD for four or more
+factors, and 0.24 SD with loadings above 0.99.
+
+- **Findings:** N7
+- **Example:** `dev/repro/N7.R`
+- **Commits:** 1. choose the nodes for each response pattern
+- **Files:** R/lav_predict.R, man/lavPredict.Rd
+- **Size:** about 430 lines
+- **Needs:** U28
+- **Source in the fork:** pull request 21
+- **State:** ready to be prepared
+- **Note:** The code uses the functions of U28. Without U28 it has to be
+  written again for the old functions.
+
+Draft:
+
+> The nodes for the EAP scores were centred at the mode with a fixed number
+> of points. The number and the position are now chosen for each response
+> pattern, so that the errors in these examples are 0.001 to 0.003 standard
+> deviations.
+
+### U25 lavPredict(method = "ML"), ordered data: infinite scores
+
+For extreme response patterns (all items in the highest category), the maximum
+of the likelihood is at infinity. The official version returns an arbitrary
+finite number.
+
+- **Findings:** L4, L5, N22
+- **Example:** `dev/repro/L4.R`
+- **Commits:** 1. find the directions without a maximum; 2. predictions for
+  infinite scores
+- **Files:** R/lav_predict.R, man/lavPredict.Rd
+- **Size:** about 450 lines
+- **Needs:** an answer to the question; U28
+- **Source in the fork:** pull requests 10, 22
+- **State:** waits for the user (question first)
+- **Note:** A change of a definition: issue first, a pull request only after
+  an answer.
+
+Draft:
+
+> **Question for an issue.** For a response pattern where all the items are
+> in the highest (or lowest) category, the ML score is not finite.
+> lavPredict(method = "ML") returns the point where the optimizer stops, for
+> example 6.4, which depends on the start values and on the tolerance. Would
+> you prefer Inf and -Inf (and NA if the direction is not determined), a
+> finite value with a warning, or the current behaviour?
+
+### U26 lavPredict(transform = TRUE)
+
+The transformed scores depend on the way the same model is written, for
+example a covariate as a regression or as a factor with one indicator
+(differences of up to 1.4).
+
+- **Findings:** N58
+- **Example:** `dev/repro/N58.R`
+- **Commits:** 1. transform the scores given the covariates
+- **Files:** R/lav_predict.R, R/lav_predict_2l.R, man/lavPredict.Rd
+- **Size:** about 270 lines
+- **Needs:** an answer to the question; U13, U16
+- **Source in the fork:** pull request 27
+- **State:** waits for the user (question first)
+- **Note:** A change of a definition: issue first, a pull request only after
+  an answer.
+
+Draft:
+
+> **Question for an issue.** transform = TRUE gives scores with the
+> model-implied covariance matrix of the factors. In a model with
+> covariates, the result depends on the way the model is written. Should the
+> transformation be conditional on the covariates, so that the mean and the
+> covariance matrix of the scores given x are those of the model?
+
+### U27 speed: missing = "ml"
+
+The objective function, its gradient and the EM algorithm loop over the
+missing patterns separately.
+
+- **Findings:** E4, E5
+- **Example:** `dev/repro/E4.R`
+- **Commits:** 1. one pass over the patterns for the function and the
+  gradient; 2. the E-step for all patterns
+- **Files:** R/lav_model_estimate.R, R/lav_model_gradient.R,
+  R/lav_model_objective.R, R/lav_mvnorm_missing.R, R/lav_mvnorm_missing_h1.R,
+  R/lav_objective.R
+- **Size:** about 250 lines
+- **Needs:** U02
+- **Source in the fork:** pull request 4
+- **State:** ready to be prepared
+
+Draft:
+
+> The quantities that the objective function and the gradient share are
+> computed once for each missing pattern. The number of iterations can
+> change a little, because the rounding errors are different; the largest
+> relative difference of the results was 6e-6 in 30 models. A factor model
+> with 30 items and 10% missing values needs 1.4 s instead of 4.9 s.
+
+### U28 speed: factor scores for ordered data
+
+`lavPredict()` calls `optim()` for every response pattern, and evaluates all
+the items in every node for EAP scores.
+
+- **Findings:** E6, E7, L1, L3, L12, N111
+- **Example:** `dev/repro/E6.R`
+- **Commits:** 1. `optim_method = "newton"` for all patterns at once; 2.
+  residual covariances; 3. EAP scores; 4. `parallel=`; 5. make it the default
+- **Files:** R/lav_predict.R, man/lavPredict.Rd
+- **Size:** about 1100 lines
+- **Needs:** none
+- **Source in the fork:** pull requests 5, 7, 10, 13
+- **State:** ready to be prepared
+- **Note:** A new option: ask first. L1, L3 and L12 were bugs of the first
+  version of this code in the fork; the pull request contains only the
+  corrected code. The last commit changes the default and can be left out.
+
+Draft:
+
+> A new optim_method = "newton" computes the EBM and ML scores of all
+> response patterns at the same time with Newton steps. 1000 cases with 10
+> items need less than 0.1 s instead of 4 s. The scores differ from the
+> current ones by up to 0.001, because they are closer to the maximum
+> (checked with an independent computation).
+
+### U29 speed: modindices()
+
+Full matrix products with a Jacobian that is mostly zero; the DESCRIPTION file
+is read for every call.
+
+- **Findings:** E9, E10
+- **Example:** `dev/repro/E9.R`
+- **Commits:** 1. products with the nonzero columns only; 2. loadings block by
+  block; 3. the version is read once
+- **Files:** R/lav_matrix.R, R/lav_model_information.R, R/lav_model_vcov.R,
+  R/lav_modification.R, R/lav_samplestats_igamma.R,
+  R/lav_object_check_version.R
+- **Size:** about 140 lines
+- **Needs:** none
+- **Source in the fork:** pull requests 8, 9
+- **State:** ready to be prepared
+
+Draft:
+
+> modindices() multiplies matrices that are mostly zero. The products now
+> use only the nonzero elements. The results agree with the current ones
+> (tolerance 1e-8, 36 types of models). For 60 items with estimator = "MLR",
+> it needs 2.2 s instead of 6.0 s.
+
+## Fixed in both versions
+
+These need no pull request. "Taken over" means that the fork has the official
+code.
+
+| Finding | Official commit | Comparison |
+|---|---|---|
+| L2 | cb40df12 | taken over; `optim_method = "newton"` has its own code for the tails (U28) |
+| L28 | c720d67c | taken over |
+| L29 | 3b38ed3a | taken over |
+| L30 | fd5a699f | taken over |
+| L31 | d9384df1 | taken over |
+| L32 | 29b987bc | taken over |
+| L33 | 4cc598cb | taken over |
+| L34 | a5f00cf7 | taken over |
+| L35 | aa33c6f2, d7ca9dbf | taken over |
+| E1 | 8e9b0fbb, a6e7bf59 | different code, the fork combines both. Same results: observed information and standard errors with 12 and 45 items, an empty row and a row with one value (relative differences below 1e-8) |
+| E2 | f642bc9c | taken over, the files are the same |
+| E3 | a6e7bf59 | taken over, `R/lav_model_hessian.R` is the same |
+| E8 | f642bc9c | the same idea: missing values are replaced by zero before the product, unless there are infinite values |
+
+In the fitted models of `dev/bench/`, no difference between the two versions
+belongs to one of these findings. E9 is partly solved in the official version
+(only the needed columns are formed); the rest is in U29.
