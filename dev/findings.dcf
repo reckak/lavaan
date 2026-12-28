@@ -34,6 +34,7 @@ Fork-Commit: f0e184d8
 Upstream: fixed
 Upstream-Checked: d9384df1 (2026-12-28), example
 Upstream-Fix: same: taken over from the official commit cb40df12
+Note: not for pairs below 1e-308 and blocks of three or more ordered items: N112
 
 ID: L3
 Title: optim_method = "newton": approximate gradient for three or more
@@ -100,7 +101,7 @@ Fork-PR: 10
 Fork-Commit: 6e486121
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
-Upstream-PR: U04
+Upstream-PR: U28
 
 ID: L7
 Title: several groups with ordered and numeric items: the type of an item is
@@ -2181,6 +2182,23 @@ Upstream-Checked: d9384df1 (2026-12-28), example
 Upstream-PR: U28
 Note: the default "newton" is accurate enough; it still shows with
   optim_method = "bfgs". Found by the test series (second.WLSMV); no test in tests/
+
+ID: N112
+Title: BFGS and nlminb, ordered items with residual covariances: the objective
+  function is still flat for extremely improbable answers
+Type: wrong result
+Area: lavPredict: ordered data
+Functions: lav_predict_theta_block_logp, lav_predict_ghk_prob
+Impact: a score of exactly 0 with the prior standard error, without a warning; for
+  example 0 instead of 2.11
+Trigger: optim_method = "bfgs" or "nlminb"; the probability of a pair is below
+  1e-308 at the start values (residual SD of 0.05 to 0.2), or below 2e-16 for three
+  or more items
+Repro: dev/repro/N112.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Note: the rest of L2. optim_method = "newton", the default of the fork, is right
 
 ID: E1
 Title: observed information of the saturated model with many missing patterns
