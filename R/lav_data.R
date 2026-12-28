@@ -1254,16 +1254,6 @@ lav_data_full <- function(data = NULL, # data.frame
           sQuote(sampling_weights)))
       }
 
-      # check that the sampling weights do not sum to zero (new in 0.7-1)
-      if (sum(wt) == 0) {
-        if (ngroups > 1L) {
-          lav_msg_stop(gettextf(
-            "Sampling weights sum to zero in group %s.", group_label[g]))
-        } else {
-          lav_msg_stop(gettext("Sampling weights sum to zero."))
-        }
-      }
-
       weights[[g]] <- wt
     }
 
@@ -1451,9 +1441,12 @@ lav_data_full <- function(data = NULL, # data.frame
       # (together with the 'effective' cluster sizes) in Lp; the weights
       # slot (used for single-level sampling weights) remains empty
       if (multilevel && !is.null(sampling_weights)) {
+        l1_flag <- !seq_len(ncol(x[[g]])) %in% lp[[g]]$between.idx[[2]]
         lp[[g]] <- lav_data_cl_unit_weights(
           wt = weights[[g]], lp = lp[[g]], name = sampling_weights,
-          scaling = sampling_weights_scaling
+          scaling = sampling_weights_scaling,
+          empty_idx = which(rowSums(
+            !is.na(x[[g]][, l1_flag, drop = FALSE])) == 0L)
         )
         weights[g] <- list(NULL)
       }
@@ -1604,6 +1597,16 @@ lav_data_full <- function(data = NULL, # data.frame
       # in case we had observations with only missings
       nobs[[g]] <- NROW(x[[g]]) - length(mp[[g]]$empty.idx)
     } # missing
+
+    # check that the sampling weights do not sum to zero (new in 0.7-1)
+    if (!is.null(weights[[g]]) && lav_data_sum_wt(weights[[g]], mp[[g]]) == 0) {
+      if (ngroups > 1L) {
+        lav_msg_stop(gettextf(
+          "Sampling weights sum to zero in group %s.", group_label[g]))
+      } else {
+        lav_msg_stop(gettext("Sampling weights sum to zero."))
+      }
+    }
   } # groups, at first level
 
   # sampling weights, again
@@ -1613,11 +1616,15 @@ lav_data_full <- function(data = NULL, # data.frame
     # two-level: the (scaled) level-1 weights are stored in Lp
     sampling_weights <- character(0L)
   } else {
-    # check if we need normalization
+    # check if we need normalization (empty cases are ignored: the weights of
+    # the other cases should sum to nobs)
+    sum_wt <- lapply(seq_len(ngroups), function(g) {
+      lav_data_sum_wt(weights[[g]], mp[[g]])
+    })
     if (sampling_weights_normalization == "none") {
       # nothing to do
     } else if (sampling_weights_normalization == "total") {
-      sum_weights <- sum(unlist(weights))
+      sum_weights <- sum(unlist(sum_wt))
       ntotal <- sum(unlist(nobs))
       for (g in 1:ngroups) {
         wt <- weights[[g]]
@@ -1627,7 +1634,7 @@ lav_data_full <- function(data = NULL, # data.frame
     } else if (sampling_weights_normalization == "group") {
       for (g in 1:ngroups) {
         wt <- weights[[g]]
-        wt2 <- wt / sum(wt) * nobs[[g]]
+        wt2 <- wt / sum_wt[[g]] * nobs[[g]]
         weights[[g]] <- wt2
       }
     } else {
@@ -1667,13 +1674,13 @@ lav_data_full <- function(data = NULL, # data.frame
   # weights only, the scaling of the level-1 weights (cluster, ecluster or
   # none) fully determines the weights (as in Mplus)
   if (!is.null(sampling_weights_cluster)) {
+    # (nobs does not include the empty cases)
     sum_g <- vapply(seq_len(ngroups), function(g) {
-      size_g <- if (is.null(lp[[g]]$cluster_size_eff)) {
-        lp[[g]]$cluster.size[[2]]
-      } else {
-        lp[[g]]$cluster_size_eff
+      wt <- lp[[g]]$cluster_weights[lp[[g]]$cluster.idx[[2]]]
+      if (!is.null(lp[[g]]$unit_weights)) {
+        wt <- wt * lp[[g]]$unit_weights
       }
-      sum(lp[[g]]$cluster_weights * size_g)
+      lav_data_sum_wt(wt, mp[[g]])
     }, numeric(1L))
     nobs_g <- unlist(nobs)
     if (sampling_weights_normalization == "total") {
@@ -1742,6 +1749,27 @@ lav_data_full <- function(data = NULL, # data.frame
   lav_data
 }
 
+
+# the sum of the sampling weights of the cases that are used; empty cases (no
+# observed values, see lav_data_mi_patterns()) are still part of the data and
+# of the weights, but they are ignored in the analysis
+lav_data_sum_wt <- function(wt, mp = NULL) {
+  if (length(mp$empty.idx) > 0L) {
+    wt <- wt[-mp$empty.idx]
+  }
+  sum(wt)
+}
+
+# clustered data, one level: the number of clusters that are used (with at
+# least one case that is not empty), for group g
+lav_data_cl_nused <- function(lavdata, g = 1L) {
+  cluster_idx <- lavdata@Lp[[g]]$cluster.idx[[2]]
+  empty_idx <- lavdata@Mp[[g]]$empty.idx
+  if (length(empty_idx) > 0L) {
+    cluster_idx <- cluster_idx[-empty_idx]
+  }
+  length(unique(cluster_idx))
+}
 
 # center and scale the columns of x to unit variance, with the variance
 # computed with denominator n (rescale = TRUE, the lavaan default for the
@@ -1813,6 +1841,8 @@ lav_data_cl_weights <- function(wt = NULL, lp = NULL, name = "") {
 # - scaling = "ecluster": they sum to the effective cluster size
 #                         (sum w)^2 / sum(w^2)
 # - scaling = "none":     no scaling
+# the empty units (empty_idx: no observed values at the first level) are
+# ignored, unless a cluster has no other units
 # the sum of the scaled weights of a cluster is the 'effective' cluster
 # size (cluster_size_eff), which replaces the cluster size in the two-level
 # (pseudo) loglikelihood
@@ -1820,7 +1850,8 @@ lav_data_cl_weights <- function(wt = NULL, lp = NULL, name = "") {
 # returns lp, with the elements unit_weights (one weight per observation),
 # cluster_size_eff, unit_weights_scaling and unit_weights_name added
 lav_data_cl_unit_weights <- function(wt = NULL, lp = NULL, name = "",
-                                     scaling = "cluster") {
+                                     scaling = "cluster",
+                                     empty_idx = integer(0L)) {
   cluster_idx <- lp$cluster.idx[[2]]
   cluster_size <- lp$cluster.size[[2]]
 
@@ -1829,6 +1860,13 @@ lav_data_cl_unit_weights <- function(wt = NULL, lp = NULL, name = "",
       "sampling_weights variable %s contains zero (or negative) values; in a
        two-level model, all sampling weights must be strictly positive.",
       sQuote(name)))
+  }
+
+  # the empty units get a weight of 0
+  if (length(empty_idx) > 0L) {
+    size_used <- tabulate(cluster_idx[-empty_idx], length(cluster_size))
+    wt[empty_idx[size_used[cluster_idx[empty_idx]] > 0L]] <- 0
+    cluster_size[size_used > 0L] <- size_used[size_used > 0L]
   }
 
   sum_wt <- as.numeric(tapply(wt, factor(cluster_idx,

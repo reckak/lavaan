@@ -30,18 +30,11 @@ lav_samp_mi_aux_moments <- function(y = NULL, aux = NULL, wt = NULL,
     p_ov <- seq_len(NCOL(y))
     sigma <- out$Sigma[p_ov, p_ov, drop = FALSE]
     mu <- out$Mu[p_ov]
-    n_h1 <- nobs
-    if (length(mp$empty.idx) > 0L) {
-      if (!is.null(wt)) {
-        n_h1 <- n_h1 - sum(wt[mp$empty.idx])
-      } else {
-        n_h1 <- n_h1 - length(mp$empty.idx)
-      }
-    }
+    # (nobs does not include the empty cases)
     h1 <- lav_mvn_mi_loglik_samp(
       yp = yp, mu = mu, sigma_1 = sigma,
       log2pi = FALSE, minus_two = TRUE
-    ) / n_h1
+    ) / nobs
     # keep the full augmented moments: needed for the two-stage standard
     # errors with auxiliary variables (Savalei & Bentler, 2009)
     list(sigma = sigma, mu = mu, h1 = h1,
@@ -175,10 +168,10 @@ lav_samp_from_data <- function(lavdata = NULL,        # nolint start
 
   # new in 0.6-6
   # if sampling weights have been used, redefine nobs:
-  # per group, we define nobs == sum(wt)
+  # per group, we define nobs == sum(wt), ignoring the empty cases
   for (g in seq_len(ngroups)) {
     if (!is.null(wt[[g]])) {
-      nobs[[g]] <- sum(wt[[g]])
+      nobs[[g]] <- lav_data_sum_wt(wt[[g]], mp[[g]])
     }
   }
 
@@ -368,6 +361,17 @@ lav_samp_from_data <- function(lavdata = NULL,        # nolint start
       x_idx[[g]] <- integer(0L)
       conditional_x <- FALSE
       fixed_x <- FALSE
+    }
+
+    # conditional.x: the empty cases (no observed y) are ignored, also in the
+    # moments of x (nobs does not include them)
+    exo_g <- exo[[g]]
+    wt_g <- wt[[g]]
+    used_idx <- seq_len(nrow(x[[g]]))
+    if (conditional_x && nlevels == 1L && length(mp[[g]]$empty.idx) > 0L) {
+      used_idx <- used_idx[-mp[[g]]$empty.idx]
+      exo_g <- exo_g[used_idx, , drop = FALSE]
+      wt_g <- wt_g[used_idx]
     }
 
     # group weight
@@ -691,12 +695,12 @@ lav_samp_from_data <- function(lavdata = NULL,        # nolint start
         #  two.stage, these serve as starting values only, and the
         #  EM-based statistics are computed below)
 
-        y <- cbind(x[[g]], exo[[g]])
+        y <- cbind(x[[g]][used_idx, , drop = FALSE], exo_g)
         if (!is.null(wt[[g]])) {
           # weighted moments; same convention (N or N-1) as if
           # conditional.x = FALSE, see below
           out <- lav_samp_cov_wt_pairwise(y,
-            wt = wt[[g]],
+            wt = wt_g,
             unbiased = !rescale
           )
           cov_1 <- unname(out$cov)
@@ -779,17 +783,24 @@ lav_samp_from_data <- function(lavdata = NULL,        # nolint start
             # case; the auxiliary variables are dropped afterwards)
             aux_g <- if (length(aux) >= g) aux[[g]] else NULL
             has_aux <- !is.null(aux_g) && NCOL(aux_g) > 0L
-            y2 <- cbind(x[[g]], exo[[g]])
-            em_y <- if (has_aux) cbind(y2, aux_g) else y2
+            # (without auxiliary variables, the empty cases have no
+            # information about y)
+            if (has_aux) {
+              em_y <- cbind(x[[g]], exo[[g]], aux_g)
+              em_wt <- wt[[g]]
+            } else {
+              em_y <- y
+              em_wt <- wt_g
+            }
             em_out <- lav_mvn_mi_h1_est_moments(
-              y = em_y, wt = wt[[g]],
+              y = em_y, wt = em_wt,
               max_iter = lavoptions$em.h1.args$max_iter,
               tol = lavoptions$em.h1.args$tol,
               non_pd_action = lavoptions$em.h1.args$non_pd_action,
               non_pd_tol = lavoptions$em.h1.args$non_pd_tol,
               acceleration = lavoptions$em.h1.args$acceleration
             )
-            p_ov <- seq_len(NCOL(y2))
+            p_ov <- seq_len(NCOL(y))
             sigma_em <- em_out$Sigma[p_ov, p_ov, drop = FALSE]
             mu_em <- em_out$Mu[p_ov]
 
@@ -1087,7 +1098,7 @@ lav_samp_from_data <- function(lavdata = NULL,        # nolint start
     # fill in the other slots
     if (!is.null(exo[[g]])) {
       if (!is.null(wt[[g]])) {
-        if (!is.null(missing_h1[[g]])) {
+        if (!is.null(missing_h1[[g]]) && !conditional_x) {
           # weighted EM moments (missing = "ml"/"two.stage"): the x-part
           cov_x[[g]] <- missing_h1[[g]]$sigma[x_idx[[g]],
             x_idx[[g]],
@@ -1096,25 +1107,26 @@ lav_samp_from_data <- function(lavdata = NULL,        # nolint start
           mean_x[[g]] <- missing_h1[[g]]$mu[x_idx[[g]]]
         } else {
           # listwise, or pairwise (e.g. categorical data; issue #639): no EM
-          # moments are available; use the weighted sample moments (the
-          # exogenous x variables are complete, as lavData removes cases
-          # with missing x values), using the same 'N' vs 'N-1' convention
-          # as the unweighted path (see the cov[[g]] listwise branch above)
-          out <- lav_samp_cov_wt_pairwise(exo[[g]],
-            wt = wt[[g]],
+          # moments are available; or conditional.x = TRUE: use the weighted
+          # sample moments (the exogenous x variables are complete, as lavData
+          # removes cases with missing x values), using the same 'N' vs 'N-1'
+          # convention as the unweighted path (see the cov[[g]] listwise branch
+          # above)
+          out <- lav_samp_cov_wt_pairwise(exo_g,
+            wt = wt_g,
             unbiased = !rescale
           )
           cov_x[[g]] <- out$cov
           mean_x[[g]] <- out$center
         }
       } else {
-        cov_x[[g]] <- cov(exo[[g]], use = "pairwise")
+        cov_x[[g]] <- cov(exo_g, use = "pairwise")
         if (rescale) {
           # we 'transform' the sample cov (divided by n-1)
           # to a sample cov divided by 'n'
           cov_x[[g]] <- ((nobs[[g]] - 1) / nobs[[g]]) * cov_x[[g]]
         }
-        mean_x[[g]] <- colMeans(exo[[g]])
+        mean_x[[g]] <- colMeans(exo_g)
       }
       # correlation structure: keep cov.x consistent with the standardized
       # joint matrix (exact unit diagonal for the standardized x variables)
@@ -1164,7 +1176,7 @@ lav_samp_from_data <- function(lavdata = NULL,        # nolint start
         }
 
         if (length(lavdata@cluster) > 0L) {
-          cluster_idx <- lavdata@Lp[[g]]$cluster.idx[[2]]
+          cluster_idx <- lavdata@Lp[[g]]$cluster.idx[[2]][used_idx]
         } else {
           cluster_idx <- NULL
         }
@@ -1187,7 +1199,7 @@ lav_samp_from_data <- function(lavdata = NULL,        # nolint start
             fixed_x = fixed_x, x_idx = x_idx[[g]],
             conditional_x = conditional_x,
             cluster_idx = cluster_idx,
-            wt = wt[[g]],
+            wt = wt_g,
             sampling_weights_type = swt_type
           )
     } else {
@@ -1203,7 +1215,7 @@ lav_samp_from_data <- function(lavdata = NULL,        # nolint start
               gamma_n_minus_one = gamma_recipe$n.minus.one,
               unbiased = gamma_recipe$unbiased,
               mplus_wls = FALSE, # never for ML/GLS (see recipe)
-              wt = wt[[g]],
+              wt = wt_g,
               sampling_weights_type = swt_type
             )
         }
@@ -1263,7 +1275,7 @@ lav_samp_from_data <- function(lavdata = NULL,        # nolint start
           }
 
           if (length(lavdata@cluster) > 0L) {
-            cluster_idx <- lavdata@Lp[[g]]$cluster.idx[[2]]
+            cluster_idx <- lavdata@Lp[[g]]$cluster.idx[[2]][used_idx]
           } else {
             cluster_idx <- NULL
           }
@@ -1282,7 +1294,7 @@ lav_samp_from_data <- function(lavdata = NULL,        # nolint start
               fixed_x = fixed_x, x_idx = x_idx[[g]],
               conditional_x = conditional_x,
               cluster_idx = cluster_idx,
-              wt = wt[[g]],
+              wt = wt_g,
               sampling_weights_type = swt_type
             )
       } else {
@@ -1324,7 +1336,7 @@ lav_samp_from_data <- function(lavdata = NULL,        # nolint start
                   gamma_n_minus_one = gamma_recipe$n.minus.one,
                   unbiased = gamma_recipe$unbiased,
                   mplus_wls = gamma_recipe$mplus.wls,
-                  wt = wt[[g]],
+                  wt = wt_g,
                   sampling_weights_type = swt_type
                 )
             }
@@ -1340,7 +1352,7 @@ lav_samp_from_data <- function(lavdata = NULL,        # nolint start
               # finite-sample correction G/(G-1) on the cluster-aggregated
               # Gamma, where G is the number of clusters (matches Mplus
               # TYPE=COMPLEX + WLSMV/ULSMV).
-              nc <- lavdata@Lp[[g]]$nclusters[[2]]
+              nc <- lav_data_cl_nused(lavdata, g)
               nacov[[g]] <- nacov[[g]] * (nc / (nc - 1))
             } else {
               nacov[[g]] <- cat_1$WLS.W * nobs[[g]]

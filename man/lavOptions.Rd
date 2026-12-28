@@ -406,7 +406,9 @@ Data options:
       \code{"doubly.robust"}. See the PML tutorial on the lavaan website for
       more information about these approaches.}
     \item{\code{sampling_weights_normalization}:}{If \code{"none"}, the
-      sampling weights (if provided) will not be transformed. If \code{"total"},
+      sampling weights (if provided) will not be transformed. Cases without
+      any observed value are ignored: their weights are not part of the sums
+      below. If \code{"total"},
       the sampling weights are normalized by dividing by the total sum of
       the weights, and multiplying again by the total sample size. 
       If \code{"group"}, the sampling weights are normalized per group:
@@ -424,7 +426,8 @@ Data options:
       model, if (level-1) sampling weights are provided (see the
       \code{sampling_weights} argument). Determines how these weights are
       rescaled within each cluster. If \code{"cluster"} (the default), the
-      weights are rescaled so that they sum to the cluster size. If
+      weights are rescaled so that they sum to the cluster size (without the
+      units that have no observed values). If
       \code{"ecluster"}, they are rescaled so that they sum to the
       effective cluster size (the squared sum of the weights divided by the
       sum of the squared weights). If \code{"none"} (or \code{"unscaled"}),

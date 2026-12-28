@@ -143,14 +143,14 @@ lav_data_update <- function(lavdata = NULL,
           unit_wt <- old_lp$unit_weights
         }
         newdata@Lp[[g]]$unit_weights <- unit_wt
-        if (old_lp$unit_weights_scaling == "cluster") {
-          newdata@Lp[[g]]$cluster_size_eff <-
-            as.numeric(new_lp$cluster.size[[2]])
-        } else {
-          newdata@Lp[[g]]$cluster_size_eff <- as.numeric(tapply(unit_wt,
-            factor(new_lp$cluster.idx[[2]],
-                   levels = seq_len(new_lp$nclusters[[2]])), sum))
+        # the effective size of each (new) cluster
+        size_obs <- old_lp$cluster_size_eff[old_lp$cluster.idx[[2]]]
+        if (!is.null(boot_idx)) {
+          size_obs <- size_obs[boot_idx[[g]]]
         }
+        first_idx <- match(seq_len(new_lp$nclusters[[2]]),
+                           new_lp$cluster.idx[[2]])
+        newdata@Lp[[g]]$cluster_size_eff <- size_obs[first_idx]
         newdata@Lp[[g]]$unit_weights_scaling <- old_lp$unit_weights_scaling
         newdata@Lp[[g]]$unit_weights_name <- old_lp$unit_weights_name
       }
