@@ -453,9 +453,9 @@ The official version still has these problems. "Unit" is the planned pull reques
 | `lav_mvn_mi_loglik_samp()` | N11 |
 | `lav_mvnorm_missing_logl_hessian_samplestats()` | E1 |
 | `lav_mvreg_cl_sc_2l()` | N47 |
-| `lav_object_check_version()` | E10 |
 | `lav_object_fit_by_level()` | N63, E11 |
 | `lav_object_gamma()` | N78 |
+| `lav_object_check_version()` | E10 |
 | `lav_options_default()` | N149 |
 | `lav_options_est_mml()` | N68 |
 | `lav_options_set()` | L29, L34, N55, N68 |
