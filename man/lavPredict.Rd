@@ -332,8 +332,8 @@ residual and its density are \code{NA}.}
 \item{optim_method}{Character string. Only used in the categorical case.
 If \code{"newton"} (the default in this fork), a Newton-Raphson algorithm with
 analytic derivatives is used for all the (unique) response patterns at once;
-the (few) cases where this algorithm does not converge are handled by the BFGS
-method. If \code{"nlminb"} (the default in 0.5), the \code{"nlminb()"} function
+if this algorithm does not converge for a response pattern, the BFGS method is
+used instead, with a warning. If \code{"nlminb"} (the default in 0.5), the \code{"nlminb()"} function
 is used for the optimization, for one response pattern at a time. If
 \code{"bfgs"} or \code{"BFGS"} (the default in the official version of lavaan,
 since 0.6), the \code{"optim()"} function is used with the BFGS method; this is
