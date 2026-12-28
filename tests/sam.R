@@ -1,4 +1,5 @@
-# tests for sam()
+# tests for sam(): a covariate with a nonzero mean, equality constraints,
+# two-level models
 library(lavaan)
 
 near <- function(x, y, tol) {
@@ -6,7 +7,141 @@ near <- function(x, y, tol) {
             all(abs(as.numeric(x) - as.numeric(y)) < tol))
 }
 
+# the message of the error or warning
+message_of <- function(expr) {
+  msg <- tryCatch({
+    expr
+    ""
+  }, error = conditionMessage, warning = conditionMessage)
+  gsub("\\s+", " ", msg)
+}
+
 quiet_sam <- function(...) suppressWarnings(suppressMessages(sam(...)))
+
+# estimates (what = "est"), or standard errors ("se"), of the regressions
+slopes <- function(fit, what = "est") {
+  pt <- parTable(fit)
+  pt[[what]][pt$op == "~" & pt$free > 0]
+}
+
+set.seed(1)
+n <- 400
+x <- rnorm(n)
+f <- 0.6 * x + rnorm(n)
+m <- 0.4 * f + 0.3 * x + rnorm(n)
+g <- 0.5 * f - 0.4 * x + 0.3 * m + rnorm(n)
+item <- function(factor, loading) 1 + loading * factor + rnorm(n)
+Data <- data.frame(x, m, x1 = item(f, 1), x2 = item(f, 0.8), x3 = item(f, 0.9),
+                   x4 = item(g, 1), x5 = item(g, 0.8), x6 = item(g, 0.9),
+                   grp = rep(c("a", "b"), n / 2), id = rep(1:20, each = 20),
+                   w = exp(0.7 * rnorm(n)), k = sample(1:3, n, TRUE))
+Data$z <- Data$x + 5
+Data$mz <- Data$m - 10
+y <- paste0("x", 1:6)
+factors <- "f =~ x1 + x2 + x3 \n g =~ x4 + x5 + x6 \n"
+simple <- paste(factors, "f ~ x \n g ~ f + x \n")
+model <- paste(factors, "f ~ x \n m ~ f + x \n g ~ f + x + m \n")
+# the same model, with other means of the covariate and of the mediator
+shifted <- function(model) {
+  gsub("\\bm\\b", "mz", gsub("\\bx\\b", "z", model))
+}
+
+## sam_method = "global" with a mean structure -------------------------------
+
+# own two-step estimates: the loadings and the residual variances of the
+# separate measurement models are fixed, and the free intercepts reproduce the
+# means, so that only the covariance matrix matters
+step1 <- lapply(c("f =~ x1 + x2 + x3", "g =~ x4 + x5 + x6"), cfa, data = Data)
+lambda <- rbind(diag(2)[c(1, 1, 1, 2, 2, 2), ], 0)
+lambda[1:3, 1] <- lavInspect(step1[[1]], "est")$lambda
+lambda[4:6, 2] <- lavInspect(step1[[2]], "est")$lambda
+lambda <- cbind(lambda, c(numeric(6), 1))
+theta <- diag(c(diag(lavInspect(step1[[1]], "est")$theta),
+                diag(lavInspect(step1[[2]], "est")$theta), 0))
+s <- cov(Data[c(y, "x")]) * (n - 1) / n
+discrepancy <- function(par) {
+  beta <- matrix(0, 3, 3)
+  beta[1, 3] <- par[1]
+  beta[2, c(1, 3)] <- par[2:3]
+  path <- solve(diag(3) - beta)
+  psi <- diag(c(exp(par[4:5]), s[7, 7]))
+  sigma <- lambda %*% path %*% psi %*% t(path) %*% t(lambda) + theta
+  c(determinant(sigma)$modulus) + sum(diag(solve(sigma, s)))
+}
+own <- nlminb(numeric(5), discrepancy, control = list(rel.tol = 1e-14))$par
+for (extra in list(list(), list(conditional.x = TRUE))) {
+  fit <- do.call(quiet_sam, c(list(shifted(simple), Data,
+                                   sam.method = "global",
+                                   meanstructure = TRUE), extra))
+  near(slopes(fit), own[1:3], 1e-04)
+}
+
+# without a mean structure, the means do not matter: the same estimates,
+# standard errors, and test statistics
+for (se in c("twostep", "twostep.robust", "twostep.huber.white", "standard")) {
+  fit <- quiet_sam(shifted(model), Data, sam.method = "global", se = se,
+                   meanstructure = TRUE)
+  other <- quiet_sam(model, Data, sam.method = "global", se = se,
+                     meanstructure = FALSE)
+  near(slopes(fit), slopes(other), 1e-04)
+  near(slopes(fit, "se"), slopes(other, "se"), 5e-04)
+  near(fitMeasures(fit, c("chisq", "df")), fitMeasures(other, c("chisq", "df")),
+       1e-03)
+  # the model reproduces the means
+  near(fitted(fit)$mean, colMeans(Data[names(fitted(fit)$mean)]), 1e-03)
+}
+# the other parameters are those of sem(), with similar standard errors
+other <- sem(shifted(model), Data, meanstructure = TRUE)
+int <- function(fit, what) {
+  pt <- parTable(fit)
+  pt[[what]][pt$op == "~1" & pt$free > 0]
+}
+near(int(fit, "est"), int(other, "est"), 0.25)
+fit <- quiet_sam(shifted(model), Data, sam.method = "global",
+                 meanstructure = TRUE)
+near(int(fit, "se") / int(other, "se"), rep(1, 7), 0.1)
+
+# the origin of the covariate and of the mediator has no effect
+shift_check <- function(model, data = Data, ...) {
+  fit <- quiet_sam(model, data, sam.method = "global", ...)
+  other <- quiet_sam(shifted(model), data, sam.method = "global", ...)
+  near(slopes(other), slopes(fit), 1e-03)
+  near(slopes(other, "se"), slopes(fit, "se"), 1e-03)
+  near(sapply(other@test, `[[`, "stat"), sapply(fit@test, `[[`, "stat"), 0.02)
+  near(slopes(fit), slopes(suppressWarnings(sem(model, data, ...))), 0.1)
+  invisible(fit)
+}
+# (every factor has at least one observed item)
+miss <- Data
+for (v in y[-c(1, 4)]) miss[sample(n, 40), v] <- NA
+shift_check(model, miss, missing = "ml")
+shift_check(model, group = "grp")
+# equal intercepts: group a has latent means of zero, group b has not
+fit <- shift_check(simple, group = "grp",
+                   group.equal = c("loadings", "intercepts"))
+stopifnot(names(fit@test) == c("standard", "yuan.chan"))
+# a second-order factor
+shift_check("f1 =~ x1 + x2 + x3 \n f2 =~ x4 + x5 + x6 \n h =~ f1 + 1*f2 \n
+             h ~ x", meanstructure = TRUE)
+# ordered items: the thresholds
+ord <- Data
+ord[y] <- lapply(Data[y], function(v) ordered(findInterval(v, c(-0.3, 1.8))))
+for (cond in c(TRUE, FALSE)) shift_check(model, ord, conditional.x = cond)
+# a latent predictor with a free mean
+latent <- paste(factors, "x1 ~ 0*1 \n f ~ 1 \n g ~ f")
+fit <- quiet_sam(latent, Data, sam.method = "global")
+near(slopes(fit), slopes(quiet_sam(paste(factors, "g ~ f"), Data,
+                                   sam.method = "global")), 1e-04)
+# two levels: covariates at both levels
+two <- "level: 1 \n fw =~ y1 + y2 + y3 \n fw ~ x1 + x2 \n
+        level: 2 \n fb =~ y1 + y2 + y3 \n fb ~ w1 \n"
+Two <- Demo.twolevel[Demo.twolevel$cluster <= 80, ]
+fit <- quiet_sam(two, Two, cluster = "cluster", sam.method = "global")
+other <- quiet_sam(two, transform(Two, x1 = x1 + 3, w1 = w1 - 4),
+                   cluster = "cluster", sam.method = "global")
+near(slopes(other), slopes(fit), 1e-03)
+near(slopes(other, "se"), slopes(fit, "se"), 1e-03)
+near(slopes(fit), slopes(sem(two, Two, cluster = "cluster")), 0.05)
 
 ## the Yuan-Chan test with equality constraints ------------------------------
 

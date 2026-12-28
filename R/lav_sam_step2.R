@@ -39,6 +39,7 @@ lav_sam_step2 <- function(step1 = NULL, fit = NULL,
   nlevels <- lavpta$nlevels
   pt_1 <- step1$PT
   struc_extra_idx <- integer(0L)
+  int_step2_idx <- integer(0L)
 
   # Gamma available?
   gamma_flag <- (sam_method %in% c("local", "fsr", "cfsr") &&
@@ -269,6 +270,23 @@ lav_sam_step2 <- function(step1 = NULL, fit = NULL,
       lv_struc_only = step1$lv_split$struc_only
     )
 
+    # the intercepts (and thresholds) of the indicators of the latent
+    # variables whose mean is only modeled in the structural part
+    if (lavoptions_pa$meanstructure) {
+      int_step2_idx <- lav_sam_global_int_idx(
+        fit = fit, pt_1 = pt_1,
+        reg_idx = reg_idx, mm_fit = step1$MM.FIT
+      )
+    }
+    if (length(int_step2_idx) > 0L) {
+      reg_idx <- lav_pt_subset_sm(
+        pt_1 = pt_1,
+        idx_only = TRUE,
+        lv_struc_only = step1$lv_split$struc_only,
+        extra_idx = int_step2_idx
+      )
+    }
+
     # remove 'exogenous' factor variances (if any) from reg.idx: the
     # latent variables that are not endogenous in the structural model
     # (including the ones that appear in no regression at all)
@@ -455,6 +473,9 @@ lav_sam_step2 <- function(step1 = NULL, fit = NULL,
   # add 'step' column in PT
   pt_1$step <- rep(1L, length(pt_1$lhs))
   pt_1$step[seq_along(pt_1$lhs) %in% reg_idx] <- 2L
+  # global: these intercepts are estimated in step 2, but they are still
+  # parameters of the measurement model (for the output)
+  pt_1$step[int_step2_idx] <- 1L
   # global: the variances of the exogenous latent variables that were removed
   # from reg_idx are part of the structural model; if they are fixed (eg
   # std.lv = TRUE), show them in the output (as the local approach does);
@@ -470,6 +491,99 @@ lav_sam_step2 <- function(step1 = NULL, fit = NULL,
   )
 
   step2
+}
+
+# global SAM: which intercepts (and thresholds) of the measurement part must
+# be estimated again in step 2?
+#
+# In a measurement block, the mean (or intercept) of a latent variable is
+# fixed to zero by default, and the intercepts of the indicators are their
+# means. In the joint model, the same latent variable has a nonzero mean if it
+# depends on a variable with a nonzero mean (eg a covariate, an observed
+# mediator, or a latent variable with a free mean). The intercepts of step 1
+# do not belong to this parameterization: if they are kept, the regression
+# coefficients have to reproduce the wrong means. Therefore, they are
+# free parameters in step 2 too (and only the factor loadings and the residual
+# (co)variances are fixed). If the mean of the latent variable is a free
+# parameter, nothing needs to be done.
+#
+# returns the row numbers of the parameter table
+lav_sam_global_int_idx <- function(fit = NULL, pt_1 = NULL,
+                                   reg_idx = integer(0L), mm_fit = list()) {
+  lavpta <- fit@pta
+  block_values <- lav_pt_block_values(pt_1)
+  pt_group <- pt_1$group
+  if (is.null(pt_group)) {
+    pt_group <- rep.int(1L, length(pt_1$lhs))
+  }
+  # loadings and regressions that are not fixed to zero
+  nonzero <- pt_1$free > 0L | is.na(pt_1$ustart) | pt_1$ustart != 0
+  # (categorical data) blocks that are conditional on the exogenous
+  # covariates: the thresholds of step 1 already are those for x = 0
+  condx_flag <- any(vapply(mm_fit, function(x) x@Model@conditional.x,
+                           logical(1L)))
+  int_flag <- pt_1$op %in% c("~1", "|") & pt_1$free > 0L
+
+  out <- integer(0L)
+  for (b in seq_along(block_values)) {
+    in_block <- pt_1$block == block_values[b]
+    lv_names <- unique(pt_1$lhs[in_block & pt_1$op %in% c("=~", "<~")])
+    pt_b <- pt_1[c("lhs", "op", "rhs", "block", "free", "ustart", "est",
+                   "exo")]
+    if (condx_flag) {
+      rm_idx <- which(in_block & pt_1$op == "~" &
+                      pt_1$rhs %in% lavpta$vnames$ov.x[[b]])
+      pt_b <- lapply(pt_b, function(x) {
+        if (length(rm_idx) > 0L) x[-rm_idx] else x
+      })
+    }
+    mean_names <- lav_sam_lv_mean_nonzero(
+      pt_1 = pt_b, block = block_values[b],
+      lv_names = unique(c(lv_names, pt_b$rhs[pt_b$op == "~"]))
+    )
+    # the latent variables with a nonzero mean that is not due to their own
+    # intercept
+    from <- c(pt_1$rhs, pt_1$lhs)
+    to <- c(pt_1$lhs, pt_1$rhs)
+    edge <- c(in_block & nonzero & pt_1$op == "~" &
+                !(condx_flag & pt_1$rhs %in% lavpta$vnames$ov.x[[b]]),
+              in_block & nonzero & pt_1$op == "=~")
+    lv_mean <- lv_names[lv_names %in% to[edge & from %in% mean_names] &
+      !lv_names %in% pt_1$lhs[in_block & pt_1$op == "~1" & pt_1$free > 0L]]
+    if (length(lv_mean) == 0L) {
+      next
+    }
+    # their indicators (two levels: the intercept of an indicator on both
+    # levels is part of the between block)
+    ind_names <- unique(pt_1$rhs[in_block & nonzero & pt_1$op == "=~" &
+                                 pt_1$lhs %in% lv_mean])
+    out <- c(out, which(int_flag & pt_1$lhs %in% ind_names &
+                        pt_group == pt_group[which(in_block)[1L]]))
+  }
+  out <- setdiff(out, reg_idx)
+  if (length(out) == 0L) {
+    return(out)
+  }
+
+  # add the intercepts that are connected with them by equality constraints
+  # (eg in the other groups)
+  eq_idx <- which(pt_1$op == "==")
+  eq_rows <- lapply(eq_idx, function(i) {
+    labels <- all.vars(parse(text = c(pt_1$lhs[i], pt_1$rhs[i])))
+    which(int_flag & (pt_1$plabel %in% labels | pt_1$label %in% labels))
+  })
+  repeat {
+    new <- which(int_flag & pt_1$free %in% pt_1$free[out])
+    new <- c(new, unlist(eq_rows[vapply(eq_rows, function(x) any(x %in% out),
+                                        logical(1L))]))
+    new <- setdiff(new, c(out, reg_idx))
+    if (length(new) == 0L) {
+      break
+    }
+    out <- c(out, new)
+  }
+
+  sort.int(out)
 }
 
 # the Satorra-Bentler family of structural tests a local SAM model can

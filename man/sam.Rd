@@ -149,7 +149,15 @@ sam(model = NULL, data = NULL, aux = NULL, cmd = "sem", se = "default",
     then says so.}
 \item{sam_method}{Character. Can be set to \code{"local"}, \code{"global"}
     or \code{"fsr"}. In the latter case, the results are the same as if
-    Bartlett factor scores were used, without any bias correction.}
+    Bartlett factor scores were used, without any bias correction.
+    If \code{"global"}, the measurement parameters are fixed in the joint
+    model, with one exception: in the first step, the latent means are zero,
+    and the intercepts (or thresholds) of the indicators are based on this. If
+    the joint model implies another mean for a latent variable (for example, if
+    it is regressed on an observed covariate with a nonzero mean), the free
+    intercepts (or thresholds) of its indicators are estimated again in the
+    second step. Therefore, the regression coefficients do not depend on the
+    means of the covariates.}
 \item{...}{Many more options can be specified, using 'name = value'.
     See \code{\link{lavOptions}} for a complete list. These options affect
     both the measurement blocks and the structural part.}
