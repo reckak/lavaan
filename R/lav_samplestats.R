@@ -1186,9 +1186,8 @@ lav_samp_from_data <- function(lavdata = NULL,        # nolint start
             meanstructure = meanstructure,
             fixed_x = fixed_x, x_idx = x_idx[[g]],
             conditional_x = conditional_x,
-            # FIXME: also if conditional.x = FALSE
-            cluster_idx = if (conditional_x) cluster_idx,
-            wt = if (conditional_x) wt[[g]],
+            cluster_idx = cluster_idx,
+            wt = wt[[g]],
             sampling_weights_type = swt_type
           )
     } else {
@@ -1282,9 +1281,8 @@ lav_samp_from_data <- function(lavdata = NULL,        # nolint start
               meanstructure = meanstructure,
               fixed_x = fixed_x, x_idx = x_idx[[g]],
               conditional_x = conditional_x,
-              # FIXME: also if conditional.x = FALSE
-              cluster_idx = if (conditional_x) cluster_idx,
-              wt = if (conditional_x) wt[[g]],
+              cluster_idx = cluster_idx,
+              wt = wt[[g]],
               sampling_weights_type = swt_type
             )
       } else {

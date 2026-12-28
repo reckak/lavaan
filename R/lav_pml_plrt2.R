@@ -73,6 +73,8 @@ lav_pml_plrt2 <- function(lavobject = NULL, lavmodel = NULL, lavdata = NULL,
       lavsamplestats = NULL,
       sample_cov = lav_model_sigma(lavmodel),
       sample_mean = lav_model_mu(lavmodel),
+      # (without them, the slopes of the covariates would be zero)
+      sample_slopes = if (lavmodel@conditional.x) lav_model_pi(lavmodel),
       sample_th = lav_model_th(lavmodel),
       sample_th_idx = lavsamplestats@th.idx
     )
@@ -181,7 +183,12 @@ lav_pml_plrt2 <- function(lavobject = NULL, lavmodel = NULL, lavdata = NULL,
   drhodpsi_mat_1 <- vector("list", length = lavsamplestats@ngroups)
   group_values <- lav_pt_group_values(fitted_sat2@ParTable)
   for (g in 1:lavsamplestats@ngroups) {
-    delta_g <- lav_model_delta(lavmodel)[[g]]
+    delta_g <- lav_inspect_delta_internal(
+      lavmodel = lavmodel,
+      lavdata = lavdata, lavpartable = lavpartable,
+      add_labels = TRUE, add_class = FALSE,
+      drop_list_single_group = FALSE
+    )[[g]]
     # order of the rows: first the thresholds, then the correlations
     # we need to map the rows of delta.g to the rows/cols of H_at_vartheta0
     # of H1
@@ -191,16 +198,8 @@ lav_pml_plrt2 <- function(lavobject = NULL, lavmodel = NULL, lavdata = NULL,
     free_idx <- which(pt_1$free > 0 & pt_1$group == group_values[g])
     parlabel <- pt_1$label[free_idx]
 
-    # for now, we can assume that lav_model_delta will always return
-    # the thresholds first, then the correlations
-    #
-    # later, we should add a (working) add.labels = TRUE option to
-    # lav_model_delta
-    th_names <- lavpta$vnames$th[[g]]
-    ov_names <- lavpta$vnames$ov[[g]]
-    tmp <- utils::combn(ov_names, 2)
-    cor_names <- paste(tmp[1, ], "~~", tmp[2, ], sep = "")
-    names_1 <- c(th_names, cor_names)
+    # (the thresholds, the slopes, the variances, and the correlations)
+    names_1 <- rownames(delta_g)
     if (g > 1L) {
       names_1 <- paste(names_1, ".g", g, sep = "")
     }

@@ -269,6 +269,8 @@ lav_step02_options <- function(slot_options = NULL,
     # cluster (level-2) sampling weights? (two-level models only)
     opt$.sampling.weights.cluster <- !is.null(sampling_weights_cluster)
 
+    opt$.se.sampling.weights <- FALSE
+
     # sampling weights? force MLR
     # HJ 18/10/23: Except for PML
     # YR 17/06/26: only force se/test if the user did not explicitly
@@ -284,6 +286,8 @@ lav_step02_options <- function(slot_options = NULL,
       !any(tolower(opt$missing) == c("two.stage", "robust.two.stage"))) {
       if (opt$se != "none" && is.null(dotdotdot$se)) {
         opt$se <- "robust.huber.white"
+        # (not a choice of the user: see lav_options_set(), test information)
+        opt$.se.sampling.weights <- TRUE
       }
       if (opt$se != "none" && is.null(dotdotdot$test)) {
         opt$test <- "yuan.bentler.mplus"

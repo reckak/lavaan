@@ -86,6 +86,14 @@ lav_pml_dploglik_dimplied <- function(
 
   # print(Sigma.hat); print(TH); print(th.idx); print(num.idx); print(str(X))
 
+  # numeric variables and covariates: the slopes are not part of the
+  # derivatives for the pairs with a numeric variable
+  if (length(num_idx) > 0L && nexo > 0L) {
+    lav_msg_stop(gettext(
+      "the gradient of the pairwise likelihood is not available (yet) for
+       numeric variables if there are covariates."))
+  }
+
   # shortcut for ordinal-only/no-exo case
   if (!scores && all(ov_types == "ordered") && nexo == 0L) {
     # >>>>>>>> HJ/MK PML CODE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
@@ -172,18 +180,14 @@ lav_pml_dploglik_dimplied <- function(
         }
       }
       if (ov_types[i] == "numeric" && ov_types[j] == "numeric") {
-        if (nexo > 1L) {
-          lav_msg_stop(gettext(
-            "mixed + exo in PML not implemented;
-            try optim_gradient = \"numerical\""))
-        }
-
         sc <- lav_mvn_sc_mu_sigma(
-          y = x[, c(i, j)],
+          y = x[, c(i, j)], wt = wt,
           mu = mu_hat[c(i, j)], sigma_1 = sigma_hat[c(i, j), c(i, j)]
         )
 
         if (scores) {
+          # a pair with a missing value does not contribute
+          sc[is.na(sc)] <- 0
           if (all(ov_types == "numeric") && nexo == 0L) {
             # MU1 + MU2
             scores_1[, c(i, j)] <- scores_1[, c(i, j)] + sc[, c(1, 2)]
@@ -220,12 +224,6 @@ lav_pml_dploglik_dimplied <- function(
         } # gradient only
       } else if (ov_types[i] == "numeric" && ov_types[j] == "ordered") {
         # polyserial correlation
-        if (nexo > 1L) {
-          lav_msg_stop(gettext(
-            "mixed + exo in PML not implemented;
-            try optim_gradient = \"numerical\""))
-        }
-
         sc_cor_uni <- lav_bvmix_cor_sc(
           y1 = x[, i], y2 = x[, j],
           exo = NULL, wt = wt,
@@ -234,7 +232,8 @@ lav_pml_dploglik_dimplied <- function(
           th_y2 = th[th_idx == j],
           sl_y2 = NULL,
           rho = cor_hat[i, j],
-          sigma_correction = TRUE
+          sigma_correction = TRUE,
+          na_zero = TRUE
         )
 
         if (scores) {
@@ -266,12 +265,6 @@ lav_pml_dploglik_dimplied <- function(
         } # grad only
       } else if (ov_types[j] == "numeric" && ov_types[i] == "ordered") {
         # polyserial correlation
-        if (nexo > 1L) {
-          lav_msg_stop(gettext(
-            "mixed + exo in PML not implemented;
-            try optim_gradient = \"numerical\""))
-        }
-
         sc_cor_uni <- lav_bvmix_cor_sc(
           y1 = x[, j], y2 = x[, i],
           exo = NULL, wt = wt,
@@ -279,7 +272,8 @@ lav_pml_dploglik_dimplied <- function(
           beta_y1 = mu_hat[j],
           th_y2 = th[th_idx == i],
           rho = cor_hat[i, j],
-          sigma_correction = TRUE
+          sigma_correction = TRUE,
+          na_zero = TRUE
         )
 
         if (scores) {

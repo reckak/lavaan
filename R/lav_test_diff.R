@@ -55,25 +55,24 @@ lav_test_diff_satorra2000 <- function(m1, m0, h1 = TRUE, a_method = "delta",
   #            stop(lav_txt2message(txt, header = "lavaan ERROR:"))
   # }
 
-  # two-level ML: Gamma and the information matrices are not on the same scale
-  if (m1@Model@multilevel && m1@Model@conditional.x &&
-      m1@Model@estimator == "ML") {
-    lav_msg_stop(gettext(
-      "method = \"satorra.2000\" is not available (yet) for two-level models
-       if conditional_x = TRUE."))
-  }
-
-  m_gamma <- lavTech(m1, "Gamma") # the same for m1 and m0
+  m_gamma <- lav_gamma_used(m1, at_implied = TRUE) # the same for m1 and m0
   # check for NULL
   if (is.null(m_gamma)) {
     lav_msg_stop(gettext(
       "can not compute Gamma matrix; perhaps missing = \"ml\"?"))
   }
 
+  # two-level ML: use the units of the information matrices (clusters)
+  units <- lav_test_ug_units(
+    m_gamma = m_gamma, lavsamplestats = m1@SampleStats, lavdata = m1@Data,
+    lavmodel = m1@Model
+  )
+  m_gamma <- units$m_gamma
+
   if (h1) {
     wls_v <- lavTech(m1, "WLS.V")
     m_pi <- lav_model_delta(m1@Model)
-    p <- lavTech(m1, "information")
+    p <- lavTech(lav_test_diff_info_object(m1), "information")
     # needed? (yes, if h1 already has eq constraints)
     p_inv <- lav_model_info_augment_invert(m1@Model,
       information = p,
@@ -147,7 +146,7 @@ lav_test_diff_satorra2000 <- function(m1, m0, h1 = TRUE, a_method = "delta",
                                p_inv %*% t(m_a)) %*% m_a %*% p_inv
 
   # compute scaling factor
-  fg <- unlist(m1@SampleStats@nobs) / m1@SampleStats@ntotal
+  fg <- units$nobs / units$ntotal
 
   # both traces live in the npar x npar space: with M = paapaap
   # (symmetric) and K_g = Pi_g' V_g Gamma_g V_g Pi_g, we have
@@ -214,6 +213,17 @@ lav_test_diff_satorra2000 <- function(m1, m0, h1 = TRUE, a_method = "delta",
     trace.ugamma = trace_ugamma, trace.ugamma2 = trace_ugamma2,
     a = a, b = b
   )
+}
+
+# the difference tests use the information matrix of the standard errors; but
+# with sampling weights, and se= not set by the user, this is the observed
+# information only because se = "robust.huber.white" is then the default: use
+# the information of the test statistic (see lav_test_info_default())
+lav_test_diff_info_object <- function(object, test = object@Options$test) {
+  if (isTRUE(object@Options$.information.test.default)) {
+    object@Options$information[1] <- lav_test_info_default(test)
+  }
+  object
 }
 
 lav_test_diff_sb2001 <- function(m1, m0, test = 2) {
@@ -363,8 +373,11 @@ lav_test_diff_m10 <- function(m1, m0, test = FALSE) {
   pt_m1 <- lav_pt_set_cache(m1@ParTable, m1@pta)
 
   # `extend' PT.M1 partable to include all `fixed-to-zero parameters'
+  # (if conditional.x = TRUE, the covariates must remain exogenous: no
+  # regressions of the covariates on other variables)
+  strict_exo <- m1@Model@conditional.x
   pt_m1_full <- lav_pt_full(
-    partable = pt_m1,
+    partable = pt_m1, strict_exo = strict_exo,
     free = TRUE, start = TRUE
   )
   pt_m1_extended <- lav_pt_merge(pt_m1, pt_m1_full,
@@ -382,7 +395,7 @@ lav_test_diff_m10 <- function(m1, m0, test = FALSE) {
 
   # `extend' PT.M0 partable to include all `fixed-to-zero parameters'
   pt_m0_full <- lav_pt_full(
-    partable = pt_m0,
+    partable = pt_m0, strict_exo = strict_exo,
     free = TRUE, start = TRUE
   )
   pt_m0_extended <- lav_pt_merge(pt_m0, pt_m0_full,
@@ -440,6 +453,17 @@ lav_test_diff_a <- function(m1, m0, method = "delta", reference = "H1") {
     # use a numeric approximation of `A'
     delta1_list <- lav_model_delta(m1@Model)
     delta0_list <- lav_model_delta(m0@Model)
+    # two-level ML: use the unconditional statistics, so that the result does
+    # not depend on conditional.x
+    if (m1@Model@multilevel && m1@Model@conditional.x &&
+        m1@Model@estimator == "ML") {
+      delta1_list <- lav_model_delta_cond2uncond(
+        delta = delta1_list, lavimplied = m1@implied, lavmodel = m1@Model
+      )
+      delta0_list <- lav_model_delta_cond2uncond(
+        delta = delta0_list, lavimplied = m0@implied, lavmodel = m0@Model
+      )
+    }
     delta1 <- do.call(rbind, delta1_list)
     delta0 <- do.call(rbind, delta0_list)
 

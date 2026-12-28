@@ -850,6 +850,7 @@ lav_model_h1_info_firstorder <- function(lavobject = NULL,
           } else {
             b1[[g]] <- lav_mvn_h1_info_firstorder(
               y = lavdata@X[[g]],
+              sample_cov = lavsamplestats@cov[[g]],
               sample_cov_inv = lavsamplestats@icov[[g]],
               gamma_1 = lavsamplestats@NACOV[[g]],
               wt = wt,
@@ -1151,14 +1152,17 @@ lav_model_h1_wls_obs_condx <- function(lavh1 = NULL, lavmodel = NULL) {
 #
 # if J is the Jacobian of the unconditional moments with respect to the (free)
 # conditional statistics, at the h1 estimates, then Gamma = J Gamma.cond J'
+# lavimplied: evaluate J at these (conditional) moments instead
 lav_model_h1_gamma_condx <- function(m_gamma = NULL, lavh1 = NULL,
                                      lavmodel = NULL, lavsamplestats = NULL,
-                                     lavdata = NULL) {
-  jac <- lav_model_implied_cond2uncond_jac(
-    lavimplied = lav_model_implied_uncond2cond(
+                                     lavdata = NULL, lavimplied = NULL) {
+  if (is.null(lavimplied)) {
+    lavimplied <- lav_model_implied_uncond2cond(
       lavimplied = lavh1$implied, nexo = lavmodel@nexo
-    ),
-    ngroups = length(m_gamma), lavmodel = lavmodel
+    )
+  }
+  jac <- lav_model_implied_cond2uncond_jac(
+    lavimplied = lavimplied, ngroups = length(m_gamma), lavmodel = lavmodel
   )
   for (g in seq_along(m_gamma)) {
     zero_idx <- lav_model_h1_condx_zero_idx(

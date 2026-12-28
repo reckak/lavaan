@@ -76,6 +76,21 @@ lav_step10_cache <- function(slot_cache = NULL,
       tmp_ov_types <- tmp_ov_types[-tmp_ov_x_idx]
     }
 
+    # PML: the derivatives for the pairs with a numeric variable do not
+    # include the slopes of the covariates; they are needed for the analytic
+    # gradient, the standard errors, and the test statistic
+    if (lavoptions$estimator == "PML" && lavoptions$do.fit &&
+        lavmodel@conditional.x && sum(lavmodel@nexo) > 0L &&
+        any(tmp_ov_types != "ordered") &&
+        (lavoptions$optim.gradient %in% c("analytic", "analytical") ||
+         lavoptions$se != "none" || lavoptions$test[1] != "none")) {
+      lav_msg_stop(gettextf(
+        "estimator %1$s is not available (yet) for models with numeric
+         dependent variables and covariates, if conditional.x = TRUE;
+         use estimator %2$s, or conditional.x = FALSE.",
+        dQuote("PML"), dQuote("WLSMV")))
+    }
+
     if (lavoptions$estimator == "PML" && all(tmp_ov_types == "ordered")) {
       th <- lav_model_th(lavmodel)
       bi <- lav_tables_pairwise_freq_cell(lavdata)
@@ -242,10 +257,15 @@ lav_step10_cache <- function(slot_cache = NULL,
           # order as unifreq; i.e. w_ia, i = 1,...,p, (p variables),
           # a = 1,...,Ci, (Ci response categories for variable i),
           # a running faster than i
+          # (with sampling weights: the sum of the weights, as for the pairs)
+          uniweights_wt <- uniweights_casewise
+          if (!is.null(sampling_weights)) {
+            uniweights_wt <- uniweights_casewise * lavdata@weights[[g]]
+          }
           tmp_uniweights <- apply(
             lavdata@X[[g]], 2,
             function(x) {
-              tapply(uniweights_casewise, as.factor(x), sum,
+              tapply(uniweights_wt, as.factor(x), sum,
                 na.rm = TRUE
               )
             }

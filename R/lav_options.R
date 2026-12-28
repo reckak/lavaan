@@ -1442,6 +1442,24 @@ lav_options_set <- function(opt = NULL) {
   if (length(opt$information) == 1L) {
     opt$information <- rep(opt$information, 2L)
   }
+  # sampling weights: se = "robust.huber.white" (and therefore the observed
+  # information) is the default if the user did not set se=; this should not
+  # change the test statistics that are based on Gamma: without weights, and
+  # with se = "robust.sem", they use the expected information. As for
+  # observed.information (see below), the choice is a property of each test
+  # statistic (see lav_test_obsinfo_options()), and the value that is stored
+  # here is the one of the first scaled test statistic
+  opt$.information.test.default <- opt$information[2] == "default" &&
+    isTRUE(opt$.se.sampling.weights) && !opt$.clustered &&
+    !opt$.multilevel && !any(opt$missing == c("ml", "ml.x")) &&
+    lav_options_estimatorgroup(opt$estimator) == "ML"
+  if (opt$.information.test.default) {
+    opt$information[2] <- lav_test_info_default(opt$test)
+    # (only used by the Yuan-Bentler test)
+    if (opt$omega.information == "default") {
+      opt$omega.information <- "observed"
+    }
+  }
   if (opt$information[2] == "default") {
     if (any(opt$missing == c("ml", "ml.x")) ||
       any(opt$se == c("robust.huber.white", "first.order"))) {

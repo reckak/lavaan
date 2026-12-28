@@ -1170,6 +1170,12 @@ lav_start <- function(start_method = "default",
     if (is.null(start_user$group)) {
       start_user$group <- rep(1L, length(start_user$lhs))
     }
+    # two levels: the same parameter can be part of both levels
+    level <- level_user <- NULL
+    if (!is.null(lavpartable$level) && !is.null(start_user$level)) {
+      level <- match(lavpartable$level, lav_pt_level_values(lavpartable))
+      level_user <- match(start_user$level, lav_pt_level_values(start_user))
+    }
 
     # FIXME: avoid for loop!!!
     for (i in seq_along(lavpartable$lhs)) {
@@ -1183,6 +1189,11 @@ lav_start <- function(start_method = "default",
         start_user$op == op &
         start_user$rhs == rhs &
         start_user$group == grp)
+      if (!is.null(level)) {
+        start_user_idx <- start_user_idx[
+          level_user[start_user_idx] %in% level[i]
+        ]
+      }
       if (length(start_user_idx) == 1L &&
         is.finite(start_user$est[start_user_idx])) {
         start[i] <- start_user$est[start_user_idx]
