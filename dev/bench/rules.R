@@ -533,11 +533,12 @@ sam_same <- function(a, b, tolerance = 1e-3) {
 }
 
 # the means of the covariates do not matter (the intercepts are free)
-rule_sam_origin <- function(model, data, ..., shift = c(x = 3, z = -5)) {
+rule_sam_origin <- function(model, data, ..., shift = c(x = 3, z = -5),
+                            method = "global") {
   d <- e <- bench_data(data)
   for (v in intersect(names(shift), names(d))) e[[v]] <- d[[v]] + shift[[v]]
-  sam_same(quiet_fit(model, d, fun = "sam", sam.method = "global", ...),
-           quiet_fit(model, e, fun = "sam", sam.method = "global", ...))
+  sam_same(quiet_fit(model, d, fun = "sam", sam.method = method, ...),
+           quiet_fit(model, e, fun = "sam", sam.method = method, ...))
 }
 
 # frequency weights are the same as replicated rows
@@ -791,6 +792,17 @@ rule_cases <- function() {
       ordered = paste0("u", 1:6))
   add("sam.origin.two", FALSE, "rule_sam_origin", two[["two_x"]], "two",
       cluster = "id", shift = c(z = -5, w = 4))
+  add("sam.origin.local", TRUE, "rule_sam_origin", one[["mimic"]], "one",
+      meanstructure = TRUE, se = "twostep", method = "local")
+  add("sam.origin.local.hw", FALSE, "rule_sam_origin", one[["outcome"]], "one",
+      meanstructure = TRUE, se = "twostep.huber.white", method = "local")
+  add("sam.origin.local.FIML", FALSE, "rule_sam_origin", one[["mimic"]],
+      "one_missing", missing = "ml", se = "twostep.robust", method = "local")
+  add("sam.origin.local.condx", FALSE, "rule_sam_origin", one[["mimic"]],
+      "one", group = "g", conditional.x = TRUE, method = "local")
+  add("sam.origin.local.WLSMV", FALSE, "rule_sam_origin", u[["mimic"]], "one",
+      ordered = paste0("u", 1:6), conditional.x = FALSE, se = "twostep.robust",
+      method = "local")
   add("sam.weights", TRUE, "rule_sam_weights", one[["mimic"]])
   add("sam.weights.global", FALSE, "rule_sam_weights", one[["mimic"]],
       sam.method = "global", se = "twostep.robust")

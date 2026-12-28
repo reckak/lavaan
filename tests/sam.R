@@ -143,6 +143,48 @@ near(slopes(other), slopes(fit), 1e-03)
 near(slopes(other, "se"), slopes(fit, "se"), 1e-03)
 near(slopes(fit), slopes(sem(two, Two, cluster = "cluster")), 0.05)
 
+## sam_method = "local": standard errors, and the origin of the covariates -----
+
+two_step <- c("twostep", "twostep.robust", "twostep.huber.white", "standard")
+# without a mean structure, the means do not matter
+for (se in two_step) {
+  fit <- quiet_sam(shifted(model), Data, se = se, meanstructure = TRUE)
+  other <- quiet_sam(model, Data, se = se, meanstructure = FALSE)
+  stopifnot(fit@Options$se == se)
+  near(slopes(fit), slopes(other), 1e-04)
+  near(slopes(fit, "se"), slopes(other, "se"), 5e-04)
+}
+# another origin of the covariate and of the mediator; standard errors that
+# are similar to those of sem()
+local_check <- function(model, data = Data, se = "twostep", ...,
+                        estimator = "ML", mm_list = NULL) {
+  fit <- quiet_sam(model, data, se = se, mm_list = mm_list,
+                   meanstructure = TRUE, ...)
+  other <- quiet_sam(shifted(model), data, se = se, mm_list = mm_list,
+                     meanstructure = TRUE, ...)
+  near(slopes(other), slopes(fit), 1e-04)
+  near(slopes(other, "se"), slopes(fit, "se"), 1e-05)
+  reference <- suppressWarnings(sem(shifted(model), data, meanstructure = TRUE,
+                                    estimator = estimator, ...))
+  near(slopes(other, "se") / slopes(reference, "se"),
+       rep(1, length(slopes(fit))), 0.15)
+}
+local_check(simple, miss, "twostep.robust", missing = "ml")
+local_check(simple, miss, "twostep.huber.white", missing = "ml")
+# (the default standard errors of sam() for this setting)
+local_check(model, se = "default", group = "grp", conditional.x = TRUE)
+local_check(simple, group = "grp", group.equal = c("loadings", "intercepts"))
+local_check(simple, sampling.weights = "w", estimator = "MLR")
+local_check(simple, cluster = "id", estimator = "MLR")
+local_check(simple, ord, "twostep.robust", ordered = y, conditional.x = FALSE,
+            estimator = "WLSMV")
+# constraints in the structural part
+local_check(paste(factors, "f ~ q*x \n m ~ r*f + s*x \n g ~ f + q*x \n
+                            r == 2*s"))
+# a composite
+local_check(paste("f <~ x1 + x2 + x3 \n g =~ x4 + x5 + x6 \n",
+                  "g ~ f + x \n m ~ g"), mm_list = list(c("f", "g")))
+
 ## the Yuan-Chan test with equality constraints ------------------------------
 
 # the same model: a constraint, or a fixed parameter

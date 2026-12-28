@@ -432,6 +432,37 @@ lav_sam_step2_se_info_inv <- function(information = NULL, fit_pa = NULL,
   out
 }
 
+# local SAM: the intercepts of latent variables that are free in the
+# structural model (FIT.PA), but fixed in the joint model, although the joint
+# model implies another mean than step 1 (see lav_sam_lv_mean_implied())
+#
+# returns the rows in the parameter table of the joint model (pt.idx), and of
+# the structural model (pts.idx), and the estimates of the structural model
+lav_sam_step2_se_free_int <- function(fit = NULL, step1 = NULL,
+                                      step2 = NULL) {
+  out <- list(pt.idx = integer(0L), pts.idx = integer(0L), est = numeric(0L))
+  if (!isTRUE(step1$sam.method %in% c("local", "fsr", "cfsr")) ||
+      !fit@Model@meanstructure) {
+    return(out)
+  }
+  pt_1 <- step2$PT
+  pts <- step2$FIT.PA@ParTable
+  lv_mean <- lav_sam_lv_mean_implied(fit = fit, pt_1 = step1$PT,
+                                     mm_fit = step1$MM.FIT)
+  # (the mean of a composite is a function of the means of its indicators)
+  lv_names <- setdiff(unlist(fit@pta$vnames$lv.regular),
+                      unlist(fit@pta$vnames$lv.composite))
+  block_values <- lav_pt_block_values(pt_1)
+  pt_idx <- unlist(lapply(seq_along(block_values), function(b) {
+    which(pt_1$block == block_values[b] & pt_1$op == "~1" &
+      pt_1$free == 0L & pt_1$lhs %in% intersect(lv_mean[[b]], lv_names))
+  }))
+  key <- function(pt) paste(pt$lhs, pt$op, pt$block)
+  pts_idx <- match(key(pt_1)[pt_idx], key(pts))
+  ok <- !is.na(pts_idx) & pts$free[pts_idx] > 0L
+  list(pt.idx = pt_idx[ok], pts.idx = pts_idx[ok], est = pts$est[pts_idx[ok]])
+}
+
 lav_sam_step2_se <- function(fit = NULL, joint = NULL,
                              step1 = NULL, step2 = NULL,
                              local_options = list()) {
@@ -527,7 +558,16 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
   # extended set of step 2 parameters in all the computations below, and we
   # only keep the rows/cols of the original step 2 parameters at the end
   # (the freed parameters have no place in the vcov of the joint model).
+  #
+  # the intercepts of the latent variables are fixed (to zero) in the joint
+  # model too. In step 1, the latent means are zero, but in the joint model a
+  # latent variable has another mean if it depends on a variable with a
+  # nonzero mean (eg a covariate); the structural model has a free
+  # intercept for this reason. If the intercept is fixed in the joint model,
+  # its information about the regression coefficients is (partly) based on
+  # the means, and the standard errors depend on the origin of the covariates
   pt_free_joint <- step1$PT.free
+  step2_inv <- step2 # (the rows of all the step 2 parameters)
   step1_free_idx_orig <- step1_free_idx
   twostep_nt_flag <- FALSE
   n_step2_orig <- length(step2_free_idx)
@@ -546,8 +586,13 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
       step2$PT$op[freed_idx] == "~~" &
       step2$PT$lhs[freed_idx] == step2$PT$rhs[freed_idx] &
       step2$PT$lhs[freed_idx] %in% lv_names])
+    freed_var_flag <- length(freed_idx) > 0L
+    freed_int <- lav_sam_step2_se_free_int(fit = fit, step1 = step1,
+                                           step2 = step2)
+    freed_idx <- c(freed_idx, freed_int$pt.idx)
     if (length(freed_idx) > 0L) {
       pt_2 <- step2$PT
+      pt_2$est[freed_int$pt.idx] <- freed_int$est
       pt_2$free[freed_idx] <- max(pt_2$free) + seq_along(freed_idx)
       if (!is.null(pt_2$lower)) {
         pt_2$lower[freed_idx] <- -Inf
@@ -580,6 +625,8 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
         step1_free_idx <- old2new[step1_free_idx]
         step2_free_idx <- c(old2new[step2_free_idx], new_free[freed_idx])
         pt_free_joint <- new_free
+        step2_inv$pt.idx <- c(step2$pt.idx, freed_int$pt.idx)
+        step2_inv$pts.idx <- c(step2$pts.idx, freed_int$pts.idx)
         # the classic two-step correction (se = "twostep") assumes that the
         # step 2 score and the step 1 estimates are uncorrelated; this no
         # longer holds here: the step 1 estimates are scaled by the (total)
@@ -590,7 +637,8 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
         # normal-theory two-step correction, including the cross-term
         # (missing = "ml": the normal-theory Gamma is the inverse of the
         # information matrix of the saturated (h1) model)
-        twostep_nt_flag <- lavoptions$se == "twostep" &&
+        # (not needed for the intercepts)
+        twostep_nt_flag <- lavoptions$se == "twostep" && freed_var_flag &&
           !joint@Model@categorical && !joint@Model@conditional.x &&
           nlevels == 1L && joint@Model@estimator == "ML"
       }
@@ -636,7 +684,7 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
   if (lavoptions$se %in% c("standard", "twostep", "twostep.robust",
                            "twostep.huber.white")) {
     i_22_inv <- lav_sam_step2_se_info_inv(
-      information = i_22, fit_pa = fit_pa, step2 = step2,
+      information = i_22, fit_pa = fit_pa, step2 = step2_inv,
       pts_free = pts_free, pt_free = pt_free_joint,
       step2_free_idx = step2_free_idx, rm_idx = step2_rm_idx
     )

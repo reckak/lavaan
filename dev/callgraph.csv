@@ -4571,7 +4571,7 @@ lav_sam_get_mmlist,lavTech,call,lav_sam_utils.R,00generic.R
 lav_sam_get_mmlist,lav_graph_get_connected_nodes,call,lav_sam_utils.R,lav_graph.R
 lav_sam_get_mmlist,lav_msg_stop,call,lav_sam_utils.R,lav_msg.R
 lav_sam_global_int_idx,lav_pt_block_values,call,lav_sam_step2.R,lav_partable_utils.R
-lav_sam_global_int_idx,lav_sam_lv_mean_nonzero,call,lav_sam_step2.R,lav_sam_utils.R
+lav_sam_global_int_idx,lav_sam_lv_mean_implied,call,lav_sam_step2.R,lav_sam_step2.R
 lav_sam_global_test,lavTech,call,lav_sam_utils.R,00generic.R
 lav_sam_global_test,lav_gamma_used,call,lav_sam_utils.R,lav_samplestats_gamma.R
 lav_sam_global_test,lav_mat_bdiag,call,lav_sam_utils.R,lav_matrix.R
@@ -4613,6 +4613,8 @@ lav_sam_jacb_lambda1_g,lav_mat_vech,call,lav_sam_step1_local.R,lav_matrix.R
 lav_sam_jacb_std_g,lav_mat_vech,call,lav_sam_step1_local.R,lav_matrix.R
 lav_sam_jacb_std_g,lav_mat_vech_rev,call,lav_sam_step1_local.R,lav_matrix.R
 lav_sam_lambda_floor_debias,lav_mat_sym_diff_smallest_root,call,lav_sam_utils.R,lav_matrix.R
+lav_sam_lv_mean_implied,lav_pt_block_values,call,lav_sam_step2.R,lav_partable_utils.R
+lav_sam_lv_mean_implied,lav_sam_lv_mean_nonzero,call,lav_sam_step2.R,lav_sam_utils.R
 lav_sam_lv_split,lav_msg_stop,call,lav_sam_utils.R,lav_msg.R
 lav_sam_lv_split,lav_msg_view,call,lav_sam_utils.R,lav_msg.R
 lav_sam_lv_split,lav_pt_block_values,call,lav_sam_utils.R,lav_partable_utils.R
@@ -4756,6 +4758,7 @@ lav_sam_step2_se,lav_msg_warn,call,lav_sam_step2_se.R,lav_msg.R
 lav_sam_step2_se,lav_sam_alpha_n1,call,lav_sam_step2_se.R,lav_sam_utils.R
 lav_sam_step2_se,lav_sam_hc_local,call,lav_sam_step2_se.R,lav_vcov_hc.R
 lav_sam_step2_se,lav_sam_step1_local_jac,call,lav_sam_step2_se.R,lav_sam_step1_local.R
+lav_sam_step2_se,lav_sam_step2_se_free_int,call,lav_sam_step2_se.R,lav_sam_step2_se.R
 lav_sam_step2_se,lav_sam_step2_se_hw_v,call,lav_sam_step2_se.R,lav_sam_step2_se.R
 lav_sam_step2_se,lav_sam_step2_se_info_inv,call,lav_sam_step2_se.R,lav_sam_step2_se.R
 lav_sam_step2_se,lav_sam_step2_se_local_caseB,call,lav_sam_step2_se.R,lav_sam_step2_se.R
@@ -4769,6 +4772,8 @@ lav_sam_step2_se,lav_verbose,call,lav_sam_step2_se.R,lav_options_default.R
 lav_sam_step2_se_bootstrap,lav_args_canonical,call,lav_sam_step2_se.R,lav_utils.R
 lav_sam_step2_se_bootstrap,lav_bootstrap_internal,call,lav_sam_step2_se.R,lav_bootstrap.R
 lav_sam_step2_se_bootstrap,lav_msg_warn,call,lav_sam_step2_se.R,lav_msg.R
+lav_sam_step2_se_free_int,lav_pt_block_values,call,lav_sam_step2_se.R,lav_partable_utils.R
+lav_sam_step2_se_free_int,lav_sam_lv_mean_implied,call,lav_sam_step2_se.R,lav_sam_step2.R
 lav_sam_step2_se_hw_v,lavTech,call,lav_sam_step2_se.R,00generic.R
 lav_sam_step2_se_hw_v,lav_msg_stop,call,lav_sam_step2_se.R,lav_msg.R
 lav_sam_step2_se_hw_v,lav_sc,call,lav_sam_step2_se.R,lav_scores.R

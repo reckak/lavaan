@@ -514,53 +514,26 @@ lav_sam_step2 <- function(step1 = NULL, fit = NULL,
 # returns the row numbers of the parameter table
 lav_sam_global_int_idx <- function(fit = NULL, pt_1 = NULL,
                                    reg_idx = integer(0L), mm_fit = list()) {
-  lavpta <- fit@pta
   block_values <- lav_pt_block_values(pt_1)
+  lv_mean <- lav_sam_lv_mean_implied(fit = fit, pt_1 = pt_1, mm_fit = mm_fit)
   pt_group <- pt_1$group
   if (is.null(pt_group)) {
     pt_group <- rep.int(1L, length(pt_1$lhs))
   }
-  # loadings and regressions that are not fixed to zero
+  # loadings that are not fixed to zero
   nonzero <- pt_1$free > 0L | is.na(pt_1$ustart) | pt_1$ustart != 0
-  # (categorical data) blocks that are conditional on the exogenous
-  # covariates: the thresholds of step 1 already are those for x = 0
-  condx_flag <- any(vapply(mm_fit, function(x) x@Model@conditional.x,
-                           logical(1L)))
   int_flag <- pt_1$op %in% c("~1", "|") & pt_1$free > 0L
 
   out <- integer(0L)
   for (b in seq_along(block_values)) {
-    in_block <- pt_1$block == block_values[b]
-    lv_names <- unique(pt_1$lhs[in_block & pt_1$op %in% c("=~", "<~")])
-    pt_b <- pt_1[c("lhs", "op", "rhs", "block", "free", "ustart", "est",
-                   "exo")]
-    if (condx_flag) {
-      rm_idx <- which(in_block & pt_1$op == "~" &
-                      pt_1$rhs %in% lavpta$vnames$ov.x[[b]])
-      pt_b <- lapply(pt_b, function(x) {
-        if (length(rm_idx) > 0L) x[-rm_idx] else x
-      })
-    }
-    mean_names <- lav_sam_lv_mean_nonzero(
-      pt_1 = pt_b, block = block_values[b],
-      lv_names = unique(c(lv_names, pt_b$rhs[pt_b$op == "~"]))
-    )
-    # the latent variables with a nonzero mean that is not due to their own
-    # intercept
-    from <- c(pt_1$rhs, pt_1$lhs)
-    to <- c(pt_1$lhs, pt_1$rhs)
-    edge <- c(in_block & nonzero & pt_1$op == "~" &
-                !(condx_flag & pt_1$rhs %in% lavpta$vnames$ov.x[[b]]),
-              in_block & nonzero & pt_1$op == "=~")
-    lv_mean <- lv_names[lv_names %in% to[edge & from %in% mean_names] &
-      !lv_names %in% pt_1$lhs[in_block & pt_1$op == "~1" & pt_1$free > 0L]]
-    if (length(lv_mean) == 0L) {
+    if (length(lv_mean[[b]]) == 0L) {
       next
     }
+    in_block <- pt_1$block == block_values[b]
     # their indicators (two levels: the intercept of an indicator on both
     # levels is part of the between block)
     ind_names <- unique(pt_1$rhs[in_block & nonzero & pt_1$op == "=~" &
-                                 pt_1$lhs %in% lv_mean])
+                                 pt_1$lhs %in% lv_mean[[b]]])
     out <- c(out, which(int_flag & pt_1$lhs %in% ind_names &
                         pt_group == pt_group[which(in_block)[1L]]))
   }
@@ -588,6 +561,44 @@ lav_sam_global_int_idx <- function(fit = NULL, pt_1 = NULL,
   }
 
   sort.int(out)
+}
+
+# the latent variables (per block) with a nonzero mean in the joint model that
+# is not due to their own intercept, but to the variables (or the latent
+# variables) that they depend on
+lav_sam_lv_mean_implied <- function(fit = NULL, pt_1 = NULL, mm_fit = list()) {
+  lavpta <- fit@pta
+  block_values <- lav_pt_block_values(pt_1)
+  # loadings and regressions that are not fixed to zero
+  nonzero <- pt_1$free > 0L | is.na(pt_1$ustart) | pt_1$ustart != 0
+  # (categorical data) blocks that are conditional on the exogenous
+  # covariates: the thresholds of step 1 already are those for x = 0
+  condx_flag <- any(vapply(mm_fit, function(x) x@Model@conditional.x,
+                           logical(1L)))
+  lapply(seq_along(block_values), function(b) {
+    in_block <- pt_1$block == block_values[b]
+    lv_names <- unique(pt_1$lhs[in_block & pt_1$op %in% c("=~", "<~")])
+    pt_b <- pt_1[c("lhs", "op", "rhs", "block", "free", "ustart", "est",
+                   "exo")]
+    if (condx_flag) {
+      rm_idx <- which(in_block & pt_1$op == "~" &
+                      pt_1$rhs %in% lavpta$vnames$ov.x[[b]])
+      pt_b <- lapply(pt_b, function(x) {
+        if (length(rm_idx) > 0L) x[-rm_idx] else x
+      })
+    }
+    mean_names <- lav_sam_lv_mean_nonzero(
+      pt_1 = pt_b, block = block_values[b],
+      lv_names = unique(c(lv_names, pt_b$rhs[pt_b$op == "~"]))
+    )
+    from <- c(pt_1$rhs, pt_1$lhs)
+    to <- c(pt_1$lhs, pt_1$rhs)
+    edge <- c(in_block & nonzero & pt_1$op == "~" &
+                !(condx_flag & pt_1$rhs %in% lavpta$vnames$ov.x[[b]]),
+              in_block & nonzero & pt_1$op == "=~")
+    lv_names[lv_names %in% to[edge & from %in% mean_names] &
+      !lv_names %in% pt_1$lhs[in_block & pt_1$op == "~1" & pt_1$free > 0L]]
+  })
 }
 
 # sampling weights: the sum of the weights is not always an integer, but the
