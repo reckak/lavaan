@@ -298,6 +298,57 @@ rule_empty <- function(model, data, items, ..., tolerance = 1e-4) {
   out
 }
 
+# the largest loglikelihood of the normal distribution (saturated model) with
+# missing values, by the EM algorithm; also if two variables are never observed
+# together
+saturated_logl <- function(y) {
+  y <- as.matrix(y)
+  y <- y[rowSums(!is.na(y)) > 0, ]
+  id <- apply(1 * !is.na(y), 1, paste, collapse = "")
+  mu <- colMeans(y, na.rm = TRUE)
+  sigma <- diag(apply(y, 2, var, na.rm = TRUE))
+  old <- -Inf
+  for (i in 1:5000) {
+    full <- y
+    extra <- 0 * sigma
+    logl <- 0
+    for (rows in split(seq_len(nrow(y)), id)) {
+      o <- !is.na(y[rows[1], ])
+      s <- sigma[o, o, drop = FALSE]
+      r <- sweep(y[rows, o, drop = FALSE], 2, mu[o])
+      logl <- logl - 0.5 * sum((r %*% solve(s)) * r) - 0.5 * length(rows) *
+        (sum(o) * log(2 * pi) + log(det(s)))
+      if (all(o)) next
+      b <- sigma[!o, o, drop = FALSE] %*% solve(s)
+      full[rows, !o] <- sweep(r %*% t(b), 2, mu[!o], "+")
+      extra[!o, !o] <- extra[!o, !o] + length(rows) *
+        (sigma[!o, !o] - b %*% sigma[o, !o, drop = FALSE])
+    }
+    if (logl - old < 1e-8) break
+    old <- logl
+    mu <- colMeans(full)
+    sigma <- (crossprod(sweep(full, 2, mu)) + extra) / nrow(y)
+  }
+  logl
+}
+
+# y1 and y2 are never observed together: the loglikelihood of the saturated
+# model, and the chi-square, in one or several groups. strong: y1 and y2 have a
+# strong relation with the other items (a covariance of 0 is then impossible)
+rule_coverage <- function(items, ..., strong = FALSE, tolerance = 1e-3) {
+  d <- bench_data("one")
+  if (strong) for (v in items) d[[v]] <- d$y1 + 0.4 * d[[v]] + d$y4
+  odd <- seq_len(nrow(d)) %% 4 < 2
+  d[odd, items[1]] <- NA
+  d[!odd, items[2]] <- NA
+  fit <- quiet_fit(paste("f =~", paste(items, collapse = " + ")), d, ...)
+  groups <- if (fit@Data@ngroups > 1) split(d[items], d$g) else list(d[items])
+  h1 <- sum(vapply(groups, saturated_logl, 0))
+  m <- fitMeasures(fit, c("logl", "unrestricted.logl", "chisq"))
+  list(saturated = check(m[[2]] - h1, tolerance),
+       `chi-square` = check(m[[3]] - 2 * (h1 - m[[1]]), 2 * tolerance))
+}
+
 # all test statistics of a fitted model, also the scaled ones
 all_tests <- function(fit) {
   unlist(lapply(lavInspect(fit, "test"), function(t) t[c("stat", "df")]))
@@ -671,6 +722,12 @@ rule_cases <- function() {
   add("frequency.mixedPML", FALSE, "rule_frequency",
       "f1 =~ u1 + y2 + u3 + y4", estimator = "PML",
       ordered = c("u1", "u3"), baseline = FALSE)
+  # two items that are never observed together
+  five <- paste0("y", 1:5)
+  add("coverage.FIML", FALSE, "rule_coverage", five, missing = "ml")
+  add("coverage.FIML.x", FALSE, "rule_coverage", five, missing = "ml.x")
+  add("coverage.groups", TRUE, "rule_coverage", five, missing = "ml.x",
+      group = "g")
   # cases without items
   y4 <- paste0("y", 1:4)
   f4 <- "f =~ y1 + y2 + y3 + y4"

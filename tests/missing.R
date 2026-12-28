@@ -162,3 +162,85 @@ measures <- c("chisq", "logl", "unrestricted.logl", "bic", "ntotal")
 near(fitMeasures(fits[[1]], measures), fitMeasures(fits[[2]], measures), 1e-3)
 fits <- lapply(two_data, two, se = "none", baseline = FALSE)
 near(modindices(fits[[1]])$mi, modindices(fits[[2]])$mi, 0.01)
+
+## zero coverage: variables that are never observed together ---------------
+
+# the largest loglikelihood of a normal distribution without restrictions, by
+# the EM algorithm
+ref_h1 <- function(y) {
+  y <- as.matrix(y)
+  y <- y[rowSums(!is.na(y)) > 0, ]
+  n <- nrow(y)
+  p <- ncol(y)
+  id <- apply(1 * !is.na(y), 1L, paste, collapse = "")
+  mu <- colMeans(y, na.rm = TRUE)
+  sigma <- diag(apply(y, 2L, var, na.rm = TRUE))
+  old <- -Inf
+  for (i in 1:2000) {
+    full <- y
+    extra <- matrix(0, p, p)
+    logl <- 0
+    for (rows in split(seq_len(n), id)) {
+      o <- !is.na(y[rows[1L], ])
+      s_inv <- solve(sigma[o, o])
+      r <- sweep(y[rows, o, drop = FALSE], 2L, mu[o])
+      logl <- logl - 0.5 * sum((r %*% s_inv) * r) - 0.5 * length(rows) *
+        (sum(o) * log(2 * pi) + log(det(sigma[o, o, drop = FALSE])))
+      if (all(o)) next
+      b <- sigma[!o, o, drop = FALSE] %*% s_inv
+      full[rows, !o] <- sweep(r %*% t(b), 2L, mu[!o], "+")
+      extra[!o, !o] <- extra[!o, !o] + length(rows) *
+        (sigma[!o, !o] - b %*% sigma[o, !o, drop = FALSE])
+    }
+    if (logl - old < 1e-7) break
+    old <- logl
+    mu <- colMeans(full)
+    sigma <- (crossprod(sweep(full, 2L, mu)) + extra) / n
+  }
+  logl
+}
+
+Zero <- Data[!empty, ]
+odd <- seq_len(nrow(Zero)) %% 2 == 1
+Zero$y1[odd] <- NA
+Zero$y2[!odd] <- NA
+Zero <- Zero[rowSums(!is.na(Zero[items])) > 0, ]
+measures <- c("logl", "unrestricted.logl", "chisq", "df", "baseline.chisq")
+fits <- lapply(c("ml", "ml.x"), function(missing) {
+  quiet(cfa(model, Zero, missing = missing, estimator = "MLR"))
+})
+h1 <- ref_h1(Zero[items])
+moments <- lavInspect(fits[[1]], "implied")
+h0 <- sum(ref_logl(Zero[items], moments$mean, moments$cov))
+near(fitMeasures(fits[[1]], measures[1:3]), c(h0, h1, 2 * (h1 - h0)), 1e-3)
+same(fits[[1]], fits[[2]], measures = c(measures, "chisq.scaled", "cfi.robust"))
+
+# groups: with zero coverage in both, the first or the second group
+single <- function(data, ...) {
+  rowSums(sapply(split(data, data$g), function(d) {
+    fitMeasures(quiet(cfa(model, d, ...)), measures)
+  }))
+}
+for (g in list(c("a", "b"), "a", "b")) {
+  Part <- Zero
+  Part[!Zero$g %in% g, items] <- Used[row.names(Zero), items][!Zero$g %in% g, ]
+  for (missing in c("ml", "ml.x")) {
+    fit <- quiet(cfa(model, Part, missing = missing, group = "g"))
+    near(fitMeasures(fit, measures), single(Part, missing = missing), 1e-3)
+  }
+}
+near(fitMeasures(fit, "unrestricted.logl"),
+     sum(sapply(split(Part[items], Part$g), ref_h1)), 1e-3)
+
+# weights, and conditional.x = TRUE
+fit1 <- quiet(cfa(model, Zero, missing = "ml", sampling.weights = "k",
+                  sampling.weights.normalization = "none"))
+fit2 <- quiet(cfa(model, Zero[rep(seq_along(Zero$k), Zero$k), ],
+                  missing = "ml"))
+near(fitMeasures(fit1, measures), fitMeasures(fit2, measures), 1e-3)
+fits <- lapply(c(FALSE, TRUE), function(conditional) {
+  quiet(sem(paste(model, "\n f ~ x"), Zero, missing = "ml", group = "g",
+            conditional.x = conditional))
+})
+measures <- setdiff(measures, "baseline.chisq")
+near(fitMeasures(fits[[1]], measures), fitMeasures(fits[[2]], measures), 1e-3)
