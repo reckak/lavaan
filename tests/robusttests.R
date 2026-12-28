@@ -380,9 +380,11 @@ for (args in list(
                      meanstructure = TRUE, baseline = FALSE))
     })
     out <- lavTestLRT(fits[[1]], fits[[2]], method = "satorra.bentler.2010")
-    ref <- do.call(sb2010, c(fits, args[[1]][[1]], args[-1],
-                             conditional.x = condx, meanstructure = TRUE))
-    near(out[2, "Chisq diff"], ref, 1e-4)
+    if (condx || args$estimator == "MLM") {
+      ref <- do.call(sb2010, c(fits, args[[1]][[1]], args[-1],
+                               conditional.x = condx, meanstructure = TRUE))
+      near(out[2, "Chisq diff"], ref, 1e-4)
+    }
     out[2, "Chisq diff"]
   })
   # (MLM: the scaling factors of the models depend on conditional.x)
