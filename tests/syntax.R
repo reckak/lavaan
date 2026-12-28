@@ -69,3 +69,41 @@ for (fit in fits) {
 # both orders in the syntax: still a duplicate
 msg <- message_of(sem("x1 + x2 ~ ageyr \n x1 ~~ x2 \n x2 ~~ x1", HS))
 stopifnot(grepl("duplicate", msg))
+
+## lavaanList(): the groups have the same order in all data sets ------------
+
+model <- "f =~ x1 + x2 + x3"
+first <- HS[order(HS$g), ]
+other <- first[n:1, ]
+direct <- function(data, label, ...) {
+  coef(cfa(model, data, group = "g", group.label = label, ...))
+}
+quiet <- function(expr) suppressWarnings(suppressMessages(expr))
+lists <- list(first, other[-(1:20), ], first[-(1:20), ])
+for (label in list(NULL, c("P", "G"))) {
+  fit <- quiet(do.call(cfaList, c(list(model, lists, group = "g"),
+                                  if (!is.null(label)) {
+                                    list(group.label = label)
+                                  })))
+  if (is.null(label)) label <- c("G", "P")
+  near(coef(fit), sapply(lists, direct, label = label), 1e-04)
+}
+fit <- quiet(lavaanList(model, lists, cmd = "sem", group = "g",
+                        group.equal = "loadings"))
+near(coef(fit), sapply(lists, direct, label = c("G", "P"),
+                       group.equal = "loadings"), 1e-04)
+# different models for the groups
+blocks <- "group: P \n f =~ x1 + x2 + x3 \n group: G \n f =~ x4 + x5 + x6 \n"
+fit <- quiet(cfaList(blocks, lists, group = "g"))
+near(coef(fit), sapply(lists, function(data) {
+  coef(cfa(blocks, data, group = "g", group.label = c("G", "P")))
+}), 1e-04)
+# a data set with other groups is not used; missing values are no group
+absent <- transform(other, g = "P")
+extra <- other
+extra$g[1:40] <- "X"
+unknown <- other
+unknown$g[1:3] <- NA
+fit <- quiet(cfaList(model, list(first, absent, extra, unknown), group = "g"))
+stopifnot(fit@meta$ok == c(TRUE, FALSE, FALSE, TRUE))
+near(coef(fit)[, 4], direct(unknown[-(1:3), ], c("G", "P")), 1e-04)
