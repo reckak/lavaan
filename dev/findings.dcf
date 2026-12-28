@@ -1062,6 +1062,8 @@ Fork-Commit: 16d82236
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
 Upstream-PR: U19
+Note: factors with reflective items too, if the variances of the items differ by a
+  factor of 1e16 (found by the test series, cfa3.ML.one_units)
 
 ID: N30
 Title: scores of a composite with ordered indicators ignore its own
@@ -2116,6 +2118,56 @@ Fork: open
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
 
+ID: N109
+Title: two levels and a covariate of both levels: the log-likelihood contains the
+  density of this covariate
+Type: inaccuracy
+Area: two levels
+Functions: lav_samp_cl_patterns, lav_mvn_cl_loglik_samp_2l
+Impact: logLik(), AIC and BIC depend on the units of x (-2021 or -2712), and models
+  with another set of covariates can not be compared; chi-square and estimates
+  are right
+Trigger: fixed.x = TRUE or conditional.x = TRUE, x in the regressions of both levels
+Repro: dev/repro/N109.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Note: the covariates of a single level are left out, as in one-level models; the
+  right definition should be discussed
+
+ID: N110
+Title: a case without any item has factor scores with conditional.x = FALSE, but NA
+  with conditional.x = TRUE
+Type: inaccuracy
+Area: lavPredict: covariates
+Functions: lav_predict_eta_normal, lav_data_full
+Impact: NA instead of the expected value given the covariates
+Trigger: missing = "ml", all the items are missing, the covariates are not
+Repro: dev/repro/N110.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Note: both can be defended, but the two settings should agree
+
+ID: N111
+Title: ordered data, transform = TRUE: the score of a higher-order factor contains
+  amplified rounding errors of the optimizer
+Type: wrong result
+Area: lavPredict: ordered data
+Functions: lav_predict_eta_ebm_ml
+Impact: it is no longer a linear function of the other scores (R-square of 0.70
+  instead of 1)
+Trigger: ordered data, a higher-order factor, transform = TRUE
+Repro: dev/repro/N111.R
+Fork: fixed
+Fork-PR: 7
+Fork-Commit: 790ef7e0
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U28
+Note: the default "newton" is accurate enough; it still shows with
+  optim_method = "bfgs". Found by the test series (second.WLSMV); no test in tests/
+
 ID: E1
 Title: observed information of the saturated model with many missing patterns
 Type: slow
@@ -2233,7 +2285,8 @@ Fork-PR: 6
 Fork-Commit: e489d12d
 Upstream: fixed
 Upstream-Checked: d9384df1 (2026-12-28), code
-Upstream-Fix: other: the official version avoids most of these calls
+Upstream-Fix: other: the same idea in f642bc9c (missing values are replaced by
+  zero); one check of the arguments differs
 
 ID: E9
 Title: full matrix products with a sparse Jacobian
