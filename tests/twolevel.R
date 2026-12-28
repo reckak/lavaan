@@ -164,6 +164,162 @@ large <- quiet(fit_1(two_level("fw =~ y1 + y2 + y3 + y4", sat_4), Sing,
 stopifnot(fitMeasures(large, "logl") > fitMeasures(small, "logl") - 1e-04,
           quiet(lavTestLRT(small, large))[2, "Chisq diff"] >= 0)
 
+## ordered variables: lavInspect() and lavResiduals() -----------------------
+
+# the element of a vector of statistics of one group with this name (the
+# first one: within level, the last one: between level)
+by_name <- function(x, name, level) {
+  x <- x[names(x) %in% name]
+  if (length(x) == 0L) NA else as.numeric(x[if (level == 1) 1 else length(x)])
+}
+# the statistics of one level as they are used by the estimator, in the format
+# of lavInspect(, "sampstat"); 'fixed': the within variance of the ordered
+# variables, or zero for differences
+from_wls <- function(stat, y, x, level, th, fixed = 1) {
+  ordered <- grepl("^o", y)
+  value <- function(name, other = 0) {
+    out <- by_name(stat, name, level)
+    if (is.na(out)) other else out
+  }
+  out <- list(
+    cov = outer(seq_along(y), seq_along(y), Vectorize(function(i, j) {
+      if (level == 1 && i == j && ordered[i]) return(fixed)
+      value(c(paste0(y[i], "~~", y[j]), paste0(y[j], "~~", y[i])))
+    })),
+    mean = vapply(paste0(y, "~1"), function(nm) {
+      # the mean of a variable of both levels is a statistic of level 2
+      # (the first one with this name is a fixed zero)
+      if (level == 1 && nm != "y4~1") 0 else by_name(stat, nm, 2)
+    }, 0),
+    th = if (level == 1) 0 * th else stat[match(names(th), names(stat))]
+  )
+  if (length(x)) {
+    out$slopes <- outer(y, x, Vectorize(function(a, b) {
+      value(paste0(a, "~", b))
+    }))
+  }
+  out
+}
+
+Ord <- Demo.twolevel[Demo.twolevel$cluster <= 40, ]
+Ord$o1 <- as.integer(Ord$y1 > 0)
+Ord$o2 <- as.integer(cut(Ord$y2, c(-Inf, -0.5, 0.5, Inf)))
+Ord$g <- ifelse(Ord$cluster <= 20, "a", "b")
+fit_ord <- function(model, ...) {
+  quiet(sem(model, Ord, cluster = "cluster", ordered = c("o1", "o2"),
+            estimator = "WLSMV", ...))
+}
+ord_check <- function(fit, y, x = list(NULL, NULL),
+                      th = c("o1|t1" = 0, "o2|t1" = 0, "o2|t2" = 0)) {
+  obs <- lavInspect(fit, "sampstat", drop.list.single.group = FALSE)
+  res <- lavInspect(fit, "resid", drop.list.single.group = FALSE)
+  as_list <- function(x) if (is.list(x)) x else list(x)
+  wls_obs <- as_list(lavInspect(fit, "wls.obs"))
+  wls_est <- as_list(lavInspect(fit, "wls.est"))
+  names_g <- as_list(lavInspect(fit, "delta.rownames"))
+  condx <- length(unlist(x)) > 0L
+  nms <- c("cov", "mean", "th", "slopes")
+  if (condx) nms <- c("res.cov", "res.int", "res.th", "res.slopes")
+  same <- all.equal(lavInspect(fit, "h1", drop.list.single.group = FALSE), obs)
+  stopifnot(isTRUE(same), length(obs) == 2L * length(wls_obs))
+  for (b in seq_along(obs)) {
+    g <- (b + 1) %/% 2
+    l <- 2 - b %% 2
+    want <- from_wls(setNames(wls_obs[[g]], names_g[[g]]), y[[l]], x[[l]], l,
+                     th)
+    diff <- from_wls(setNames(wls_obs[[g]] - wls_est[[g]], names_g[[g]]),
+                     y[[l]], x[[l]], l, th, fixed = 0)
+    for (i in seq_along(want)) {
+      near(obs[[b]][[nms[i]]], want[[i]], 1e-10)
+      near(res[[b]][[nms[i]]], diff[[i]], 1e-10)
+    }
+    stopifnot(identical(rownames(obs[[b]][[nms[1]]]), y[[l]]),
+              identical(names(obs[[b]][[nms[2]]]), y[[l]]),
+              identical(names(res[[b]][[nms[3]]]), names(th)),
+              identical(colnames(res[[b]][[nms[4]]]), x[[l]]))
+  }
+}
+
+y_w <- c("o1", "o2", "y3", "y4")
+y_b <- c("o1", "o2", "y3")
+within <- "fw =~ o1 + o2 + y3 + y4"
+between <- "fb =~ o1 + o2 + y3"
+fit <- fit_ord(two_level(within, between))
+ord_check(fit, list(y_w, y_b))
+stat <- lavInspect(fit, "sampstat")
+
+# the first stage for o1: the (univariate) loglikelihood by numerical
+# integration has its maximum at these values
+x_grid <- seq(-6, 6, 0.1)
+w_grid <- dnorm(x_grid) * 0.1
+uni_logl <- function(par) {
+  p1 <- pnorm(par[1] - sqrt(par[2]) * x_grid)
+  sum(vapply(split(Ord$o1, Ord$cluster), function(o) {
+    log(sum(w_grid * p1^sum(o == 0) * (1 - p1)^sum(o == 1)))
+  }, numeric(1L)))
+}
+near(ref_grad(uni_logl, c(stat[[2]]$th["o1|t1"], stat[[2]]$cov[1, 1])),
+     c(0, 0), 0.05)
+near(lavInspect(fit, "icc"),
+     c(diag(stat[[2]]$cov) / (diag(stat[[1]]$cov)[1:3] + diag(stat[[2]]$cov)),
+       0), 1e-10)
+near(lavInspect(fit, "th_nox")[[2]], stat[[2]]$th, 1e-10)
+# standardized residuals: the residual divided by its standard error; the
+# standard errors belong to the elements with the same name in the matrix
+std <- lavResiduals(fit, type = "raw", se = TRUE, acov = TRUE)
+for (l in 1:2) {
+  se <- std[[l]]$cov.se
+  pairs <- which(lower.tri(se), arr.ind = TRUE)
+  ab <- paste0(colnames(se)[pairs[, 2]], "~~", rownames(se)[pairs[, 1]],
+               if (l == 2) ".l2")
+  near(se[pairs]^2, diag(std$acov)[match(ab, colnames(std$acov))], 1e-10)
+  near(std[[l]]$cov.z[pairs] * se[pairs], std[[l]]$cov[pairs], 2e-03)
+  # SRMR (the variances of the ordered variables have no residuals)
+  r <- lavResiduals(fit)[[l]]
+  p <- nrow(r$cov)
+  near(r$summary["srmr", "cov"],
+       sqrt(sum(r$cov[lower.tri(r$cov, TRUE)]^2) / (p * (p + 1) / 2)), 1e-10)
+}
+# the information matrix of h1: the (diagonal) weight matrix
+info <- lavInspect(fit, "h1.information")
+stopifnot(identical(rownames(info), lavInspect(fit, "delta.rownames")),
+          identical(unname(as.matrix(unclass(info))),
+                    unname(as.matrix(unclass(lavInspect(fit, "wls.v"))))))
+fails(lavInspect(fit, "h1.information.first.order"), "not available")
+fails(lavInspect(fit, "ranef"), "not available")
+
+# covariates: the statistics are conditional on the covariates
+# (one ordered variable: faster)
+y_w <- c("o1", "y3", "y4")
+y_b <- c("o1", "y3")
+fit <- fit_ord(two_level("fw =~ o1 + y3 + y4 \n fw ~ x1 + x2",
+                         "fb =~ o1 + y3 \n fb ~ w1"))
+ord_check(fit, list(y_w, y_b), th = c("o1|t1" = 0),
+          x = list(c("x1", "x2"), "w1"))
+stat <- lavInspect(fit, "sampstat")
+near(stat[[1]]$cov.x, cov(Ord[c("x1", "x2")]) * (nrow(Ord) - 1) / nrow(Ord),
+     1e-10)
+near(stat[[2]]$mean.x, mean(Ord$w1[!duplicated(Ord$cluster)]), 1e-10)
+# the intraclass correlation is not conditional
+total <- lapply(stat, function(s) {
+  diag(s$res.cov + s$res.slopes %*% s$cov.x %*% t(s$res.slopes))
+})
+near(lavInspect(fit, "icc"),
+     c(total[[2]] / (total[[1]][1:2] + total[[2]]), 0, 0, 0), 1e-10)
+fails(lavInspect(fit, "th_nox"), "not available for two-level models")
+near(lavResiduals(fit)[[1]]$res.slopes,
+     lavInspect(fit, "resid")[[1]]$res.slopes *
+       outer(1 / sqrt(diag(stat[[1]]$res.cov)), sqrt(diag(stat[[1]]$cov.x))),
+     1e-10)
+
+# several groups
+model <- two_level("fw =~ o1 + o2 + y3", between)
+fit <- fit_ord(paste("group: a \n", model, "group: b \n", model), group = "g",
+               integration.ngh = 7)
+ord_check(fit, rep(list(c("o1", "o2", "y3")), 2))
+stopifnot(length(lavInspect(fit, "h1.information")) == 2L,
+          length(lavResiduals(fit)) == 4L)
+
 ## one level: h1.information ------------------------------------------------
 
 # DWLS: the inverse of the variances (the diagonal of Gamma) of the thresholds

@@ -91,6 +91,9 @@ lav_lavaan_lavinspect <- function(object,
       drop_list_single_group = drop_list_single_group)
   } else if (what == "impute" ||
     what == "imputed") { # just to ease the transition for semTools!
+    if (!.hasSlot(object, "imputed")) {
+      lav_msg_stop(gettext("This object contains no imputed data."))
+    }
     object@imputed
   } else if (what == "partable" || what == "user") {
     lav_inspect_modelmatrices(object, what = "free",
@@ -1230,10 +1233,11 @@ lav_inspect_sampstat <- function(object, h1 = TRUE,
   lavsamplestats <- object@SampleStats
   lavmodel <- object@Model
 
-  # if nlevels, override h1 to be TRUE, and set conditional.x = FALSE
+  # if nlevels, override h1 to be TRUE, and set conditional.x = FALSE; but
+  # with categorical data, the statistics are conditional on the covariates
   if (object@Data@nlevels > 1L) {
     h1 <- TRUE
-    conditional_x <- FALSE # for now (0.6-12)
+    conditional_x <- lavmodel@conditional.x && lavmodel@categorical
   } else {
     conditional_x <- lavmodel@conditional.x
   }
@@ -1243,6 +1247,14 @@ lav_inspect_sampstat <- function(object, h1 = TRUE,
     h1 <- FALSE
   } else {
     h1_implied <- object@h1$implied
+  }
+
+  # the moments of the covariates (two levels: per block)
+  cov_x <- lavsamplestats@cov.x
+  mean_x <- lavsamplestats@mean.x
+  if (h1 && object@Data@nlevels > 1L) {
+    cov_x <- h1_implied$cov.x
+    mean_x <- h1_implied$mean.x
   }
 
   # if h1 = FALSE and nlevels > 1L, nothing to show...
@@ -1387,7 +1399,7 @@ lav_inspect_sampstat <- function(object, h1 = TRUE,
           tmp_y <- matrix(sqrt(diag_orig),
             nrow(return_value[[b]]$res.slopes),
             ncol(return_value[[b]]$res.slopes))
-          tmp_x <- matrix(sqrt(diag(lavsamplestats@cov.x[[b]])),
+          tmp_x <- matrix(sqrt(diag(cov_x[[b]])),
             nrow(return_value[[b]]$res.slopes),
             ncol(return_value[[b]]$res.slopes), byrow = TRUE)
           return_value[[b]]$res.slopes <- return_value[[b]]$res.slopes /
@@ -1404,7 +1416,7 @@ lav_inspect_sampstat <- function(object, h1 = TRUE,
 
       # cov.x
       if (lavmodel@nexo[b] > 0L) {
-        return_value[[b]]$cov.x  <- lavsamplestats@cov.x[[b]]
+        return_value[[b]]$cov.x  <- cov_x[[b]]
         if (std) {
           diag_orig <- diag(return_value[[b]]$cov.x)
           return_value[[b]]$cov.x <- cov2cor(return_value[[b]]$cov.x)
@@ -1421,7 +1433,7 @@ lav_inspect_sampstat <- function(object, h1 = TRUE,
 
       # mean.x
       if (lavmodel@nexo[b] > 0L) {
-        return_value[[b]]$mean.x <- as.numeric(object@SampleStats@mean.x[[b]])
+        return_value[[b]]$mean.x <- as.numeric(mean_x[[b]])
         if (std) {
           diag_orig[diag_orig < .Machine$double.eps] <- NA
           return_value[[b]]$mean.x <- return_value[[b]]$mean.x / sqrt(diag_orig)
@@ -3072,7 +3084,13 @@ lav_inspect_vcov_def <- function(object, joint = FALSE,
   def_idx <- which(lavpartable$op == ":=")
   joint_idx <- c(free_idx, def_idx)
 
-  if (!joint && length(def_idx) == 0L) {
+  if (length(def_idx) == 0L) {
+    # nothing to add to the free parameters
+    if (joint) {
+      return(lav_inspect_vcov(object,
+        standardized = standardized, type = type, free_only = TRUE,
+        add_labels = add_labels, add_class = add_class))
+    }
     return(matrix(0, 0, 0))
   } else if (joint && length(joint_idx) == 0L) {
     return(matrix(0, 0, 0))
@@ -3685,6 +3703,10 @@ lav_inspect_icc <- function(object, add_labels = FALSE,
 
   # implied statistics
   implied <- object@h1$implied
+  if (object@Model@categorical) {
+    # with covariates: the statistics are conditional on the covariates
+    implied <- lav_model_implied_cond2uncond(implied)
+  }
 
   for (g in 1:n_g) {
     sigma_w <- implied$cov[[(g - 1) * lavdata@nlevels + 1]]
@@ -3738,6 +3760,11 @@ lav_inspect_ranef <- function(object, add_labels = FALSE,
   if (lavdata@nlevels == 1L) {
     lav_msg_stop(gettext(
       "random effects only available for clustered data (in the long format)"))
+  }
+  if (object@Model@categorical) {
+    lav_msg_stop(gettext(
+      "Random effects are not available (yet) for two-level models with
+       ordered (categorical) variables."))
   }
 
   # implied statistics

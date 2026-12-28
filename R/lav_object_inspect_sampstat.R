@@ -236,7 +236,13 @@ lav_inspect_sampstat_var <- function(object, res = FALSE,
 
   lavsamplestats <- object@SampleStats
   lavmodel <- object@Model
-  conditional_x <- lavmodel@conditional.x && object@Data@nlevels == 1L
+  # (two levels, continuous: the joint moments, also if conditional_x = TRUE)
+  conditional_x <- lavmodel@conditional.x &&
+    (object@Data@nlevels == 1L || lavmodel@categorical)
+  if (object@Data@nlevels > 1L && conditional_x) {
+    cov_joint <- lav_model_implied_cond2uncond(object@h1$implied)$cov
+    lavsamplestats@var <- lapply(cov_joint, diag)
+  }
 
   if (res && !conditional_x) {
     lav_msg_stop(gettext(
@@ -287,15 +293,15 @@ lav_inspect_sampstat_icov <- function(object, res = FALSE, icov = TRUE,
   lavmodel <- object@Model
   conditional_x <- lavmodel@conditional.x && object@Data@nlevels == 1L
 
-  if (res && !conditional_x) {
-    lav_msg_stop(gettext(
-      "residual (inverse) covariance matrices are only available if
-       conditional_x = TRUE."))
-  }
   if (object@Data@nlevels > 1L) {
     lav_msg_stop(gettext(
       "the inverse sample covariance matrix is not available for
        multilevel models."))
+  }
+  if (res && !conditional_x) {
+    lav_msg_stop(gettext(
+      "residual (inverse) covariance matrices are only available if
+       conditional_x = TRUE."))
   }
 
   if (res) {
@@ -373,6 +379,22 @@ lav_inspect_sampstat_th_nox <- function(object,
     lav_msg_stop(gettext(
       "thresholds ignoring the covariates are only available for
        categorical data."))
+  }
+  # two levels: the thresholds are part of the between level
+  multilevel <- object@Data@nlevels > 1L
+  if (multilevel && lavmodel@conditional.x) {
+    lav_msg_stop(gettext(
+      "Thresholds ignoring the covariates are not available for two-level
+       models; use lavInspect(, \"sampstat\") for the thresholds given the
+       covariates."))
+  } else if (multilevel) {
+    th <- lapply(
+      lav_inspect_sampstat(object, add_labels = add_labels,
+                           add_class = add_class),
+      "[[", "th"
+    )
+    return(lav_inspect_finalize_block_list(th, object,
+      drop_list_single_group = drop_list_single_group))
   }
 
   nblocks <- lavmodel@nblocks
