@@ -275,6 +275,29 @@ rule_weights <- function(model, ..., test = FALSE, tolerance = 1e-4) {
   out
 }
 
+# cases without any observed item are ignored: the results are the same after
+# deleting them (also with weights and clusters)
+rule_empty <- function(model, data, items, ..., tolerance = 1e-4) {
+  d <- bench_data(data)
+  d$wt <- 0.5 + seq_len(nrow(d)) %% 3
+  d[seq(3, nrow(d), 40), items] <- NA
+  empty <- rowSums(!is.na(d[items])) == 0
+  a <- quiet_fit(model, d, ...)
+  b <- quiet_fit(model, d[!empty, ], ...)
+  out <- list(
+    estimates = check(apart(estimates(a), estimates(b)), tolerance),
+    tests = check(apart(all_tests(a), all_tests(b)), 1e-3),
+    n = check(lavInspect(a, "ntotal") - lavInspect(b, "ntotal"), 1e-6))
+  if (a@Model@estimator == "ML") {
+    out$`log-likelihood` <- check(logLik(a) - logLik(b), 1e-3)
+  }
+  if (lavInspect(a, "options")$se != "none") {
+    out$`standard errors` <- check(apart(estimates(a, "se"),
+                                         estimates(b, "se")), tolerance)
+  }
+  out
+}
+
 # all test statistics of a fitted model, also the scaled ones
 all_tests <- function(fit) {
   unlist(lapply(lavInspect(fit, "test"), function(t) t[c("stat", "df")]))
@@ -648,6 +671,28 @@ rule_cases <- function() {
   add("frequency.mixedPML", FALSE, "rule_frequency",
       "f1 =~ u1 + y2 + u3 + y4", estimator = "PML",
       ordered = c("u1", "u3"), baseline = FALSE)
+  # cases without items
+  y4 <- paste0("y", 1:4)
+  f4 <- "f =~ y1 + y2 + y3 + y4"
+  for (g in list(NULL, "g")) {
+    end <- if (is.null(g)) "" else ".groups"
+    add(paste0("empty.FIML", end), is.null(g), "rule_empty", f4,
+        "one_missing", y4, missing = "ml", sampling.weights = "wt", group = g)
+    add(paste0("empty.cluster", end), FALSE, "rule_empty", f4,
+        "one_missing", y4, missing = "ml", cluster = "id", group = g)
+    add(paste0("empty.two.stage", end), FALSE, "rule_empty", f4,
+        "one_missing", y4, missing = "robust.two.stage", group = g,
+        sampling.weights = "wt")
+  }
+  add("empty.condx", FALSE, "rule_empty", paste(f4, "\n f ~ x"),
+      "one_missing", y4, missing = "ml", sampling.weights = "wt",
+      conditional.x = TRUE)
+  add("empty.PML", FALSE, "rule_empty", "f =~ u1 + u2 + u3 + u4", "one",
+      paste0("u", 1:4), missing = "pairwise", sampling.weights = "wt",
+      ordered = paste0("u", 1:4), estimator = "PML")
+  add("empty.two", FALSE, "rule_empty", two[["two"]], "two_missing",
+      y4, missing = "ml", sampling.weights = "wt",
+      cluster = "id", se = "none", baseline = FALSE, tolerance = 1e-3)
   # tests
   add("origin.PML", FALSE, "rule_origin", u[["direct1"]], "one",
       c("x", "z"), estimator = "PML", ordered = paste0("u", 1:3),

@@ -1,0 +1,164 @@
+# tests for missing data: the results are compared with an independent
+# computation (that does not use any lavaan code), with a fit to other data that
+# should give the same results, or with separate models per group
+library(lavaan)
+
+near <- function(x, y, tol) {
+  x <- as.numeric(x)
+  y <- as.numeric(y)
+  stopifnot(length(x) == length(y), length(x) > 0L, all(is.finite(x)),
+            all(is.finite(y)), all(abs(x - y) < tol))
+}
+
+quiet <- function(expr) suppressMessages(suppressWarnings(expr))
+
+# casewise loglikelihood of the observed values, for a normal distribution
+ref_logl <- function(y, mu, sigma) {
+  y <- as.matrix(y)
+  apply(y, 1L, function(row) {
+    o <- which(!is.na(row))
+    if (length(o) == 0L) return(0)
+    r <- row[o] - mu[o]
+    s <- sigma[o, o, drop = FALSE]
+    -0.5 * (length(o) * log(2 * pi) + log(det(s)) + sum(r * solve(s, r)))
+  })
+}
+
+# numerical first derivatives (one column per parameter)
+ref_grad <- function(fun, par, h = 1e-4) {
+  sapply(seq_along(par), function(j) {
+    e <- replace(numeric(length(par)), j, h)
+    (8 * (fun(par + e) - fun(par - e)) -
+       (fun(par + 2 * e) - fun(par - 2 * e))) / (12 * h)
+  })
+}
+
+# the results of two fits are the same
+same <- function(fit1, fit2, tol = 1e-4,
+                 measures = c("chisq", "df", "logl", "unrestricted.logl", "bic",
+                              "ntotal", "cfi", "rmsea", "srmr")) {
+  near(coef(fit1), coef(fit2), tol)
+  near(sqrt(diag(vcov(fit1))), sqrt(diag(vcov(fit2))), tol)
+  if (length(measures) > 0L) {
+    near(fitMeasures(fit1, measures), fitMeasures(fit2, measures), 10 * tol)
+  }
+}
+
+## data --------------------------------------------------------------------
+
+set.seed(1)
+n <- 240
+x <- rnorm(n)
+f <- 0.5 * x + rnorm(n)
+Data <- data.frame(
+  x = x,
+  y1 = 1 + f + rnorm(n),
+  y2 = 2 + 0.8 * f + rexp(n),
+  y3 = 0.7 * f + rnorm(n),
+  y4 = -1 + 0.6 * f + rnorm(n),
+  g = rep(c("a", "b"), c(140, 100)),
+  cl = rep(1:40, 6),
+  w = rexp(n) + 0.2,
+  k = sample(1:3, n, TRUE)
+)
+items <- paste0("y", 1:4)
+for (v in items) Data[sample(n, 25), v] <- NA
+# cases without any observed item; cluster 12 has only such cases
+Data[c(3, 77, 78, 150, 221), items] <- NA
+Data[Data$cl == 12, items] <- NA
+empty <- rowSums(!is.na(Data[items])) == 0
+Used <- Data[!empty, ]
+model <- "f =~ y1 + y2 + y3 + y4"
+
+## empty cases and sampling weights ----------------------------------------
+
+# the loglikelihood from the raw data and the (normalized) weights; the
+# estimates are its maximum
+fit <- quiet(cfa(model, Data, missing = "ml", sampling.weights = "w"))
+wt <- Used$w / sum(Used$w) * nrow(Used)
+implied <- function(par) {
+  lambda <- c(1, par[1:3])
+  list(mu = par[9:12], sigma = par[8] * tcrossprod(lambda) + diag(par[4:7]))
+}
+logl <- function(par) {
+  m <- implied(par)
+  wt * ref_logl(Used[items], m$mu, m$sigma)
+}
+est <- coef(fit)[c(paste0("f=~", items[-1]), paste0(items, "~~", items),
+                   "f~~f", paste0(items, "~1"))]
+near(sum(logl(est)), logLik(fit), 1e-6)
+near(colSums(ref_grad(logl, est)), numeric(12), 0.02)
+near(nobs(fit), nrow(Used), 1e-6)
+
+# the same results after deleting the empty cases
+deleted <- function(...) {
+  same(quiet(cfa(..., data = Data)), quiet(cfa(..., data = Used)))
+}
+deleted(model, missing = "ml", sampling.weights = "w")
+deleted(model, missing = "ml.x", sampling.weights = "w", group = "g")
+deleted(model, missing = "ml", sampling.weights = "w", group = "g",
+        sampling.weights.normalization = "group")
+deleted(model, missing = "robust.two.stage", sampling.weights = "w")
+deleted(model, missing = "ml", sampling.weights = "w", cluster = "cl")
+deleted(model, missing = "ml", cluster = "cl", group = "g")
+deleted(paste(model, "\n f ~ x"), missing = "robust.two.stage",
+        sampling.weights = "w", conditional.x = TRUE)
+deleted(paste(model, "\n f ~ x"), missing = "ml", conditional.x = TRUE)
+
+# weights of 1 change nothing
+Data$one <- 1
+near(coef(quiet(cfa(model, Data, missing = "ml", sampling.weights = "one"))),
+     coef(quiet(cfa(model, Data, missing = "ml"))), 1e-5)
+
+# integer weights are the same as replicated rows
+Rep <- Data[rep(seq_len(n), Data$k), ]
+fit1 <- quiet(cfa(model, Data, missing = "ml", sampling.weights = "k",
+                  sampling.weights.normalization = "none", se = "standard",
+                  group = "g"))
+same(fit1, quiet(cfa(model, Rep, missing = "ml", se = "standard",
+                     group = "g")))
+
+# scores: one row for each case that is not empty
+sc <- lavScores(fit1)
+stopifnot(nrow(sc) == sum(!empty), !anyNA(sc))
+near(colSums(sc), numeric(ncol(sc)), 0.02)
+
+# categorical data: weighted pairwise likelihood
+Ord <- Data
+for (v in items) Ord[[v]] <- cut(Data[[v]], 3, labels = FALSE)
+fit1 <- quiet(cfa(model, Ord, missing = "pairwise", sampling.weights = "k",
+                  ordered = TRUE, estimator = "PML",
+                  sampling.weights.normalization = "none"))
+fit2 <- quiet(cfa(model, Ord[rep(seq_len(n), Data$k), ], missing = "pairwise",
+                  ordered = TRUE, estimator = "PML"))
+near(coef(fit1), coef(fit2), 1e-4)
+near(fit1@optim$fx, fit2@optim$fx, 1e-6)
+
+# parametric bootstrap: the weights belong to the cases that are not empty
+# (the draws of the two fits are the same)
+fit1 <- quiet(cfa(model, Data, missing = "ml", sampling.weights = "w"))
+fit2 <- quiet(cfa(model, Used, missing = "ml", sampling.weights = "w"))
+boot <- lapply(list(fit1, fit2), function(fit) {
+  quiet(bootstrapLavaan(fit, R = 2, type = "parametric", iseed = 1))
+})
+near(boot[[1]], boot[[2]], 1e-3)
+
+# two levels (also the modification indices)
+set.seed(2)
+u <- rnorm(40)
+Two <- Data[Data$cl <= 25, ]
+for (v in items) Two[[v]] <- Two[[v]] + 1.5 * u[Two$cl] + rnorm(40)[Two$cl]
+Two$cw <- (rexp(40) + 0.3)[Two$cl]
+level2 <- paste("level: 1 \n fw =~ y1 + y2 + y3 + y4",
+                "level: 2 \n fb =~ y1 + y2 + y3 + y4", sep = "\n")
+two <- function(data, ...) {
+  quiet(sem(level2, data, cluster = "cl", missing = "ml", ...))
+}
+two_data <- list(Two, Two[rowSums(!is.na(Two[items])) > 0, ])
+fits <- lapply(two_data, two, se = "none", baseline = FALSE,
+               sampling.weights = "w", sampling.weights.cluster = "cw")
+near(coef(fits[[1]]), coef(fits[[2]]), 1e-3)
+measures <- c("chisq", "logl", "unrestricted.logl", "bic", "ntotal")
+near(fitMeasures(fits[[1]], measures), fitMeasures(fits[[2]], measures), 1e-3)
+fits <- lapply(two_data, two, se = "none", baseline = FALSE)
+near(modindices(fits[[1]])$mi, modindices(fits[[2]])$mi, 0.01)
