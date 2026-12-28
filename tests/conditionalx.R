@@ -448,3 +448,37 @@ for (l in 1:2) {
   near(v[[l]][c("y2~~y2", "y3~~y3", "o1~~y2", "o1~~y3", "y2~~y3")],
        cov_y[cbind(c(2, 3, 1, 1, 2), c(2, 3, 2, 3, 3))], 1e-8)
 }
+
+## the header of a message: every form of a call -----------------------------
+
+fit <- cfa("f =~ y1 + a*y2 + a*y3 + y4", Data)
+header <- function(expr) {
+  msg <- NULL
+  withCallingHandlers(expr, warning = function(w) {
+    msg <<- c(msg, sub("\\(\\):.*", "", conditionMessage(w)))
+    invokeRestart("muffleWarning")
+  })
+  msg
+}
+calls <- alist(
+  modindices(fit),
+  lavaan::modindices(fit),
+  get("modindices")(fit),
+  match.fun("modindices")(fit),
+  (modindices)(fit),
+  (function(x) modindices(x))(fit),
+  list(modindices)[[1]](fit),
+  list(modindices = modindices)$modindices(fit),
+  do.call(modindices, list(fit)),
+  do.call("modindices", list(fit)),
+  lapply(list(fit), modindices),
+  lapply(list(modindices), do.call, list(fit))
+)
+for (x in calls) {
+  stopifnot(identical(header(eval(x)), "lavaan->modindices"))
+}
+# a name that is given by the user
+fun <- modindices
+stopifnot(identical(header(fun(fit)), "lavaan->fun"),
+          identical(header(lapply(list(modindices), function(h) h(fit))),
+                    "lavaan->h"))
