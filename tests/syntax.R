@@ -153,3 +153,53 @@ same_fit(suppressWarnings(stats_fit(wrong)), raw)
 wrong <- lapply(bare, stats::setNames, c("P", "b"))
 stopifnot(inherits(try(suppressWarnings(stats_fit(wrong)), silent = TRUE),
                    "try-error"))
+
+## update(): every form of the model argument --------------------------------
+
+syntax <- "f =~ x1 + x2 + x3 + x4"
+forms <- list(table = parTable(cfa(syntax, HS))[c("lhs", "op", "rhs", "free",
+                                                  "ustart")],
+              text = syntax)
+robust <- cfa(syntax, HS, estimator = "MLR")
+added <- cfa(paste(syntax, "\n x1 ~~ x2"), HS)
+check_update <- function(fit) {
+  new <- update(fit, estimator = "MLR")
+  near(coef(new), coef(robust), 1e-05)
+  near(diag(vcov(new)), diag(vcov(robust)), 1e-05)
+  for (add in list("x1 ~~ x2", list(lhs = "x1", op = "~~", rhs = "x2",
+                                    free = 1))) {
+    new <- update(fit, add = add)
+    near(fitMeasures(new, c("npar", "chisq")),
+         fitMeasures(added, c("npar", "chisq")), 1e-03)
+  }
+  near(fitMeasures(update(fit, model = "f =~ x1 + x2 + x3"), "npar"), 6, 1e-08)
+  stopifnot(is.call(update(fit, estimator = "MLR", evaluate = FALSE)))
+}
+check_update(cfa("f =~ x1 + x2 + x3 + x4", HS))
+check_update(cfa(syntax, HS))
+check_update(cfa(paste0("f =~ x1 + x2 ", "+ x3 + x4"), HS))
+check_update(cfa(c("f =~ x1 + x2", "f =~ x3 + x4"), HS))
+check_update(cfa(forms$text, HS))
+check_update(cfa(forms[["table"]], HS))
+check_update(cfa(cfa(syntax, HS), HS))
+check_update(sem(if (n > 0) syntax else "", data = HS))
+check_update(lavaan(paste(syntax), HS, auto.var = TRUE, auto.fix.first = TRUE))
+# the arguments of a function that is no longer active
+fit_model <- function(argument) cfa(argument, HS)
+check_update(fit_model(syntax))
+fit_model <- function(argument) cfa(paste(argument), HS)
+check_update(fit_model(syntax))
+# inside a function: the variables of the function are used
+local_update <- function(own_syntax, own_data) {
+  fit <- cfa(paste(own_syntax), own_data)
+  update(fit, estimator = "MLR")
+}
+near(coef(local_update(syntax, HS[1:200, ])), coef(cfa(syntax, HS[1:200, ])),
+     1e-05)
+# lapply(), and sam()
+new <- lapply(list(cfa(paste(syntax), HS)), update, data = HS[1:200, ])[[1]]
+near(coef(new), coef(cfa(syntax, HS[1:200, ])), 1e-05)
+two_step <- "f =~ x1 + x2 + x3 \n g =~ x4 + x5 + x6 \n g ~ f"
+fit <- sam(paste(two_step), HS, se = "none")
+near(vcov(update(fit, se = "local")), vcov(sam(two_step, HS, se = "local")),
+     1e-06)

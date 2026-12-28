@@ -1701,6 +1701,9 @@ setMethod(
     if (is.null(call)) {
       lav_msg_stop(gettext("need an object with call slot"))
     }
+    # the frame of the caller of update(): the arguments of this method differ
+    # from those of the generic, so it runs one frame deeper (.local())
+    call_env <- parent.frame(2L)
     # sam objects store the original sam() call in the call slot (>= 0.7-1);
     # in older versions, the call slot contained an internal lavaan() call
     # that cannot be re-evaluated
@@ -1721,19 +1724,33 @@ setMethod(
     names(call) <- current_call_names
 
     extras <- match.call(expand.dots = FALSE)$...
+    # an extra argument can be a reference (..1, ..2) to the frame in between:
+    # replace it by the expression of the caller
+    dots <- as.list(eval(quote(substitute(list(...))), parent.frame()))[-1L]
+    for (a in seq_along(extras)) {
+      if (is.name(extras[[a]]) &&
+          grepl("^\\.\\.[0-9]+$", as.character(extras[[a]]))) {
+        extras[a] <- dots[as.integer(substring(as.character(extras[[a]]), 3L))]
+      }
+    }
 
     if (!missing(model)) {
       # call$formula <- update.formula(formula(object), formula.)
       call$model <- model
-    } else if (exists(as.character(call$model))) {
-      call$model <- eval(call$model, parent.frame())
-    } else if (is.character(call$model)) {
-      ## do nothing
-      ## call$model <- call$model
     } else {
-      call$model <- parTable(object)
-      call$model$est <- NULL
-      call$model$se <- NULL
+      # model= may be any expression: a string, the name of a variable, a call
+      # (eg paste0()), ...
+      model_value <- try(eval(call$model, call_env), silent = TRUE)
+      if (!inherits(model_value, "try-error") &&
+          (is.character(model_value) || is.list(model_value) ||
+           inherits(model_value, c("lavaan", "formula")))) {
+        call$model <- model_value
+      } else {
+        # not available here (eg the argument of a function)
+        call$model <- parTable(object)
+        call$model$est <- NULL
+        call$model$se <- NULL
+      }
     }
     if (!is.null(call$slot_par_table) && is.list(call$model)) {
       call$slot_par_table <- call$model
@@ -1772,7 +1789,13 @@ setMethod(
         add_allready_in_partable <- FALSE
       }
     }
-    newfit <- eval(call, parent.frame())
+    # lavaan may not be attached (eg if it is only used by another package)
+    if (is.name(call[[1]]) &&
+        !exists(as.character(call[[1]]), envir = call_env, mode = "function") &&
+        as.character(call[[1]]) %in% getNamespaceExports("lavaan")) {
+      call[[1]] <- call("::", quote(lavaan), call[[1]])
+    }
+    newfit <- eval(call, call_env)
     if (add_allready_in_partable && evaluate) {
       return(newfit)
     }
@@ -1795,7 +1818,7 @@ setMethod(
     call$model <- tmp_pt
 
     if (evaluate) {
-      eval(call, parent.frame())
+      eval(call, call_env)
     } else {
       call
     }
