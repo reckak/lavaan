@@ -374,3 +374,56 @@ for (args in list(
   # (MLM: the scaling factors of the models depend on conditional.x)
   if (args$estimator != "MLM") near(stat[1], stat[2], 1e-3)
 }
+
+## correlation = TRUE: weights and clusters ---------------------------------
+
+same_cor <- function(args, data1, data2, tol = 1e-5, factor = 1) {
+  fits <- lapply(list(data1, data2), function(data) {
+    do.call(sem, c(list("f =~ y1 + y2 + y3 + y4 + y5 \n f ~ z",
+                        conditional.x = FALSE, meanstructure = TRUE),
+                   args, data))
+  })
+  near(coef(fits[[1]]), coef(fits[[2]]), tol)
+  near(sqrt(diag(vcov(fits[[1]])) * factor), sqrt(diag(vcov(fits[[2]]))), tol)
+  if (length(fits[[1]]@test) > 1L) {
+    near(fits[[1]]@test[[2]]$stat / factor, fits[[2]]@test[[2]]$stat, 1e-3)
+  }
+  near(fits[[1]]@test[[1]]$stat, fits[[2]]@test[[1]]$stat, 1e-4)
+}
+# frequency weights are the same as replicated rows
+sb <- list(se = "robust.sem", test = "satorra.bentler")
+for (args in list(
+  list(correlation = TRUE, estimator = "WLS"),
+  list(correlation = TRUE, estimator = "GLS", se = "robust.sem",
+       test = "browne.residual.adf"),
+  list(correlation = c("y1", "y3"), estimator = "GLS", se = "standard",
+       test = "standard", group = "g"),
+  c(list(correlation = TRUE, estimator = "ULS", group = "g"), sb),
+  c(list(correlation = TRUE, estimator = "ML"), sb)
+)) {
+  same_cor(args, freq, list(data = Rep))
+}
+# design weights: the same as clusters of identical rows, apart from the factor
+# G / (G - 1)
+design <- list(data = Data, sampling.weights = "k",
+               sampling.weights.normalization = "none")
+for (args in list(
+  c(list(correlation = TRUE, estimator = "ULS"), sb),
+  c(list(correlation = TRUE, estimator = "ML"), sb),
+  list(correlation = TRUE, estimator = "WLS", se = "robust.sem",
+       test = "none")
+)) {
+  if (args$test == "none") {
+    fits <- lapply(list(design, list(data = Rep, cluster = "id")), function(x) {
+      do.call(cfa, c(model1, args, x, meanstructure = TRUE))
+    })
+    near(coef(fits[[1]]), coef(fits[[2]]), 1e-5)
+    near(diag(vcov(fits[[1]])) * n / (n - 1), diag(vcov(fits[[2]])), 1e-5)
+  } else {
+    same_cor(args, design, list(data = Rep, cluster = "id"),
+             factor = n / (n - 1))
+  }
+}
+fails(sem(model1, Data, correlation = TRUE, estimator = "ULS",
+          sampling.weights = "w", cluster = "cl", se = "robust.sem"),
+      "not available (yet) for clustered data")

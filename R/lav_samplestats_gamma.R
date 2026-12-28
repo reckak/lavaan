@@ -457,9 +457,8 @@ lav_object_gamma <- function(lavobject = NULL,
       }
       if (recipe$correlation) {
         # (partial) correlation ADF Gamma via the delta method, as at fit
-        # time (cluster/weights: only if conditional.x, for now); under
-        # conditional.x the data (and cor_idx) are in the JOINT [y, x]
-        # metric
+        # time; under conditional.x the data (and cor_idx) are in the JOINT
+        # [y, x] metric
         cor_names <- if (conditional_x) {
           c(lavdata@ov.names[[g]], lavdata@ov.names.x[[g]])
         } else {
@@ -471,8 +470,8 @@ lav_object_gamma <- function(lavobject = NULL,
           meanstructure = meanstructure,
           fixed_x = fixed_x, x_idx = x_idx,
           conditional_x = conditional_x,
-          cluster_idx = if (conditional_x) cluster_idx,
-          wt = if (conditional_x) lavdata@weights[[g]],
+          cluster_idx = cluster_idx,
+          wt = lavdata@weights[[g]],
           sampling_weights_type = recipe$swt.type
         )
       } else {
