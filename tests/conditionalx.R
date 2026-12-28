@@ -183,6 +183,13 @@ same_as_rep(model3, estimator = "WLSMV", ordered = c("y1", "y2", "y3"),
             data = Ord, rep_data = RepOrd)
 same_as_rep(model3, estimator = "PML", ordered = c("y1", "y2", "y3"),
             test = "none", data = Ord, rep_data = RepOrd)
+# (missing values: the univariate likelihoods are part of the objective)
+MissOrd <- Ord
+MissOrd$y1[seq(1, n, 7)] <- NA
+MissOrd$y3[seq(2, n, 9)] <- NA
+same_as_rep(model3, estimator = "PML", ordered = c("y1", "y2", "y3"),
+            test = "none", missing = "available.cases", data = MissOrd,
+            rep_data = MissOrd[rep(seq_len(n), MissOrd$k), ])
 fits <- NULL
 
 ## clusters: clusters of identical rows ------------------------------------
