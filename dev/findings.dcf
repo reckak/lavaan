@@ -2565,6 +2565,22 @@ Note: solved in the draft of U28 with the Newton decrement. The draft has more
   corrections of the same functions: covariance matrices that can not be used, the
   Hessian of the simulated probabilities, a missing covariate in the first row
 
+ID: N130
+Title: optim_method = "newton": the loadings are inaccurate if a numeric item has a
+  large intercept
+Type: wrong result
+Area: lavPredict: ordered data
+Functions: lav_predict_eta_ebm_ml
+Impact: the numeric item is ignored without a warning: 0 instead of 1.05 SD
+Trigger: an intercept that is about 1e15 times larger than the loading
+Repro: dev/repro/N130.R
+Fork: open
+Upstream: absent
+Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U28
+Note: the loadings are a difference of two linear predictors. Solved in the draft of
+  U28: directly from the model matrices
+
 ID: N140
 Title: missing = "ml", two strongly related items that are never observed together: the
   saturated model does not reach its maximum

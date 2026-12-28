@@ -153,6 +153,7 @@
 "N127","present","slope without and with f ~ 0*1: 0.04232581 0.002677229 / got: 0.042326 | expected: 0.0026772","d9384df1","2026-12-28"
 "N128","present","no error / no error / error: roundoff error was detected / no error / no error / no error / no error / no error / no error / no error / no error / error: roundoff error was detected","d9384df1","2026-12-28"
 "N129","present","got: 0.17599 0.23759 0.13109 0.12018 0.12149 0.14544 | expected: 0.11836 0.15875 0.087679 0.079054 0.081638 0.095777","d9384df1","2026-12-28"
+"N130","absent","not available in this version","d9384df1","2026-12-28"
 "N140","present","model, saturated model: -449.7512 -513.3985","d9384df1","2026-12-28"
 "N141","present","got: 24283 | expected: -1225.7","d9384df1","2026-12-28"
 "N142","present","error: subscript out of bounds","d9384df1","2026-12-28"

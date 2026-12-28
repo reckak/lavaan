@@ -13,18 +13,18 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 
 | Type | Open | Fixed | Fixed in the fork only |
 |---|---|---|---|
-| wrong result | 7 | 74 | 70 |
+| wrong result | 8 | 74 | 70 |
 | wrong inference | 6 | 20 | 18 |
 | crash | 5 | 28 | 25 |
 | unclear message | 1 | 14 | 11 |
 | inaccuracy | 4 | 5 | 4 |
 | slow | 0 | 11 | 6 |
-| **Total** | 23 | 152 | 134 |
+| **Total** | 24 | 152 | 134 |
 
 | Official version | Findings |
 |---|---|
 | present | 155 |
-| absent | 7 |
+| absent | 8 |
 | fixed | 13 |
 | unverified | 0 |
 
@@ -40,6 +40,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N127 | wrong result | sam | local sam() with "f ~ 0*1" in the model: the slopes of covariates with a nonzero mean are about zero | a slope of 0.003 instead of 0.042, without a message | present |
 | N120 | wrong result | lavPredict: ordered data | optim_method = "newton", three or more ordered items with residual covariances: the simulated probability of extremely improbable answers is zero | the case is left to BFGS without a warning, and BFGS is wrong (N112): 1.69 instead of 1.18 | absent |
 | N121 | wrong result | lavPredict: ordered data | optim_method = "newton": the criterion for convergence depends on the units of the factor | 1.80 instead of 1.91 SD for a factor variance of 1e-10 | absent |
+| N130 | wrong result | lavPredict: ordered data | optim_method = "newton": the loadings are inaccurate if a numeric item has a large intercept | the numeric item is ignored without a warning: 0 instead of 1.05 SD | absent |
 | N141 | wrong result | other | std.ov = TRUE and a fixed covariate: the log-likelihood has the wrong units | logLik, AIC and BIC (24282.8 instead of -1224.2); the chi-square is right | present |
 | N147 | wrong result | lavInspect | two levels and ordered items: the implied covariance matrix of the between level is scaled to variances of 1 | "implied", "cov.ov", "th" and "cov.all" do not agree with "sampstat" and with the estimates (0.44 or 0.58 instead of 1) | present |
 | N119 | wrong inference | PML | PML: the mean and the variance of the test statistic are only approximated | a model with one degree of freedom has 1.14 or 1.96 adjusted degrees of freedom; the variance can be negative (NA) if the model does not fit | present |
@@ -172,6 +173,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N112 | BFGS and nlminb, ordered items with residual covariances: the objective function is still flat for extremely improbable answers | wrong result | **open** | present |  |
 | N120 | optim_method = "newton", three or more ordered items with residual covariances: the simulated probability of extremely improbable answers is zero | wrong result | **open** | absent | U28 |
 | N121 | optim_method = "newton": the criterion for convergence depends on the units of the factor | wrong result | **open** | absent | U28 |
+| N130 | optim_method = "newton": the loadings are inaccurate if a numeric item has a large intercept | wrong result | **open** | absent | U28 |
 | E6 | EBM and ML scores: a separate optim() for every response pattern | slow | PR [5](https://github.com/reckak/lavaan/pull/5), [7](https://github.com/reckak/lavaan/pull/7) | present | U28 |
 | E7 | EAP scores: all the items are evaluated in every node | slow | PR [5](https://github.com/reckak/lavaan/pull/5), [7](https://github.com/reckak/lavaan/pull/7) | present | U28 |
 
@@ -463,7 +465,7 @@ The official version still has these problems. "Unit" is the planned pull reques
 | `lav_predict_batch_newton()` | L1, L9, N121 |
 | `lav_predict_batch_parallel()` | L12 |
 | `lav_predict_batch_rect2()` | L1 |
-| `lav_predict_eta_ebm_ml()` | L4, L5, L6, L7, L9, L17, L18, L24, L26, N30, N58, N111, N120, E6, E7 |
+| `lav_predict_eta_ebm_ml()` | L4, L5, L6, L7, L9, L17, L18, L24, L26, N30, N58, N111, N120, N130, E6, E7 |
 | `lav_predict_eta_normal()` | L10, L13, L16, L24, L25, N3, N5, N24, N34, N41, N43, N50, N58, N60, N110 |
 | `lav_predict_eta_user()` | L22 |
 | `lav_predict_fy()` | N2, N15, N19 |
