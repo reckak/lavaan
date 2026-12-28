@@ -63,6 +63,19 @@ lav_sam_step0 <- function(cmd = "sem", model = NULL, data = NULL,
     multilevel_flag <-
       length(unique(flat_model$level[flat_model$level > 0L])) > 1L
   }
+  # two levels: the measurement blocks, and the latent moments, are based on
+  # the joint moments of all the variables; the estimates of the
+  # structural part are the same with and without conditional.x
+  if (multilevel_flag && (isTRUE(dotdotdot$conditional.x) ||
+                          isTRUE(dotdotdot$conditional_x))) {
+    lav_msg_warn(gettextf(
+      "%1$s is not available (yet) in sam() for two-level models; using
+       %2$s instead (for continuous data, this gives the same regression
+       coefficients).",
+      "conditional_x = TRUE", "conditional_x = FALSE"))
+    dotdotdot$conditional.x <- dotdotdot0$conditional.x <- FALSE
+    dotdotdot$conditional_x <- dotdotdot0$conditional_x <- NULL
+  }
   # clusters, or sampling weights: the classic twostep correction is not valid
   cluster_flag <- !is.null(dotdotdot$cluster)
   weights_flag <- !is.null(dotdotdot$sampling.weights) ||
@@ -169,6 +182,13 @@ lav_sam_step0 <- function(cmd = "sem", model = NULL, data = NULL,
         "initial processing of the model failed: %s",
         conditionMessage(fit0_error)))
     }
+  }
+
+  # two levels: conditional.x = TRUE is the default for categorical data
+  if (multilevel_flag && fit@Model@conditional.x) {
+    lav_msg_stop(gettextf(
+      "%1$s is not available (yet) in sam() for two-level models; use
+       %2$s.", "conditional_x = TRUE", "conditional_x = FALSE"))
   }
 
   # restore options

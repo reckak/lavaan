@@ -154,3 +154,17 @@ fits <- lapply(c("speed ~ textual + a*visual \n a == 0",
             sam.method = "global", se = "none")
 })
 near(fits[[1]]@test$yuan.chan$stat, fits[[2]]@test$yuan.chan$stat, 1e-03)
+
+## two-level models with conditional.x = TRUE --------------------------------
+
+for (method in c("local", "global")) {
+  msg <- message_of(sam(two, Two, cluster = "cluster", conditional.x = TRUE,
+                        sam.method = method, se = "none"))
+  stopifnot(grepl("conditional_x = TRUE is not available", msg))
+}
+fit <- quiet_sam(two, Two, cluster = "cluster", conditional.x = TRUE)
+other <- quiet_sam(two, Two, cluster = "cluster")
+near(coef(fit), coef(other), 1e-06)
+near(slopes(fit, "se"), slopes(other, "se"), 1e-06)
+near(slopes(fit), slopes(sem(two, Two, cluster = "cluster",
+                             conditional.x = TRUE)), 0.05)

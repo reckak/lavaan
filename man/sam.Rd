@@ -165,7 +165,9 @@ sam(model = NULL, data = NULL, aux = NULL, cmd = "sem", se = "default",
     means of the covariates.}
 \item{...}{Many more options can be specified, using 'name = value'.
     See \code{\link{lavOptions}} for a complete list. These options affect
-    both the measurement blocks and the structural part.}
+    both the measurement blocks and the structural part. For two-level
+    models, \code{conditional_x = TRUE} is not available (yet): a warning is
+    given, and \code{conditional_x = FALSE} is used.}
 \item{local_options}{List. Options specific for local SAM method (these
      options may change over time; both the dot.case and the snake_case
      spelling of the element names are accepted, e.g.,
