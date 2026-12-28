@@ -2588,16 +2588,6 @@ lav_inspect_sampstat_gamma <- function(object,
 
   return_value <- lav_gamma_used(object)
 
-  # two-level models: the Gamma matrix that is computed after the estimation is
-  # the one of the unconditional statistics
-  if (object@Data@nlevels > 1L && object@Model@conditional.x &&
-      is.null(unlist(object@SampleStats@NACOV))) {
-    return_value <- lav_model_h1_gamma_condx(
-      m_gamma = return_value, lavh1 = object@h1, lavmodel = object@Model,
-      lavsamplestats = object@SampleStats, lavdata = object@Data
-    )
-  }
-
   if (add_labels) {
     tmp_names <- lav_inspect_delta_rownames(object,
       drop_list_single_group = FALSE)

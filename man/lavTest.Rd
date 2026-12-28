@@ -63,7 +63,9 @@ the model.}
     \code{scaled_test = "RLS"} to use the Browne residual normal-theory
     model-based statistic. Suffixes such as \code{"_ml"}, \code{"_rls"},
     and \code{"_ug"} can be used for explicit control, for example
-    \code{"peba4_ug_rls"} or \code{"pols3_ml"}.}
+    \code{"peba4_ug_rls"} or \code{"pols3_ml"}. The unbiased Gamma matrix
+    (\code{"_ug"}) is not available for clustered data, and with sampling
+    weights only if \code{sampling_weights_type = "frequency"}.}
 \item{scaled_test}{Character. Choose the test statistic
     that will be scaled (if a scaled test statistic is requested).
     The default is \code{"standard"}, but it could also be (for example)

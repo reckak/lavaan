@@ -322,10 +322,16 @@ lav_mvn_h1_info_firstorder <- function(
 
   if (!is.null(wt)) {
     out <- stats::cov.wt(y, wt = wt, method = "ML")
+    # the saturated estimate of the covariance matrix: with likelihood =
+    # "wishart", this is not the ML estimate (divided by the sum of the
+    # weights), but the one that is used in A1 (see below)
+    if (is.null(sample_cov)) {
+      sample_cov <- out$cov
+    }
     res <- lav_mvn_info_firstorder(
       y = y, wt = wt,
       cluster_idx = cluster_idx,
-      mu = out$center, sigma_1 = out$cov, x_idx = x_idx,
+      mu = out$center, sigma_1 = sample_cov, x_idx = x_idx,
       meanstructure = meanstructure,
       delta = delta
     )

@@ -937,7 +937,13 @@ Estimation options:
       on the estimator, the missing argument, and the mimic option. If
       the argument is a vector with two elements, the first element
       is used for the computation of the standard errors, while the
-      second element is used for the (robust) test statistic.}
+      second element is used for the (robust) test statistic. With sampling
+      weights, the standard errors are by default based on the observed
+      information (\code{se = "robust.huber.white"}); but unless \code{se} or
+      \code{information} is set, the test statistics that are based on
+      the Gamma matrix (such as \code{"satorra.bentler"},
+      \code{"scaled.shifted"} or \code{"peba4"}) use the expected
+      information, as they do without sampling weights.}
    \item{\code{h1_missing_method}:}{Character. Only used for multilevel
       models with missing data (and \code{missing = "ml"}). If \code{"em"}
       (the default since 0.7-1), the means and (co)variances of the
@@ -1193,7 +1199,9 @@ Estimation options:
    \item{\code{gamma_unbiased}}{Logical. If \code{TRUE}, we compute an
      unbiased version for the Gamma matrix. Only available for single-level
      complete data and when \code{conditional_x = FALSE} and
-     \code{fixed_x = FALSE} (for now). Suffixless FMG test names use this
+     \code{fixed_x = FALSE} (for now), and with sampling weights only
+     if \code{sampling_weights_type = "frequency"}. Suffixless FMG test
+     names use this
      option to choose between biased and unbiased Gamma.}
    \item{\code{se_delta_second_order}}{Logical. If \code{FALSE} (the
      default), the standard errors of defined parameters (introduced with

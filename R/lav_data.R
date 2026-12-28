@@ -78,12 +78,10 @@ lav_lavdata <- function(data = NULL, # data.frame
   if (std_ov_x_only) {
     std_ov <- TRUE
   }
-  # correlation structure + conditional.x: use the sampling weights (if any)
-  # to standardize, so that the intercepts and the slopes are in the metric
-  # of the (weighted) correlations
-  # FIXME: also if conditional.x = FALSE
-  std_ov_wt <- isTRUE(lavoptions$correlation) &&
-    isTRUE(lavoptions$conditional.x)
+  # correlation structure: use the sampling weights (if any) to standardize,
+  # so that the intercepts and the slopes are in the metric of the (weighted)
+  # correlations
+  std_ov_wt <- isTRUE(lavoptions$correlation)
   # partial correlation structure: only these (observed) variables are
   # standardized to unit variance (empty -> all, the usual std.ov behavior)
   correlation_ov <- lavoptions$.correlation.ov

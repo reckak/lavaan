@@ -61,14 +61,25 @@ lav_gamma_rescale_ntotal <- function(gamma, nobs, ntotal = NULL) {
 # The single entry point for consumers that need "the Gamma that was (or
 # would have been) used by this object" (satorra.bentler/fmg tests, sam,
 # lavInspect "gamma", ...).
+#
+# two-level models: the Gamma that is computed after the estimation is the one
+# of the unconditional statistics; if conditional.x = TRUE, it is transformed
+# to the conditional statistics (the rows of Delta), if lavmodel is available;
+# at_implied: this transformation is evaluated at the model-implied moments
+# instead of the h1 estimates: this is how the information of the saturated
+# model is transformed (see lav_model_h1_info_uncond2cond()), so that the
+# eigenvalues of U Gamma are those of conditional.x = FALSE
 lav_gamma_used <- function(lavobject = NULL,
                            # or individual slots
                            lavdata = NULL,
                            lavoptions = NULL,
                            lavsamplestats = NULL,
                            lavh1 = NULL,
-                           lavimplied = NULL) {
+                           lavimplied = NULL,
+                           lavmodel = NULL,
+                           at_implied = FALSE) {
   if (!is.null(lavobject)) {
+    lavmodel <- lavobject@Model
     lavdata <- lavobject@Data
     lavoptions <- lavobject@Options
     lavsamplestats <- lavobject@SampleStats
@@ -83,7 +94,7 @@ lav_gamma_used <- function(lavobject = NULL,
   }
 
   # recompute with the fit-time settings
-  lav_object_gamma(
+  out <- lav_object_gamma(
     lavdata = lavdata,
     lavoptions = lavoptions,
     lavsamplestats = lavsamplestats,
@@ -92,6 +103,14 @@ lav_gamma_used <- function(lavobject = NULL,
     adf = TRUE,
     model_based = FALSE
   )
+  if (lavdata@nlevels > 1L && !is.null(lavmodel) && lavmodel@conditional.x) {
+    out <- lav_model_h1_gamma_condx(
+      m_gamma = out, lavh1 = lavh1, lavmodel = lavmodel,
+      lavsamplestats = lavsamplestats, lavdata = lavdata,
+      lavimplied = if (at_implied) lavimplied
+    )
+  }
+  out
 }
 
 # the ADF 'meat': crossproduct of the (centered) casewise moment
@@ -325,7 +344,6 @@ lav_object_gamma <- function(lavobject = NULL,
             y = lavdata@X[[g]], exo = lavdata@eXo[[g]],
             mp = lavdata@Mp[[g]],
             yp = lavsamplestats@missing[[g]], wt = lavdata@weights[[g]],
-            # FIXME: also if conditional.x = FALSE (see below)
             cluster_idx = if (length(lavdata@cluster) > 0L) {
               lavdata@Lp[[g]]$cluster.idx[[2]]
             },
@@ -359,6 +377,9 @@ lav_object_gamma <- function(lavobject = NULL,
         gamma_g <- lav_mvn_mi_h1_omega_sw(
           y = lavdata@X[[g]], mp = lavdata@Mp[[g]],
           yp = lavsamplestats@missing[[g]], wt = lavdata@weights[[g]],
+          cluster_idx = if (length(lavdata@cluster) > 0L) {
+            lavdata@Lp[[g]]$cluster.idx[[2]]
+          },
           mu = mu_g, sigma_1 = sigma_g, x_idx = x_idx_g,
           information = "observed"
         )
@@ -436,9 +457,8 @@ lav_object_gamma <- function(lavobject = NULL,
       }
       if (recipe$correlation) {
         # (partial) correlation ADF Gamma via the delta method, as at fit
-        # time (cluster/weights: only if conditional.x, for now); under
-        # conditional.x the data (and cor_idx) are in the JOINT [y, x]
-        # metric
+        # time; under conditional.x the data (and cor_idx) are in the JOINT
+        # [y, x] metric
         cor_names <- if (conditional_x) {
           c(lavdata@ov.names[[g]], lavdata@ov.names.x[[g]])
         } else {
@@ -450,8 +470,8 @@ lav_object_gamma <- function(lavobject = NULL,
           meanstructure = meanstructure,
           fixed_x = fixed_x, x_idx = x_idx,
           conditional_x = conditional_x,
-          cluster_idx = if (conditional_x) cluster_idx,
-          wt = if (conditional_x) lavdata@weights[[g]],
+          cluster_idx = cluster_idx,
+          wt = lavdata@weights[[g]],
           sampling_weights_type = recipe$swt.type
         )
       } else {
@@ -1001,7 +1021,17 @@ lav_samp_gamma <- function(m_y, # Y+X if cond!
     } else {
       i_inv <- solve(i_mat)
     }
-    return(i_inv %*% j_mat %*% i_inv)
+    m_gamma <- i_inv %*% j_mat %*% i_inv
+    # unbiased: only defined for the simple setting, and for weights that
+    # count the cases (n = sum(wt))
+    if (unbiased && length(x_idx) == 0L && is.null(m_sigma) &&
+        identical(sampling_weights_type, "frequency")) {
+      m_gamma <- lav_samp_gamma_unbiased(
+        m_gamma = m_gamma, m_cov = cov_1, n = sum(wt),
+        meanstructure = meanstructure
+      )
+    }
+    return(m_gamma)
   }
 
   # unbiased?
@@ -1015,7 +1045,6 @@ lav_samp_gamma <- function(m_y, # Y+X if cond!
     # data really should be complete
       m_cov <- stats::cov(m_y, use = "pairwise.complete.obs")
       m_cov <- m_cov * (n - 1) / n
-      cov_vech <- lav_mat_vech(m_cov)
     }
   }
 
@@ -1088,35 +1117,46 @@ lav_samp_gamma <- function(m_y, # Y+X if cond!
 
   # unbiased?
   if (unbiased) {
-    # normal-theory m_gamma (cov only)
-    # if (lav_use_lavaanC()) {
-    #   gammant_cov <- lavaanC::m_kronecker_dup_ginv_pre_post(m_cov,
-    #                                               multiplicator = 2.0)
-    # } else {
-      gammant_cov <- 2 * lav_mat_dup_ginv_pre_post(m_cov %x% m_cov)
-    # }
-
-    if (meanstructure) {
-      gamma_cov <- m_gamma[-(1:p), -(1:p), drop = FALSE]
-      gamma_mean_cov <- m_gamma[1:p, -(1:p), drop = FALSE]
-    } else {
-      gamma_cov <- m_gamma
-    }
-
-    # Browne's unbiased DF estimator (m_cov part)
-    gamma_u <- (n * (n - 1) / (n - 2) / (n - 3) * gamma_cov -
-      n / (n - 2) / (n - 3) * (gammant_cov -
-        2 / (n - 1) * tcrossprod(cov_vech)))
-    if (meanstructure) {
-      m_gamma <- lav_mat_bdiag(m_cov, gamma_u)
-
-      # 3-rd order:
-      m_gamma[1:p, (p + 1):ncol(m_gamma)] <- gamma_mean_cov * n / (n - 2)
-      m_gamma[(p + 1):ncol(m_gamma), 1:p] <- t(gamma_mean_cov * n / (n - 2))
-    } else {
-      m_gamma <- gamma_u
-    }
+    m_gamma <- lav_samp_gamma_unbiased(
+      m_gamma = m_gamma, m_cov = m_cov, n = n, meanstructure = meanstructure
+    )
   } # unbiased
+
+  m_gamma
+}
+
+# Browne's unbiased (distribution-free) estimator of Gamma
+#
+# m_gamma: the biased ADF estimate (divided by n), m_cov: the covariance matrix
+# (divided by n); with frequency weights, n is the sum of the weights
+lav_samp_gamma_unbiased <- function(m_gamma = NULL, m_cov = NULL, n = NULL,
+                                    meanstructure = FALSE) {
+  p <- ncol(m_cov)
+  cov_vech <- lav_mat_vech(m_cov)
+
+  # normal-theory m_gamma (cov only)
+  gammant_cov <- 2 * lav_mat_dup_ginv_pre_post(m_cov %x% m_cov)
+
+  if (meanstructure) {
+    gamma_cov <- m_gamma[-(1:p), -(1:p), drop = FALSE]
+    gamma_mean_cov <- m_gamma[1:p, -(1:p), drop = FALSE]
+  } else {
+    gamma_cov <- m_gamma
+  }
+
+  # Browne's unbiased DF estimator (m_cov part)
+  gamma_u <- (n * (n - 1) / (n - 2) / (n - 3) * gamma_cov -
+    n / (n - 2) / (n - 3) * (gammant_cov -
+      2 / (n - 1) * tcrossprod(cov_vech)))
+  if (meanstructure) {
+    m_gamma <- lav_mat_bdiag(m_cov, gamma_u)
+
+    # 3-rd order:
+    m_gamma[1:p, (p + 1):ncol(m_gamma)] <- gamma_mean_cov * n / (n - 2)
+    m_gamma[(p + 1):ncol(m_gamma), 1:p] <- t(gamma_mean_cov * n / (n - 2))
+  } else {
+    m_gamma <- gamma_u
+  }
 
   m_gamma
 }
