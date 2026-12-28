@@ -1587,8 +1587,11 @@ Functions: lav_step01_ovnames_group, lav_pt_flat
 Impact: for example 7 and 3 are swapped, without a warning
 Trigger: the order of the blocks is not the order of the groups in the data;
   group.label in the order of the blocks avoids it
+Test: tests/multigroup.R
 Repro: dev/repro/N61.R
-Fork: open
+Fork: fixed
+Fork-PR: 32
+Fork-Commit: 4817d184
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
 Upstream-PR: U07
@@ -1602,8 +1605,11 @@ Area: two levels
 Functions: lav_pt_ndat, lav_model_pt
 Impact: 6 instead of 8 (p-value and RMSEA too); the chi-square is right
 Trigger: a covariate at one level only
+Test: tests/multigroup.R
 Repro: dev/repro/N62.R
-Fork: open
+Fork: fixed
+Fork-PR: 32
+Fork-Commit: 6d973961
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
 Upstream-PR: U08
@@ -1616,8 +1622,11 @@ Area: fit measures
 Functions: lav_object_fit_by_level, lav_pt_partial_saturation
 Impact: 7.1 or 10.3 for the same model
 Trigger: fitMeasures(level = ), fixed.x = FALSE
+Test: tests/multigroup.R
 Repro: dev/repro/N63.R
-Fork: open
+Fork: fixed
+Fork-PR: 32
+Fork-Commit: 06760feb
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
 Upstream-PR: U23

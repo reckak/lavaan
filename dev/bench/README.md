@@ -9,21 +9,22 @@ Rscript dev/bench/run.R --version=master --set=quick     # only new cases
 Rscript dev/bench/compare.R worktree master --set=quick
 ```
 
-Before a merge, the same with `--set=full` (about 15 minutes for each version;
-run it in the background). Set `LAVAAN_DEV_LIBS` to a folder outside the
-repository first: the installed versions and the results are stored there. The
-results of a version are only computed again if the code of the version or the
-definition of a case changes, so an interrupted run can be continued, and
-`original` is computed once until the official version moves.
+Before a merge, the same with `--set=full` (about 7 minutes for `master`, 20 for
+`original`; run it in the background, and do not edit the scripts meanwhile).
+Set `LAVAAN_DEV_LIBS` to a folder outside the repository first: the installed
+versions and the results are stored there. The results of a version are only
+computed again if the code of the version or the definition of a case changes, so
+an interrupted run can be continued, and `original` is computed once until the
+official version moves.
 
 ## What it contains
 
 | File | Cases | Quick | What is checked |
 |---|---|---|---|
-| [cases.R](cases.R) | @fit@ fitted models: 22 one-level and 10 two-level models with 50 settings (estimators, missing values, weights, clusters, covariates, groups) | @fitq@ | all outputs are the same in two versions |
-| [scores.R](scores.R) | @scores@ models with known parameters for `lavPredict()`: a grid of structures and types of items, awkward parameters, random models | @scoresq@ | the scores (EBM, ML, EAP) are the same; the EBM scores of eight cases are those of [reference.R](reference.R) |
-| [rules.R](rules.R) | @rules@ checks with an independent computation or a rule | @rulesq@ | the result is right |
-| `../repro/` | @examples@ examples of known bugs | 0 | the bug does not show |
+| [cases.R](cases.R) | 217 fitted models: 23 one-level and 10 two-level models with 49 settings (estimators, missing values, weights, clusters, covariates, groups) | 102 | all outputs are the same in two versions |
+| [scores.R](scores.R) | 372 models with known parameters for `lavPredict()`: a grid of structures and types of items, awkward parameters, random models | 25 | the scores (EBM, ML, EAP) are the same; the EBM scores of eight cases are those of [reference.R](reference.R) |
+| [rules.R](rules.R) | 81 checks with an independent computation or a rule | 31 | the result is right |
+| `../repro/` | 136 examples of known bugs | 0 | the bug does not show |
 
 [data.R](data.R) simulates the data, and [outputs.R](outputs.R) collects the
 results of a model: estimates, standard errors, tests, fit measures, implied and
@@ -68,4 +69,24 @@ standard errors, predictions, reliabilities, distances, warnings and errors.
   automatically. If no other case detects the bug, add one that does.
 - Keep the quick set below two minutes.
 
-@state@
+## State (2026-12-28)
+
+`original` (d9384df1) against `master` (bfccedf6): 2821 outputs of 573 cases are
+different, and `known.csv` explains all of them. `original` breaks 301 rules
+(master: 29).
+Without the examples, `master` breaks two: N109 and N110.
+
+All bugs that were fixed in the fork are detected in `original` by their
+examples. These are detected only by their example, so a similar bug in another
+model would not be noticed by the other cases: L6, L21, L22, N6, N8, N9, N11,
+N15, N21, N26, N33, N35, N40 to N43, N48, N51, N55, N61, N63, N67, N69, N101 to
+N103. The series can not detect slow code (E4, E5, E9, E10) by a rule; look
+at the times in the comparison.
+
+Sensitivity: with N - 1 instead of N in the standard errors (0.13%), four rules
+of the quick set are broken, and the comparison lists the standard errors of
+several models.
+
+**Not covered:** `efa()`, `sam()`, `lavaanList()`, bootstrap tests, random slopes,
+nonlinear constraints, plots and printed output, and two-level categorical models
+with several groups. `R CMD check` and the examples cover a part of this.

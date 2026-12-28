@@ -132,3 +132,6 @@
 "N106","present","error: subscript out of bounds","d9384df1","2026-12-28"
 "N107","present","got: -12405 | expected: -6202.7","d9384df1","2026-12-28"
 "N108","present","error: lavaan->lav_samp_from_data(): nacov= argument should be a list of length","d9384df1","2026-12-28"
+"N109","present","got: -2021.2 | expected: -2712","d9384df1","2026-12-28"
+"N110","present","","d9384df1","2026-12-28"
+"N111","present","got: 1 0.70245 | expected: 1 1","d9384df1","2026-12-28"

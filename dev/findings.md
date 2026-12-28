@@ -13,13 +13,13 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 
 | Type | Open | Fixed | Fixed in the fork only |
 |---|---|---|---|
-| wrong result | 9 | 63 | 59 |
-| wrong inference | 11 | 5 | 3 |
+| wrong result | 8 | 64 | 60 |
+| wrong inference | 9 | 7 | 5 |
 | crash | 6 | 22 | 19 |
 | unclear message | 1 | 13 | 10 |
 | inaccuracy | 3 | 3 | 2 |
 | slow | 0 | 10 | 6 |
-| **Total** | 30 | 116 | 99 |
+| **Total** | 27 | 119 | 102 |
 
 | Official version | Findings |
 |---|---|
@@ -35,7 +35,6 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 
 | ID | Type | Area | Problem | Impact | Official |
 |---|---|---|---|---|---|
-| N61 | wrong result | groups | the labels of "group:" blocks are ignored: the parameters go to the wrong group | for example 7 and 3 are swapped, without a warning | present |
 | N75 | wrong result | weights and clusters | correlation = TRUE: the sampling weights are not used everywhere | WLS estimates differ by 0.02 from replicated rows, a test of 42.97 instead of 44.43 | present |
 | N80 | wrong result | PML | numeric and ordered items with sampling weights: a part of the gradient ignores the weights | no convergence, estimates differ by 0.02 to 0.06 | present |
 | N82 | wrong result | sam | sam.method = "global" with a mean structure: wrong regression coefficients | 0.30 and 0.00 instead of 0.5 and -0.4, without a warning | present |
@@ -44,8 +43,6 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N86 | wrong result | groups | sample.cov as a named list: the names are ignored if group.label gives another order | the statistics of the groups are swapped, without a warning | present |
 | N89 | wrong result | two levels | a saturated level is fixed at the h1 values, which is not the maximum of the likelihood | a chi-square of 199.96 instead of 197.90, without a warning | present |
 | N104 | wrong result | groups | fixed covariates of a group are not used as such if the first group has no covariate | the log-likelihood (AIC, BIC) depends on the order of the groups: -1572.2 or -1338.6; with conditional.x = TRUE an error | present |
-| N62 | wrong inference | two levels | several groups and fixed.x = FALSE: wrong degrees of freedom | 6 instead of 8 (p-value and RMSEA too); the chi-square is right | present |
-| N63 | wrong inference | fit measures | the chi-square of a single level depends on the way the model is written | 7.1 or 10.3 for the same model | present |
 | N71 | wrong inference | two levels | "satorra.2000" difference test and lavInspect(, "ugamma"): wrong scale | a difference test of 25.9 instead of about 304, without a warning | present |
 | N76 | wrong inference | weights and clusters | the tests "peba4" and "..._ug" with frequency weights | 36.2 instead of 39.1 (replicated rows); "_ug" 36.8 instead of 38.4 | present |
 | N77 | wrong inference | weights and clusters | MLR with sampling weights and likelihood = "wishart": wrong scaling factor | 0.60 instead of about 0.54, so the scaled chi-square is about 10% too small | present |
@@ -94,14 +91,14 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 |---|---|---|---|---|---|
 | L30 | the scaled measures are missing if another standard test is requested | unclear message | PR [11](https://github.com/reckak/lavaan/pull/11) | fixed |  |
 | L31 | correlation structure with conditional.x = TRUE: the baseline model does not converge | unclear message | PR [11](https://github.com/reckak/lavaan/pull/11) | fixed |  |
-| N63 | the chi-square of a single level depends on the way the model is written | wrong inference | **open** | present | U23 |
+| N63 | the chi-square of a single level depends on the way the model is written | wrong inference | PR [32](https://github.com/reckak/lavaan/pull/32) | present | U23 |
 | E2 | the robust (FIML-corrected) fit measures are computed three times | slow | PR [2](https://github.com/reckak/lavaan/pull/2) | fixed |  |
 
 ### groups
 
 | ID | Problem | Type | Fork | Official | Unit |
 |---|---|---|---|---|---|
-| N61 | the labels of "group:" blocks are ignored: the parameters go to the wrong group | wrong result | **open** | present | U07 |
+| N61 | the labels of "group:" blocks are ignored: the parameters go to the wrong group | wrong result | PR [32](https://github.com/reckak/lavaan/pull/32) | present | U07 |
 | N85 | lavaanList(), semList(): the parameters of the groups are mixed up | wrong result | **open** | present |  |
 | N86 | sample.cov as a named list: the names are ignored if group.label gives another order | wrong result | **open** | present |  |
 | N104 | fixed covariates of a group are not used as such if the first group has no covariate | wrong result | **open** | present |  |
@@ -169,7 +166,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | L17 | ML scores of a higher-order factor are 0 for every case | wrong result | PR [15](https://github.com/reckak/lavaan/pull/15) | present | U15 |
 | L18 | ML scores of a factor without an observed indicator are 0 | wrong result | PR [15](https://github.com/reckak/lavaan/pull/15) | present | U15 |
 | N7 | EAP scores are not accurate with the default number of nodes | inaccuracy | PR [21](https://github.com/reckak/lavaan/pull/21) | present | U24 |
-| N111 | ordered data, transform = TRUE: the score of a higher-order factor is mostly rounding error of the optimizer | wrong result | PR [15](https://github.com/reckak/lavaan/pull/15) | present | U15 |
+| N111 | ordered data, transform = TRUE: the score of a higher-order factor contains amplified rounding errors of the optimizer | wrong result | PR [7](https://github.com/reckak/lavaan/pull/7) | present | U28 |
 | E6 | EBM and ML scores: a separate optim() for every response pattern | slow | PR [5](https://github.com/reckak/lavaan/pull/5), [7](https://github.com/reckak/lavaan/pull/7) | present | U28 |
 | E7 | EAP scores: all the items are evaluated in every node | slow | PR [5](https://github.com/reckak/lavaan/pull/5), [7](https://github.com/reckak/lavaan/pull/7) | present | U28 |
 
@@ -287,7 +284,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | ID | Problem | Type | Fork | Official | Unit |
 |---|---|---|---|---|---|
 | N57 | a covariate that is dependent at the other level: wrong estimates | wrong result | PR [27](https://github.com/reckak/lavaan/pull/27) | present | U11 |
-| N62 | several groups and fixed.x = FALSE: wrong degrees of freedom | wrong inference | **open** | present | U08 |
+| N62 | several groups and fixed.x = FALSE: wrong degrees of freedom | wrong inference | PR [32](https://github.com/reckak/lavaan/pull/32) | present | U08 |
 | N71 | "satorra.2000" difference test and lavInspect(, "ugamma"): wrong scale | wrong inference | **open** | present |  |
 | N84 | a covariance that lavaan writes in another order is added twice | wrong inference | **open** | present |  |
 | N88 | the saturated model is not estimated precisely with nearly singular data | inaccuracy | **open** | present |  |
@@ -326,13 +323,15 @@ The official version still has these problems. "Unit" is the planned pull reques
 | U04 | L6, L20, L21, L22, N6 |
 | U05 | L10, L13, L14, L15, N17, N26 |
 | U06 | L7, L8 |
+| U07 | N61 |
+| U08 | N62 |
 | U09 | N70 |
 | U10 | N25, N46, N47, N48, N51, N52 |
 | U11 | N57 |
 | U12 | N59, N64, N65, N66 |
 | U13 | L23, L24, L25, L26, L27 |
 | U14 | N1, N2, N9, N12, N14, N15, N21, N32, N33, N42 |
-| U15 | L9, L17, L18, N5, N24, N50, N111 |
+| U15 | L9, L17, L18, N5, N24, N50 |
 | U16 | L16, N3, N4, N16, N60 |
 | U17 | L19, N8, N13, N20, N23, N36, N37, N38, N39, N49 |
 | U18 | N34, N35, N40, N41, N43 |
@@ -340,11 +339,12 @@ The official version still has these problems. "Unit" is the planned pull reques
 | U20 | N19, N30 |
 | U21 | N10, N18, N27, N28, N53 |
 | U22 | N54, N55, N56, N68, N69, N103 |
+| U23 | N63 |
 | U24 | N7 |
 | U25 | L4, L5 |
 | U26 | N58 |
 | U27 | E4, E5 |
-| U28 | E6, E7 |
+| U28 | N111, E6, E7 |
 | U29 | E9, E10 |
 
 ## Index of functions
