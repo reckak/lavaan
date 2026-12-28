@@ -115,6 +115,10 @@ fit_w <- fit_1(within_sat, se = "none")
 max_check(fit_w, Data, 2)
 fit_em <- fit_1(between_sat, optim.method = "em", se = "none")
 max_check(fit_em, Data, 1)
+# the EM algorithm alone, without the last step by nlminb
+fit <- fit_1(between_sat, optim.method = "em", se = "none",
+             em.args = list(nlminb_handoff = FALSE))
+near(fitMeasures(fit, "chisq"), fitMeasures(fit_em, "chisq"), 1e-02)
 fit <- fit_1(between_sat, Mis, missing = "ml", se = "none")
 max_check(fit, Mis, 1)
 fit <- fit_1(paste("group: 1 \n", between_sat, "group: 2 \n", within_sat),
