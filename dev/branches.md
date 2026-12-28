@@ -59,9 +59,12 @@ gh run list --repo reckak/lavaan --workflow check-original.yml
 
 - Only for branches of this repository, not of forks. It has no secrets, and does
   not write to the package cache.
-- The automatic start (`pull_request_target`) needs an Actions policy of the
-  repository that allows this event: GitHub blocks it by default in public
-  repositories. Without it, start the check by hand after every push.
+- It also starts by itself (Ubuntu) when such a pull request is opened, reopened or
+  gets new commits. GitHub blocks the event for this (`pull_request_target`) by
+  default in public repositories. The fork allows it for this file only: a policy in
+  the settings of the repository, Actions, Policies.
+- The result of an automatic start is shown in the pull request; the result of a
+  start by hand is only in the list of runs.
 
 ## Clean up
 
