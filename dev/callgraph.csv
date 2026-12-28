@@ -4332,6 +4332,7 @@ lav_pt_flat,lav_msg_view,call,lav_partable_flat.R,lav_msg.R
 lav_pt_flat,lav_msg_warn,call,lav_partable_flat.R,lav_msg.R
 lav_pt_flat,lav_pt_efa_values,call,lav_partable_flat.R,lav_partable_utils.R
 lav_pt_flat,lav_pt_flat_cov_rv,call,lav_partable_flat.R,lav_partable_flat.R
+lav_pt_flat,lav_pt_flat_key,call,lav_partable_flat.R,lav_partable_flat.R
 lav_pt_flat,lav_pt_vnames,call,lav_partable_flat.R,lav_partable_vnames.R
 lav_pt_from_lm,lav_msg_stop,call,lav_partable_from_lm.R,lav_msg.R
 lav_pt_full,lav_pt_attributes,call,lav_partable_full.R,lav_partable_attributes.R
@@ -4538,6 +4539,8 @@ lav_sam_gamma_add,lav_sam_step1_casewise,call,lav_sam_step1_local.R,lav_sam_step
 lav_sam_gamma_add_jac,lav_mat_bdiag,call,lav_sam_step1_local.R,lav_matrix.R
 lav_sam_gamma_add_jac,lav_mat_vech,call,lav_sam_step1_local.R,lav_matrix.R
 lav_sam_gamma_add_jac,lav_model_set_parameters,call,lav_sam_step1_local.R,lav_model_utils.R
+lav_sam_gamma_cluster,lav_gamma_recipe,call,lav_sam_utils.R,lav_samplestats_gamma_recipe.R
+lav_sam_gamma_cluster,lav_mvn_mi_h1_omega_sw,call,lav_sam_utils.R,lav_mvnorm_missing_h1.R
 lav_sam_gamma_eta_2l,lavTech,call,lav_sam_step1_local.R,00generic.R
 lav_sam_gamma_eta_2l,lav_mat_sym_inverse,call,lav_sam_step1_local.R,lav_matrix.R
 lav_sam_gamma_eta_2l,lav_mat_vech_which_idx,call,lav_sam_step1_local.R,lav_matrix.R
@@ -4567,12 +4570,15 @@ lav_sam_get_cov_ybar,lav_msg_stop,call,lav_sam_utils.R,lav_msg.R
 lav_sam_get_mmlist,lavTech,call,lav_sam_utils.R,00generic.R
 lav_sam_get_mmlist,lav_graph_get_connected_nodes,call,lav_sam_utils.R,lav_graph.R
 lav_sam_get_mmlist,lav_msg_stop,call,lav_sam_utils.R,lav_msg.R
+lav_sam_global_int_idx,lav_pt_block_values,call,lav_sam_step2.R,lav_partable_utils.R
+lav_sam_global_int_idx,lav_sam_lv_mean_nonzero,call,lav_sam_step2.R,lav_sam_utils.R
 lav_sam_global_test,lavTech,call,lav_sam_utils.R,00generic.R
 lav_sam_global_test,lav_gamma_used,call,lav_sam_utils.R,lav_samplestats_gamma.R
 lav_sam_global_test,lav_mat_bdiag,call,lav_sam_utils.R,lav_matrix.R
 lav_sam_global_test,lav_msg_stop,call,lav_sam_utils.R,lav_msg.R
 lav_sam_global_test,lav_msg_warn,call,lav_sam_utils.R,lav_msg.R
 lav_sam_global_test,lav_sam_step1_local_jac,call,lav_sam_utils.R,lav_sam_step1_local.R
+lav_sam_global_test,lav_sam_step2_se_info_inv,call,lav_sam_utils.R,lav_sam_step2_se.R
 lav_sam_global_test,lav_sam_wls_delta,call,lav_sam_utils.R,lav_sam_step2_se.R
 lav_sam_global_test,lav_test_sb,call,lav_sam_utils.R,lav_test_satorra_bentler.R
 lav_sam_hc_fs,lav_model_group_mm_indices,call,lav_vcov_hc.R,lav_model_compute.R
@@ -4628,6 +4634,7 @@ lav_sam_mmlist_merge_con,lav_pt_subset_mm,call,lav_sam_utils.R,lav_partable_subs
 lav_sam_plugin_apply,lav_msg_warn,call,lav_sam_utils.R,lav_msg.R
 lav_sam_plugin_jac_scale,lav_mat_vech,call,lav_sam_utils.R,lav_matrix.R
 lav_sam_step0,lav_msg_stop,call,lav_sam_step0.R,lav_msg.R
+lav_sam_step0,lav_msg_warn,call,lav_sam_step0.R,lav_msg.R
 lav_sam_step0,lav_object_vnames,call,lav_sam_step0.R,lav_partable_vnames.R
 lav_sam_step0,lav_options_default,call,lav_sam_step0.R,lav_options_default.R
 lav_sam_step0,lav_sam_step0_se,call,lav_sam_step0.R,lav_sam_step0.R
@@ -4729,6 +4736,7 @@ lav_sam_step2,lav_pt_complete,call,lav_sam_step2.R,lav_partable_complete.R
 lav_sam_step2,lav_pt_map_id_p1_in_p2,call,lav_sam_step2.R,lav_partable_utils.R
 lav_sam_step2,lav_pt_subset_sm,call,lav_sam_step2.R,lav_partable_subset.R
 lav_sam_step2,lav_pt_vnames,call,lav_sam_step2.R,lav_partable_vnames.R
+lav_sam_step2,lav_sam_global_int_idx,call,lav_sam_step2.R,lav_sam_step2.R
 lav_sam_step2,lav_sam_step2_corrected_test,call,lav_sam_step2.R,lav_sam_step2.R
 lav_sam_step2,lav_verbose,call,lav_sam_step2.R,lav_options_default.R
 lav_sam_step2_corrected_test,lav_msg_warn,call,lav_sam_step2.R,lav_msg.R
@@ -4742,7 +4750,6 @@ lav_sam_step2_se,lav_hc_leverage_flag,call,lav_sam_step2_se.R,lav_vcov_hc.R
 lav_sam_step2_se,lav_hc_npar_struc,call,lav_sam_step2_se.R,lav_vcov_hc.R
 lav_sam_step2_se,lav_hc_weights_all,call,lav_sam_step2_se.R,lav_vcov_hc.R
 lav_sam_step2_se,lav_model_info,call,lav_sam_step2_se.R,lav_model_information.R
-lav_sam_step2_se,lav_model_info_augment_invert,call,lav_sam_step2_se.R,lav_model_information.R
 lav_sam_step2_se,lav_model_meat_robust_sem,call,lav_sam_step2_se.R,lav_model_vcov.R
 lav_sam_step2_se,lav_msg_stop,call,lav_sam_step2_se.R,lav_msg.R
 lav_sam_step2_se,lav_msg_warn,call,lav_sam_step2_se.R,lav_msg.R
@@ -4750,8 +4757,8 @@ lav_sam_step2_se,lav_sam_alpha_n1,call,lav_sam_step2_se.R,lav_sam_utils.R
 lav_sam_step2_se,lav_sam_hc_local,call,lav_sam_step2_se.R,lav_vcov_hc.R
 lav_sam_step2_se,lav_sam_step1_local_jac,call,lav_sam_step2_se.R,lav_sam_step1_local.R
 lav_sam_step2_se,lav_sam_step2_se_hw_v,call,lav_sam_step2_se.R,lav_sam_step2_se.R
+lav_sam_step2_se,lav_sam_step2_se_info_inv,call,lav_sam_step2_se.R,lav_sam_step2_se.R
 lav_sam_step2_se,lav_sam_step2_se_local_caseB,call,lav_sam_step2_se.R,lav_sam_step2_se.R
-lav_sam_step2_se,lav_sam_step2_se_perm,call,lav_sam_step2_se.R,lav_sam_step2_se.R
 lav_sam_step2_se,lav_sam_step2_se_vcov_pa,call,lav_sam_step2_se.R,lav_sam_step2_se.R
 lav_sam_step2_se,lav_sam_step2_se_vcov_pa_robust,call,lav_sam_step2_se.R,lav_sam_step2_se.R
 lav_sam_step2_se,lav_sam_step3_joint,call,lav_sam_step2_se.R,lav_sam_utils.R
@@ -4765,6 +4772,8 @@ lav_sam_step2_se_bootstrap,lav_msg_warn,call,lav_sam_step2_se.R,lav_msg.R
 lav_sam_step2_se_hw_v,lavTech,call,lav_sam_step2_se.R,00generic.R
 lav_sam_step2_se_hw_v,lav_msg_stop,call,lav_sam_step2_se.R,lav_msg.R
 lav_sam_step2_se_hw_v,lav_sc,call,lav_sam_step2_se.R,lav_scores.R
+lav_sam_step2_se_info_inv,lav_model_info_augment_invert,call,lav_sam_step2_se.R,lav_model_information.R
+lav_sam_step2_se_info_inv,lav_sam_step2_se_perm,call,lav_sam_step2_se.R,lav_sam_step2_se.R
 lav_sam_step2_se_local_caseB,lav_model_nvcov_robust_sem,call,lav_sam_step2_se.R,lav_model_vcov.R
 lav_sam_step2_se_local_caseB,lav_msg_stop,call,lav_sam_step2_se.R,lav_msg.R
 lav_sam_step2_se_local_caseB,lav_sam_wls_delta,call,lav_sam_step2_se.R,lav_sam_step2_se.R
@@ -5461,6 +5470,10 @@ lav_step01_ovnames_grouporder,lav_msg_warn,call,lav_lavaan_step01_ovnames.R,lav_
 lav_step01_ovnames_grouporder,lav_pt_group_values,call,lav_lavaan_step01_ovnames.R,lav_partable_utils.R
 lav_step01_ovnames_grouporder,lav_pt_reorder_groups,call,lav_lavaan_step01_ovnames.R,lav_partable_utils.R
 lav_step01_ovnames_grouporder,lav_syntax_reorder_groups,call,lav_lavaan_step01_ovnames.R,lav_syntax.R
+lav_step01_ovnames_groupstats,lav_msg_stop,call,lav_lavaan_step01_ovnames.R,lav_msg.R
+lav_step01_ovnames_groupstats,lav_msg_view,call,lav_lavaan_step01_ovnames.R,lav_msg.R
+lav_step01_ovnames_groupstats,lav_msg_warn,call,lav_lavaan_step01_ovnames.R,lav_msg.R
+lav_step01_ovnames_groupstats,lav_step01_ovnames_reorder,call,lav_lavaan_step01_ovnames.R,lav_lavaan_step01_ovnames.R
 lav_step01_ovnames_initflat,lavParseModelString,call,lav_lavaan_step01_ovnames.R,lav_syntax.R
 lav_step01_ovnames_initflat,lav_msg_stop,call,lav_lavaan_step01_ovnames.R,lav_msg.R
 lav_step01_ovnames_initflat,lav_msg_view,call,lav_lavaan_step01_ovnames.R,lav_msg.R
@@ -6078,6 +6091,7 @@ lavaan,lav_step01_ovnames_condx,call,xxx_lavaan.R,lav_lavaan_step01_ovnames.R
 lavaan,lav_step01_ovnames_group,call,xxx_lavaan.R,lav_lavaan_step01_ovnames.R
 lavaan,lav_step01_ovnames_grouplabel,call,xxx_lavaan.R,lav_lavaan_step01_ovnames.R
 lavaan,lav_step01_ovnames_grouporder,call,xxx_lavaan.R,lav_lavaan_step01_ovnames.R
+lavaan,lav_step01_ovnames_groupstats,call,xxx_lavaan.R,lav_lavaan_step01_ovnames.R
 lavaan,lav_step01_ovnames_initflat,call,xxx_lavaan.R,lav_lavaan_step01_ovnames.R
 lavaan,lav_step01_ovnames_namesl,call,xxx_lavaan.R,lav_lavaan_step01_ovnames.R
 lavaan,lav_step01_ovnames_ordered,call,xxx_lavaan.R,lav_lavaan_step01_ovnames.R
@@ -6106,6 +6120,7 @@ lavaan,lav_warn,call,xxx_lavaan.R,lav_options_default.R
 lavaanList,lavInspect,call,xxx_lavaanList.R,00generic.R
 lavaanList,lavParameterEstimates,call,xxx_lavaanList.R,lav_object_methods.R
 lavaanList,lav_adapt_func,call,xxx_lavaanList.R,lav_utils.R
+lavaanList,lav_lavaanlist_group_values,call,xxx_lavaanList.R,xxx_lavaanList.R
 lavaanList,lav_msg_stop,call,xxx_lavaanList.R,lav_msg.R
 lavaanList,lavaan,name,xxx_lavaanList.R,xxx_lavaan.R
 lavaanList,sam,name,xxx_lavaanList.R,xxx_sam.R
@@ -6214,8 +6229,10 @@ sam,lav_pt_vnames,call,xxx_sam.R,lav_partable_vnames.R
 sam,lav_sam_condx_perm_idx,call,xxx_sam.R,lav_sam_utils.R
 sam,lav_sam_corrected_test_flag,call,xxx_sam.R,lav_sam_step2.R
 sam,lav_sam_gamma_add,call,xxx_sam.R,lav_sam_step1_local.R
+sam,lav_sam_gamma_cluster,call,xxx_sam.R,lav_sam_utils.R
 sam,lav_sam_gamma_eta_2l,call,xxx_sam.R,lav_sam_step1_local.R
 sam,lav_sam_gamma_eta_g,call,xxx_sam.R,lav_sam_step1_local.R
+sam,lav_sam_gamma_eta_nobs,call,xxx_sam.R,lav_sam_step2.R
 sam,lav_sam_gamma_eta_pml,call,xxx_sam.R,lav_sam_step1_local.R
 sam,lav_sam_get_cov_ybar,call,xxx_sam.R,lav_sam_utils.R
 sam,lav_sam_global_test,call,xxx_sam.R,lav_sam_utils.R
