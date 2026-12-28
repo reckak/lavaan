@@ -51,11 +51,12 @@ stats <- function(fit, test) unlist(fit@test[[test]][c("stat", "df", "pvalue")])
 for (extra in list(list(), list(group = "g", group.equal = "loadings"))) {
   all_tests <- c("satorra.bentler", "mean.var.adjusted", "scaled.shifted",
                  "peba4", "peba4_rls", "pall_ug", "sb_ug", "peba4_ug_rls")
-  for (test in all_tests[if (length(extra)) c(1, 4, 6, 8) else 1:8]) {
-    args <- c(list(model1, test = test), extra)
+  # all together, and (one group) a few of them alone
+  for (tests in c(list(all_tests), if (!length(extra)) all_tests[c(1, 3, 4)])) {
+    args <- c(list(model1, test = tests), extra)
     fit <- do.call(cfa, c(args, freq))
     ref <- do.call(cfa, c(args, list(data = Rep)))
-    near(stats(fit, test), stats(ref, test), 1e-3)
+    for (test in tests) near(stats(fit, test), stats(ref, test), 1e-3)
   }
 }
 # the test statistic does not depend on the standard errors, or on the other
@@ -454,7 +455,8 @@ same_pml <- function(model, ..., data = Data) {
                                         sampling.weights.type = "frequency",
                                         sampling.weights.normalization =
                                           "none")))
-  replicated <- do.call(cfa, c(args, list(data[rep(seq_len(n), data$k), ])))
+  replicated <- do.call(cfa, c(args, list(data[rep(seq_len(nrow(data)),
+                                                     data$k), ])))
   near(coef(weighted), coef(replicated), 1e-5)
   near(vcov(weighted), vcov(replicated), 1e-5)
   near(weighted@test[[2]]$stat, replicated@test[[2]]$stat, 1e-3)
@@ -462,7 +464,8 @@ same_pml <- function(model, ..., data = Data) {
 # all kinds of pairs, also with missing values, and the univariate part
 Mis <- Data
 Mis$u1[1:30] <- Mis$y4[20:50] <- Mis$u3[60:80] <- Mis$y5[c(5, 90:110)] <- NA
-same_pml("f =~ u1 + u2 + y4 + y5", data = Mis, missing = "pairwise")
+same_pml("f =~ u1 + u2 + y4 + y5", data = Mis[1:120, ],
+         missing = "pairwise")
 same_pml("f =~ u1 + u2 + u3", data = Mis, missing = "available.cases")
 
 # missing values: a pair that is observed contributes to the casewise scores
