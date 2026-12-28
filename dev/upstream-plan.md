@@ -58,7 +58,7 @@ those that the fork changed.
 | [U25](#u25-lavpredictmethod--ml-ordered-data-infinite-scores) | lavPredict(method = "ML"), ordered data: infinite scores | L4, L5, N22 | an answer to the question; U28 | waits for the user (question first) |
 | [U26](#u26-lavpredicttransform--true) | lavPredict(transform = TRUE) | N58 | an answer to the question; U13, U16 | waits for the user (question first) |
 | [U27](#u27-speed-missing--ml) | speed: missing = "ml" | E4, E5 | U02 | ready to be prepared |
-| [U28](#u28-speed-factor-scores-for-ordered-data) | speed: factor scores for ordered data | E6, E7, L1, L3, L6, L12, N111 | none | draft in the fork, waits for the user |
+| [U28](#u28-speed-factor-scores-for-ordered-data) | speed: factor scores for ordered data | E6, E7, L1, L3, L6, L12, N111, N120, N121 | none | draft in the fork, waits for the user |
 | [U29](#u29-speed-modindices) | speed: modindices() | E9, E10 | none | ready to be prepared |
 
 The findings N71 to N90, N104 to N110 and N112 are still open in the fork and
@@ -735,21 +735,22 @@ Draft:
 `lavPredict()` calls `optim()` for every response pattern, and evaluates all
 the items in every node for EAP scores.
 
-- **Findings:** E6, E7, L1, L3, L6, L12, N111
+- **Findings:** E6, E7, L1, L3, L6, L12, N111, N120, N121
 - **Example:** `dev/repro/E6.R`
 - **Commits:** 1. `optim_method = "newton"` for all patterns at once, and a clear
   message for an unknown method; 2. EAP scores; 3. residual covariances, pairs;
   4. residual covariances, three or more ordered items; 5. `parallel=`
 - **Files:** R/lav_predict.R, man/lavPredict.Rd
-- **Size:** about 930 lines
+- **Size:** about 1000 lines, and a script with tests
 - **Needs:** none
 - **Source in the fork:** pull requests 5, 7, 10, 13
 - **State:** draft in the fork: pull request 37, branch
   `upstream-u28-newton`. Its target is `original`: only for a review,
   never merge it
 - **Note:** The maintainer has seen the first version of the five commits and wants
-  a pull request. The draft addresses the remarks. The default
-  stays "bfgs"; the accuracy of the EAP scores (U24) and infinite ML scores (U25)
+  a pull request. The draft addresses the remarks. The commits
+  after 5/5 are corrections after a review: put them into the five commits before
+  it is sent. The default stays "bfgs"; the accuracy of the EAP scores (U24) and infinite ML scores (U25)
   are not a part of it.
 
 The description is in the draft pull request.

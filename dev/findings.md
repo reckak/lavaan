@@ -13,18 +13,18 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 
 | Type | Open | Fixed | Fixed in the fork only |
 |---|---|---|---|
-| wrong result | 9 | 64 | 60 |
+| wrong result | 11 | 64 | 60 |
 | wrong inference | 9 | 7 | 5 |
 | crash | 6 | 22 | 19 |
 | unclear message | 1 | 13 | 10 |
 | inaccuracy | 3 | 3 | 2 |
 | slow | 0 | 10 | 6 |
-| **Total** | 28 | 119 | 102 |
+| **Total** | 30 | 119 | 102 |
 
 | Official version | Findings |
 |---|---|
 | present | 130 |
-| absent | 4 |
+| absent | 6 |
 | fixed | 13 |
 | unverified | 0 |
 
@@ -44,6 +44,8 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N89 | wrong result | two levels | a saturated level is fixed at the h1 values, which is not the maximum of the likelihood | a chi-square of 199.96 instead of 197.90, without a warning | present |
 | N104 | wrong result | groups | fixed covariates of a group are not used as such if the first group has no covariate | the log-likelihood (AIC, BIC) depends on the order of the groups: -1572.2 or -1338.6; with conditional.x = TRUE an error | present |
 | N112 | wrong result | lavPredict: ordered data | BFGS and nlminb, ordered items with residual covariances: the objective function is still flat for extremely improbable answers | a score of exactly 0 with the prior standard error, without a warning; for example 0 instead of 2.11 | present |
+| N120 | wrong result | lavPredict: ordered data | optim_method = "newton", three or more ordered items with residual covariances: the simulated probability of extremely improbable answers is zero | the case is left to BFGS without a warning, and BFGS is wrong (N112): 1.69 instead of 1.18 | absent |
+| N121 | wrong result | lavPredict: ordered data | optim_method = "newton": the criterion for convergence depends on the units of the factor | 1.80 instead of 1.91 SD for a factor variance of 1e-10 | absent |
 | N71 | wrong inference | two levels | "satorra.2000" difference test and lavInspect(, "ugamma"): wrong scale | a difference test of 25.9 instead of about 304, without a warning | present |
 | N76 | wrong inference | weights and clusters | the tests "peba4" and "..._ug" with frequency weights | 36.2 instead of 39.1 (replicated rows); "_ug" 36.8 instead of 38.4 | present |
 | N77 | wrong inference | weights and clusters | MLR with sampling weights and likelihood = "wishart": wrong scaling factor | 0.60 instead of about 0.54, so the scaled chi-square is about 10% too small | present |
@@ -169,6 +171,8 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N7 | EAP scores are not accurate with the default number of nodes | inaccuracy | PR [21](https://github.com/reckak/lavaan/pull/21) | present | U24 |
 | N111 | ordered data, transform = TRUE: the score of a higher-order factor contains amplified rounding errors of the optimizer | wrong result | PR [7](https://github.com/reckak/lavaan/pull/7) | present | U28 |
 | N112 | BFGS and nlminb, ordered items with residual covariances: the objective function is still flat for extremely improbable answers | wrong result | **open** | present |  |
+| N120 | optim_method = "newton", three or more ordered items with residual covariances: the simulated probability of extremely improbable answers is zero | wrong result | **open** | absent | U28 |
+| N121 | optim_method = "newton": the criterion for convergence depends on the units of the factor | wrong result | **open** | absent | U28 |
 | E6 | EBM and ML scores: a separate optim() for every response pattern | slow | PR [5](https://github.com/reckak/lavaan/pull/5), [7](https://github.com/reckak/lavaan/pull/7) | present | U28 |
 | E7 | EAP scores: all the items are evaluated in every node | slow | PR [5](https://github.com/reckak/lavaan/pull/5), [7](https://github.com/reckak/lavaan/pull/7) | present | U28 |
 
@@ -415,11 +419,11 @@ The official version still has these problems. "Unit" is the planned pull reques
 | `lav_pml_plrt()` | N90 |
 | `lav_predict_batch_block()` | L1 |
 | `lav_predict_batch_eap()` | N7 |
-| `lav_predict_batch_ghk()` | L3 |
-| `lav_predict_batch_newton()` | L1, L9 |
+| `lav_predict_batch_ghk()` | L3, N120 |
+| `lav_predict_batch_newton()` | L1, L9, N121 |
 | `lav_predict_batch_parallel()` | L12 |
 | `lav_predict_batch_rect2()` | L1 |
-| `lav_predict_eta_ebm_ml()` | L4, L5, L6, L7, L9, L17, L18, L24, L26, N30, N58, N111, E6, E7 |
+| `lav_predict_eta_ebm_ml()` | L4, L5, L6, L7, L9, L17, L18, L24, L26, N30, N58, N111, N120, E6, E7 |
 | `lav_predict_eta_normal()` | L10, L13, L16, L24, L25, N3, N5, N24, N34, N41, N43, N50, N58, N60, N110 |
 | `lav_predict_eta_user()` | L22 |
 | `lav_predict_fy()` | N2, N15, N19 |
