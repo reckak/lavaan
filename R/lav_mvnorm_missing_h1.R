@@ -369,6 +369,36 @@ lav_mvn_mi_h1_est_moments_chol <- function(lavdata = NULL,
               Mu = fit@implied$mean[[1]],
               fx = fit@optim$fx)
 
+  # is this the maximum of the loglikelihood? The loadings of the pairs with
+  # zero coverage are fixed to zero: this chooses a covariance that is not
+  # identified, but it is a restriction if the other covariances exclude this
+  # choice (strongly related variables); or nlminb() stopped too early. The EM
+  # algorithm always increases the loglikelihood (it only leaves these
+  # covariances at an arbitrary value), so we use its estimates if they are
+  # better, in terms of the chi-square
+  current_warn <- lav_warn()
+  if (lav_warn(FALSE)) on.exit(lav_warn(current_warn), TRUE)
+  em <- try(lav_mvn_mi_h1_est_moments(
+    y = lavdata@X[[1]], mp = lavdata@Mp[[1]],
+    yp = lavsamplestats@missing[[1]], wt = lavdata@weights[[1]],
+    max_iter = lavoptions$em.h1.args$max_iter, tol = lavoptions$em.h1.args$tol,
+    non_pd_action = "none",
+    acceleration = lavoptions$em.h1.args$acceleration
+  ), silent = TRUE)
+  lav_warn(current_warn)
+  if (!inherits(em, "try-error")) {
+    logl <- vapply(list(out, em), function(x) {
+      lav_mvn_mi_loglik_samp(
+        yp = lavsamplestats@missing[[1]], mu = x$Mu, sigma_1 = x$Sigma
+      )
+    }, 0)
+    if (is.finite(logl[2]) &&
+        (!is.finite(logl[1]) || 2 * (logl[2] - logl[1]) > 1e-03)) {
+      # (fx: as the objective function of lavaan())
+      out <- list(Sigma = em$Sigma, Mu = as.numeric(em$Mu), fx = em$fx / 2)
+    }
+  }
+
   out
 }
 
