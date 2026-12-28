@@ -69,6 +69,44 @@ lav_samp_select_group <- function(lavsamplestats = NULL, g = 1L) {
   lavsamplestats
 }
 
+# helper: conditional.x = TRUE, but some of the groups have no covariates: the
+# moments given zero covariates are the usual moments
+lav_samp_condx_no_x <- function(lavsamplestats = NULL, ov_names_x = NULL,
+                                x = NULL, mp = NULL, wt = NULL) {
+  nexo <- lengths(ov_names_x)
+  if (all(nexo == 0L)) {
+    return(lavsamplestats)
+  }
+  for (g in which(nexo == 0L)) {
+    slopes <- matrix(0, NCOL(lavsamplestats@cov[[g]]), 0L)
+    # ([g]: some of them can be NULL)
+    lavsamplestats@res.cov[g] <- lavsamplestats@cov[g]
+    lavsamplestats@res.var[g] <- lavsamplestats@var[g]
+    lavsamplestats@res.int[g] <- lavsamplestats@mean[g]
+    lavsamplestats@res.th[g] <- lavsamplestats@th[g]
+    lavsamplestats@res.icov[g] <- lavsamplestats@icov[g]
+    lavsamplestats@res.cov.log.det[g] <- lavsamplestats@cov.log.det[g]
+    lavsamplestats@res.slopes[[g]] <- slopes
+    lavsamplestats@cov.x[[g]] <- matrix(0, 0L, 0L)
+    lavsamplestats@mean.x[[g]] <- numeric(0L)
+    if (!is.null(lavsamplestats@missing[[g]])) {
+      lavsamplestats@missing[[g]] <- lav_samp_mi_patterns_res(
+        y = x[[g]], exo = matrix(0, nrow(x[[g]]), 0L),
+        mp = mp[[g]], wt = wt[[g]]
+      )
+    }
+    if (!is.null(lavsamplestats@missing.h1[[g]])) {
+      h1 <- lavsamplestats@missing.h1[[g]]
+      h1$res.cov <- h1$sigma
+      h1$res.int <- h1$mu
+      h1$res.slopes <- slopes
+      lavsamplestats@missing.h1[[g]] <- h1
+    }
+  }
+
+  lavsamplestats
+}
+
 # helper: weighted sample mean and covariance matrix, allowing for missing
 # values (pairwise deletion). Without missing values, this is identical to
 # stats::cov.wt(y, wt = wt, method = "ML"). With missing values, the (j,k)
@@ -358,7 +396,9 @@ lav_samp_from_data <- function(lavdata = NULL,        # nolint start
       }
     }
 
-    # exogenous x?
+    # exogenous x? (perhaps not in every group)
+    conditional_x <- lavoptions$conditional.x
+    fixed_x <- lavoptions$fixed.x
     nexo <- length(ov_names_x[[g]])
     if (nexo) {
       stopifnot(nexo == NCOL(exo[[g]]))
@@ -1129,7 +1169,7 @@ lav_samp_from_data <- function(lavdata = NULL,        # nolint start
     }
 
     # fill in the other slots
-    if (!is.null(exo[[g]])) {
+    if (!is.null(exo[[g]]) && nexo > 0L) {
       if (!is.null(wt[[g]])) {
         if (!is.null(missing_h1[[g]]) && !conditional_x) {
           # weighted EM moments (missing = "ml"/"two.stage"): the x-part
@@ -1461,8 +1501,10 @@ lav_samp_from_data <- function(lavdata = NULL,        # nolint start
       # SEs/tests, lavInspect), it is built on demand in
       # lav_model_h1_information. Only the variants below still
       # pre-compute it here.
+      # (conditional.x: also for the groups without covariates)
       gls_v_lazy <- (estimator == "GLS" && !correlation &&
-        !conditional_x && !group_w_free && missing == "listwise")
+        !(lavoptions$conditional.x && length(unlist(ov_names_x)) > 0L) &&
+        !group_w_free && missing == "listwise")
       if ((estimator == "GLS" && !gls_v_lazy) ||
         (estimator == "DLS" && dls_gamma_nt == "sample" &&
           dls_a == 1.0)) {
@@ -1684,6 +1726,12 @@ lav_samp_from_data <- function(lavdata = NULL,        # nolint start
     lav_msg_warn(gettextf(
       "%s bivariate tables have empty cells; to see them, use:
       lavInspect(fit, \"zero.cell.tables\")", nempty)
+    )
+  }
+
+  if (lavoptions$conditional.x && nlevels == 1L) {
+    lav_sample_stats <- lav_samp_condx_no_x(lav_sample_stats, ov_names_x,
+      x = x, mp = mp, wt = wt
     )
   }
 
@@ -2028,8 +2076,12 @@ lav_samp_from_moments <- function(sample_cov = NULL,
   nobs <- as.list(as.integer(sample_nobs))
 
 
+  conditional_x_all <- conditional_x
+  fixed_x_all <- fixed_x
   for (g in 1:ngroups) {
-    # exogenous x?
+    # exogenous x? (perhaps not in every group)
+    conditional_x <- conditional_x_all
+    fixed_x <- fixed_x_all
     nexo <- length(ov_names_x[[g]])
     if (nexo) {
       # two cases: ov.names contains 'x' variables, or not
@@ -2448,7 +2500,7 @@ lav_samp_from_moments <- function(sample_cov = NULL,
       # the on-demand build in lav_model_h1_information preserves that
       # (it checks lavdata@data.type)
       gls_v_lazy <- (estimator == "GLS" && !correlation &&
-        !conditional_x && !group_w_free)
+        !conditional_x_all && !group_w_free)
       if (estimator == "GLS" && !gls_v_lazy) {
         # FIXME: in <0.5-21, we had
         # V11 <- icov[[g]]
@@ -2612,6 +2664,10 @@ lav_samp_from_moments <- function(sample_cov = NULL,
     missing.h1 = missing_h1,
     zero.cell.tables = zero_cell_tables
   )
+
+  if (conditional_x_all) {
+    lav_sample_stats <- lav_samp_condx_no_x(lav_sample_stats, ov_names_x)
+  }
 
   lav_sample_stats
 }

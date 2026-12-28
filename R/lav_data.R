@@ -1107,6 +1107,11 @@ lav_data_full <- function(data = NULL, # data.frame
   # columns of x and exo that are standardized (if std.ov)
   std_x_idx <- std_exo_idx <- vector("list", length = ngroups)
 
+  # conditional.x = TRUE (one level): the covariates are not in ov_names
+  conditional_x <- nlevels == 1L && any(vapply(seq_len(ngroups), function(g) {
+    !all(ov_names_x[[g]] %in% ov_names[[g]])
+  }, NA))
+
   # collect information per upper-level group
   # datam <- data.matrix(data) # YR: not yet, this breaks the stuart package!
   for (g in 1:ngroups) {
@@ -1277,6 +1282,9 @@ lav_data_full <- function(data = NULL, # data.frame
     if (length(exo_idx) > 0L) {
       exo[[g]] <- data.matrix(data[case_idx[[g]], exo_idx, drop = FALSE])
       dimnames(exo[[g]]) <- NULL
+    } else if (conditional_x) {
+      # the covariates of the other groups are not in x: zero covariates
+      exo[[g]] <- matrix(0, nrow(x[[g]]), 0L)
     } else {
       exo[g] <- list(NULL)
     }
