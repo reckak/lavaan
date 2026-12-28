@@ -757,7 +757,8 @@ the items in every node for EAP scores.
 - **Commits:** 1. `optim_method = "newton"` for all patterns at once, and a clear
   message for an unknown method; 2. EAP scores; 3. residual covariances, pairs;
   4. residual covariances, three or more ordered items; 5. `parallel=`
-- **Files:** R/lav_predict.R, man/lavPredict.Rd
+- **Files:** R/lav_predict.R, the new file `lav_predict_newton.R` in `R/`,
+  man/lavPredict.Rd
 - **Size:** about 1000 lines, and a script with tests
 - **Needs:** none
 - **Source in the fork:** pull requests 5, 7, 10, 13
