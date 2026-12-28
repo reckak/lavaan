@@ -21,9 +21,9 @@ official version moves.
 
 | File | Cases | Quick | What is checked |
 |---|---|---|---|
-| [cases.R](cases.R) | 219 fitted models: 23 one-level and 10 two-level models with 49 settings (estimators, missing values, weights, clusters, covariates, groups) | 102 | all outputs are the same in two versions |
+| [cases.R](cases.R) | 219 fitted models: 23 one-level and 10 two-level models with 49 settings (estimators, missing values, weights, clusters, covariates, groups) | 99 | all outputs are the same in two versions |
 | [scores.R](scores.R) | 372 models with known parameters for `lavPredict()`: a grid of structures and types of items, awkward parameters, random models | 25 | the scores (EBM, ML, EAP) are the same; the EBM scores of eight cases are those of [reference.R](reference.R) |
-| [rules.R](rules.R) | 91 checks with an independent computation or a rule | 34 | the result is right |
+| [rules.R](rules.R) | 91 checks with an independent computation or a rule | 33 | the result is right |
 | `../repro/` | 136 examples of known bugs | 0 | the bug does not show |
 
 [data.R](data.R) simulates the data, and [outputs.R](outputs.R) collects the

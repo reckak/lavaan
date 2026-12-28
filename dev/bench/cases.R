@@ -207,8 +207,8 @@ case_table <- c(
   "two | ML* MLR* WLS | two",
   "two | FIML* | two_missing",
   "two | WLSMV* | two",
-  "two_x | ML* MLR* condx* condxR randomx* | two",
-  "two_x | FIML* | two_missing",
+  "two_x | ML* MLR* condx* condxR randomx | two",
+  "two_x | FIML | two_missing",
   "two_x | WLSMV | two",
   "two_both | ML* condx* condxR randomx MLR | two",
   "two_both | FIML | two_missing",
@@ -220,7 +220,7 @@ case_table <- c(
   "two two_saturated | ML | two_singular",
   "two_groups | groups:ML* groups:MLR | two",
   "two_groups_x | groups:ML* groups:randomx* groups:condx | two",
-  "two_groups_x | groups:FIML* | two_missing"
+  "two_groups_x | groups:FIML | two_missing"
 )
 
 group_options <- list(

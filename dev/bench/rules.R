@@ -633,7 +633,7 @@ rule_cases <- function() {
   add("groups.WLSMV", FALSE, "rule_groups", u[["cfa1b"]], "one",
       ordered = paste0("u", 1:5), test = "standard")
   add("groups.composite", FALSE, "rule_groups", one[["composite"]], "one")
-  add("groups.two", TRUE, "rule_groups", two[["two_x"]], "two",
+  add("groups.two", FALSE, "rule_groups", two[["two_x"]], "two",
       cluster = "id")
   add("groups.two.condx", FALSE, "rule_groups", two[["two_x"]], "two",
       cluster = "id", conditional.x = TRUE)
