@@ -2,6 +2,8 @@
 # covariances. If the probability of a pair of answers is below 1e-308 at the
 # start values, the log is replaced by a constant: the objective is flat, and
 # the score is exactly 0. (L2 is the same problem for less extreme answers.)
+# The same happens if the four cdf values cancel, so that the difference is
+# negative.
 
 items <- paste0("y", 1:4)
 set.seed(1)

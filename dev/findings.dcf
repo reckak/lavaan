@@ -34,7 +34,7 @@ Fork-Commit: f0e184d8
 Upstream: fixed
 Upstream-Checked: d9384df1 (2026-12-28), example
 Upstream-Fix: same: taken over from the official commit cb40df12
-Note: not for pairs below 1e-308 and blocks of three or more ordered items: N112
+Note: some extremely small probabilities of pairs and larger blocks remain: N112
 
 ID: L3
 Title: optim_method = "newton": approximate gradient for three or more
@@ -2191,9 +2191,9 @@ Area: lavPredict: ordered data
 Functions: lav_predict_theta_block_logp, lav_predict_ghk_prob
 Impact: a score of exactly 0 with the prior standard error, without a warning; for
   example 0 instead of 2.11
-Trigger: optim_method = "bfgs" or "nlminb"; the probability of a pair is below
-  1e-308 at the start values (residual SD of 0.05 to 0.2), or below 2e-16 for three
-  or more items
+Trigger: optim_method = "bfgs" or "nlminb"; at the start values, the probability of a
+  pair is below 1e-308, or the four cdf values cancel (for example with bounds at 7.5
+  SDs), or the probability of three or more items is below 2e-16
 Repro: dev/repro/N112.R
 Fork: open
 Upstream: present
