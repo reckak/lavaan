@@ -239,7 +239,9 @@ lav_sam_step2 <- function(step1 = NULL, fit = NULL,
       pts$group <- pts$block
       nobs_1 <- fit@Data@Lp[[1]]$nclusters
     } else {
-      nobs_1 <- fit@Data@nobs
+      # (with sampling weights: the sum of the weights; the sample sizes of
+      #  a fit without raw data are integers, see lav_sam_gamma_eta_nobs())
+      nobs_1 <- lapply(fit@SampleStats@nobs, round)
     }
 
     reg_idx <- attr(pts, "idx")
@@ -584,6 +586,22 @@ lav_sam_global_int_idx <- function(fit = NULL, pt_1 = NULL,
   }
 
   sort.int(out)
+}
+
+# sampling weights: the sum of the weights is not always an integer, but the
+# sample size of the structural fit is. Rescale Gamma.eta, so that
+# Gamma.eta / nobs is the covariance matrix of the latent moments
+lav_sam_gamma_eta_nobs <- function(gamma_eta = NULL, fit = NULL) {
+  if (length(fit@Data@sampling.weights) == 0L) {
+    return(gamma_eta)
+  }
+  for (g in seq_along(gamma_eta)) {
+    nobs <- fit@SampleStats@nobs[[g]]
+    if (!is.null(gamma_eta[[g]])) {
+      gamma_eta[[g]] <- gamma_eta[[g]] * (round(nobs) / nobs)
+    }
+  }
+  gamma_eta
 }
 
 # the Satorra-Bentler family of structural tests a local SAM model can

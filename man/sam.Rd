@@ -69,7 +69,12 @@ sam(model = NULL, data = NULL, aux = NULL, cmd = "sem", se = "default",
     \code{se = "twostep"} is automatically replaced by
     \code{se = "twostep.robust"}, and the standard errors (also for
     \code{se = "local"} and \code{se = "bootstrap"}, which resamples whole
-    clusters) account for the clustering. If
+    clusters) account for the clustering. The same replacement is made
+    with sampling weights (\code{sampling_weights}): \code{se = "local"},
+    \code{"twostep.robust"} and \code{"twostep.huber.white"} account for the
+    variability of the weights, but \code{"standard"}, \code{"naive"} and
+    \code{"local.nt"} do not (a warning is given). Sampling weights are not
+    available (yet) in combination with latent interaction terms. If
     \code{sam_method = "fsr"} (naive factor score regression),
     \code{se = "twostep"} is also replaced by \code{se = "twostep.robust"}
     (if the raw data are available): the classic two-step correction is

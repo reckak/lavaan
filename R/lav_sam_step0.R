@@ -63,7 +63,12 @@ lav_sam_step0 <- function(cmd = "sem", model = NULL, data = NULL,
     multilevel_flag <-
       length(unique(flat_model$level[flat_model$level > 0L])) > 1L
   }
-  if (se == "twostep" && !multilevel_flag && !is.null(dotdotdot$cluster)) {
+  # clusters, or sampling weights: the classic twostep correction is not valid
+  cluster_flag <- !is.null(dotdotdot$cluster)
+  weights_flag <- !is.null(dotdotdot$sampling.weights) ||
+    !is.null(dotdotdot$sampling_weights)
+  if (se == "twostep" && !multilevel_flag &&
+      (cluster_flag || weights_flag)) {
     se <- "twostep.robust"
   }
 
@@ -104,8 +109,9 @@ lav_sam_step0 <- function(cmd = "sem", model = NULL, data = NULL,
       # (do not overwrite a user-supplied NACOV: needed if only summary
       #  statistics are available; sam() has normalized its name to 'nacov')
       # (and no raw data, no Gamma: sam() will complain later on)
+      # (clusters and sampling weights: see lav_sam_gamma_cluster())
       if (is.null(dotdotdot0$NACOV) && is.null(dotdotdot0$nacov) &&
-          !is.null(data)) {
+          !is.null(data) && !(cluster_flag && weights_flag)) {
         dotdotdot0$NACOV <- TRUE
       }
       if (!is.null(dotdotdot0$NACOV) || !is.null(dotdotdot0$nacov)) {
@@ -234,11 +240,13 @@ lav_sam_step0 <- function(cmd = "sem", model = NULL, data = NULL,
 # is called again with a stored sam object (and perhaps a new se= argument)
 lav_sam_step0_se <- function(fit = NULL, se = "twostep",
                              sam_method = "local") {
-  # single-level clustered data: the classic twostep correction is not
-  # robust to clustering (see lav_sam_step0(), where this switch is needed
+  # single-level clustered data, or sampling weights: the classic twostep
+  # correction is not robust to clustering, and ignores the variability of
+  # the weights (see lav_sam_step0(), where this switch is needed
   # before the model is processed; repeated here for the re-entry case)
   if (se == "twostep" && fit@Data@nlevels == 1L &&
-      length(fit@Data@cluster) > 0L) {
+      (length(fit@Data@cluster) > 0L ||
+       length(fit@Data@sampling.weights) > 0L)) {
     se <- "twostep.robust"
   }
 
