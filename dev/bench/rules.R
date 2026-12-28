@@ -328,17 +328,19 @@ rule_order <- function(model, data, ...) {
 }
 
 # without equal parameters, several groups are the same as separate models
+# (model: one for both groups, or one for each group)
 rule_groups <- function(model, data, labels = c("b", "a"), ...) {
   d <- bench_data(data)
-  joint <- if (grepl("level:", model)) {
+  joint <- if (length(model) > 1 || grepl("level:", model)) {
     paste("group:", labels, "\n", model, collapse = "\n")
   } else {
     model
   }
   a <- quiet_fit(joint, d, group = "g", group.label = labels,
                  meanstructure = TRUE, ...)
-  s <- lapply(labels, function(g) {
-    quiet_fit(model, d[d$g == g, ], meanstructure = TRUE, ...)
+  model <- rep_len(model, 2)
+  s <- lapply(1:2, function(i) {
+    quiet_fit(model[i], d[d$g == labels[i], ], meanstructure = TRUE, ...)
   })
   values <- function(what) {
     unlist(lapply(1:2, function(g) {
@@ -362,6 +364,62 @@ rule_groups <- function(model, data, labels = c("b", "a"), ...) {
        `chi-square` = check(apart(chisq(a), chisq(s[[1]]) + chisq(s[[2]])),
                             1e-3),
        scores = check(apart_scores, 1e-2))
+}
+
+# "group: label": neither the order of the blocks nor that of the groups in the
+# data matters (the parameters are named by the labels)
+rule_labels <- function(blocks, data, ...) {
+  d <- bench_data(data)
+  values <- function(order, first) {
+    fit <- quiet_fit(paste("group:", order, "\n", blocks[order],
+                           collapse = "\n"),
+                     d[order(d$g != first), ], group = "g", ...)
+    p <- parameterEstimates(fit)
+    label <- p$group
+    if (is.numeric(label)) label <- lavInspect(fit, "group.label")[label]
+    p$group <- label
+    list(est = stats::setNames(p$est, row_names(p)),
+         chisq = chisq(fit))
+  }
+  want <- values(names(blocks), names(blocks)[1])
+  got <- values(rev(names(blocks)), names(blocks)[1])
+  also <- values(names(blocks), names(blocks)[2])
+  list(`order of the blocks` = check(c(apart(got$est, want$est),
+                                       apart(got$chisq, want$chisq)), 1e-3),
+       `order of the data` = check(c(apart(also$est, want$est),
+                                     apart(also$chisq, want$chisq)), 1e-3))
+}
+row_names <- function(p) {
+  level <- if (is.null(p$level)) 1 else p$level
+  make.unique(paste0(p$lhs, p$op, p$rhs, ".", p$group, ".", level))
+}
+
+# the chi-square of a single level is a likelihood ratio statistic: the other
+# level is saturated ('names': the variables of the two levels)
+rule_levels <- function(within, between, names, data, ...) {
+  d <- bench_data(data)
+  model <- function(w, b) paste("level: 1\n", w, "\nlevel: 2\n", b)
+  # the covariance matrix is LL': covariances in the syntax would be fixed at
+  # the values of the saturated model, which is not the maximum (N89)
+  saturated <- function(v, l) {
+    k <- seq_along(v)
+    factor <- paste0("l", l, k)
+    paste(c(paste0(factor, " =~ NA*", vapply(k, function(i) {
+      paste(v[i:length(v)], collapse = " + ")
+    }, "")), paste0(factor, " ~~ 1*", factor), paste0(v, " ~~ 0*", v),
+    if (length(k) > 1) utils::combn(factor, 2, paste, collapse = " ~~ 0*")),
+    collapse = "\n")
+  }
+  fit <- quiet_fit(model(within, between), d, cluster = "id", ...)
+  own <- list(model(within, saturated(names[[2]], 2)),
+              model(saturated(names[[1]], 1), between))
+  out <- lapply(1:2, function(l) {
+    ref <- quiet_fit(own[[l]], d, cluster = "id", fixed.x = FALSE, se = "none",
+                     baseline = FALSE, fit.by.level = FALSE)
+    a <- fitMeasures(fit, c("chisq", "df"), level = l)
+    check(apart(a, chisq(ref)), 5e-3)
+  })
+  stats::setNames(out, paste("chi-square, level", 1:2))
 }
 
 # scores of a case do not depend on the other rows of newdata
@@ -680,10 +738,40 @@ rule_cases <- function() {
   add("groups.WLSMV", FALSE, "rule_groups", u[["cfa1b"]], "one",
       ordered = paste0("u", 1:5), test = "standard")
   add("groups.composite", FALSE, "rule_groups", one[["composite"]], "one")
-  add("groups.two", TRUE, "rule_groups", two[["two_x"]], "two",
+  add("groups.two", FALSE, "rule_groups", two[["two_x"]], "two",
       cluster = "id")
   add("groups.two.condx", FALSE, "rule_groups", two[["two_x"]], "two",
       cluster = "id", conditional.x = TRUE)
+  mixed <- c(sub("level: 1", "level: 1\nfw ~ z", two[["two"]]),
+             sub("level: 2", "level: 2\nfb ~ w + a", two[["two"]]))
+  add("groups.two.different", TRUE, "rule_groups", mixed, "two",
+      cluster = "id", fixed.x = FALSE)
+  add("groups.two.different.fixed", FALSE, "rule_groups", mixed, "two",
+      cluster = "id")
+  # labels of the groups in the syntax
+  blocks <- c(b = "f =~ y1 + y2 + y3\ny1 ~~ 0.7*y1\nf ~ x",
+              a = "f =~ y1 + y2 + y3\ny1 ~~ 0.3*y1\nf ~ z")
+  add("labels.ML", TRUE, "rule_labels", blocks, "one")
+  add("labels.condx", FALSE, "rule_labels", blocks, "one",
+      conditional.x = TRUE)
+  add("labels.equal", FALSE, "rule_labels",
+      c(b = "f =~ y1 + k*y2 + y3 + y4", a = "f =~ y1 + k*y2 + m*y3\nm == 2*k"),
+      "one")
+  add("labels.two", FALSE, "rule_labels",
+      c(b = mixed[1], a = mixed[2]), "two", cluster = "id")
+  # the test of a single level
+  y <- paste0("y", 1:4)
+  w <- paste("fw =~", items(1:4))
+  b <- paste("fb =~", items(1:4))
+  add("levels.two", FALSE, "rule_levels", w, b, list(y, y), "two")
+  add("levels.two_x", FALSE, "rule_levels", paste(w, "\nfw ~ z"),
+      paste(b, "\nfb ~ w"), list(c(y, "z"), c(y, "w")), "two")
+  add("levels.two_endo", TRUE, "rule_levels", paste(w, "\nfw ~ x\nx ~ z"),
+      paste(b, "\nfb ~ w + x"), list(c(y, "x", "z"), c(y, "x", "w")), "two",
+      fixed.x = FALSE)
+  add("levels.singular", FALSE, "rule_levels", w,
+      "y1 ~~ y1 + y2 + 0*y3 + 0*y4\ny2 ~~ y2 + 0*y3 + 0*y4\ny3 ~~ y3 + y4\ny4 ~~ y4",
+      list(y, y), "two_singular")
   # new data
   add("newdata.cfa3", TRUE, "rule_newdata", one[["cfa3"]], "one")
   add("newdata.FIML", FALSE, "rule_newdata", one[["cfa3"]], "one_missing",
