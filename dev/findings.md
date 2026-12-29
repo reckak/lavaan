@@ -13,17 +13,17 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 
 | Type | Open | Fixed | Fixed in the fork only |
 |---|---|---|---|
-| wrong result | 9 | 74 | 70 |
+| wrong result | 6 | 77 | 70 |
 | wrong inference | 6 | 20 | 18 |
-| crash | 5 | 28 | 25 |
+| crash | 6 | 28 | 25 |
 | unclear message | 1 | 14 | 11 |
 | inaccuracy | 5 | 5 | 4 |
 | slow | 0 | 11 | 6 |
-| **Total** | 26 | 152 | 134 |
+| **Total** | 24 | 155 | 134 |
 
 | Official version | Findings |
 |---|---|
-| present | 157 |
+| present | 158 |
 | absent | 8 |
 | fixed | 13 |
 | unverified | 0 |
@@ -38,11 +38,8 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N112 | wrong result | lavPredict: ordered data | BFGS and nlminb, ordered items with residual covariances: the objective function is still flat for extremely improbable answers | a score of exactly 0 with the prior standard error, without a warning; for example 0 instead of 2.11 | present |
 | N126 | wrong result | sam | local sam(): the intercepts of the items are those for latent means of zero | the implied means are not the sample means (they differ by 0.2) | present |
 | N127 | wrong result | sam | local sam() with "f ~ 0*1" in the model: the slopes of covariates with a nonzero mean are about zero | a slope of 0.003 instead of 0.042, without a message | present |
-| N120 | wrong result | lavPredict: ordered data | optim_method = "newton", three or more ordered items with residual covariances: the simulated probability of extremely improbable answers is zero | the case is left to BFGS without a warning, and BFGS is wrong (N112): 1.69 instead of 1.18 | absent |
-| N121 | wrong result | lavPredict: ordered data | optim_method = "newton": the criterion for convergence depends on the units of the factor | 1.80 instead of 1.91 SD for a factor variance of 1e-10 | absent |
 | N141 | wrong result | other | std.ov = TRUE and a fixed covariate: the log-likelihood has the wrong units | logLik, AIC and BIC (24282.8 instead of -1224.2); the chi-square is right | present |
 | N147 | wrong result | lavInspect | two levels and ordered items: the implied covariance matrix of the between level is scaled to variances of 1 | "implied", "cov.ov", "th" and "cov.all" do not agree with "sampstat" and with the estimates (0.44 or 0.58 instead of 1) | present |
-| N150 | wrong result | lavPredict: ordered data | optim_method = "newton" can lose the loading of a numeric item when computing it as the difference of two predictions | with only the numeric item observed, the score is 0 instead of 1.05 SD and its standard error is 1 instead of 0.71 SD | absent |
 | N151 | wrong result | lavPredict: ordered data | GHK probabilities can be inaccurate enough for the order of the items to change the factor scores and standard errors | EBM score 0.535 instead of 0.351, standard error 0.185 instead of 0.260 | present |
 | N119 | wrong inference | PML | PML: the mean and the variance of the test statistic are only approximated | a model with one degree of freedom has 1.14 or 1.96 adjusted degrees of freedom; the variance can be negative (NA) if the model does not fit | present |
 | N123 | wrong inference | missing data | missing = "two.stage" or "robust.two.stage" with GLS, WLS or ULS ignores the clusters | standard errors that ignore the clusters, without a message | present |
@@ -52,6 +49,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N148 | wrong inference | missing data | lavResiduals() with sampling weights, clusters and missing = "ml": a huge z value for a mean without a residual | 5e13 instead of 0 or NA | present |
 | N122 | crash | two levels | lavTestLRT(method = "satorra.2000", A.method = "exact") stops for two levels | "the condition has length > 1" | present |
 | N128 | crash | fit measures | tests of Foldnes, Moss and Gronneberg: a failing numerical integration stops the whole fit | "roundoff error was detected" | present |
+| N131 | crash | lavPredict: ordered data | lavPredict() stops if a covariate is missing for a single case | no scores at all: "initial value in 'vmmin' is not finite" | present |
 | N142 | crash | groups | lavScores() stops if group.label selects only a later group | "subscript out of bounds" | present |
 | N143 | crash | groups | lavScores() stops for ordered data and several groups | "number of items to replace is not a multiple of replacement length" | present |
 | N144 | crash | weights and clusters | missing = "ml" stops if all the cases with one missing pattern have a sampling weight of zero | "weights must be non-negative and not all zero" | present |
@@ -173,9 +171,10 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N7 | EAP scores are not accurate with the default number of nodes | inaccuracy | PR [21](https://github.com/reckak/lavaan/pull/21) | present | U24 |
 | N111 | ordered data, transform = TRUE: the score of a higher-order factor contains amplified rounding errors of the optimizer | wrong result | PR [7](https://github.com/reckak/lavaan/pull/7) | present | U28 |
 | N112 | BFGS and nlminb, ordered items with residual covariances: the objective function is still flat for extremely improbable answers | wrong result | **open** | present |  |
-| N120 | optim_method = "newton", three or more ordered items with residual covariances: the simulated probability of extremely improbable answers is zero | wrong result | **open** | absent | U28 |
-| N121 | optim_method = "newton": the criterion for convergence depends on the units of the factor | wrong result | **open** | absent | U28 |
-| N150 | optim_method = "newton" can lose the loading of a numeric item when computing it as the difference of two predictions | wrong result | **open** | absent | U28 |
+| N120 | optim_method = "newton", three or more ordered items with residual covariances: the simulated probability of extremely improbable answers is zero | wrong result | PR [52](https://github.com/reckak/lavaan/pull/52) | absent | U28 |
+| N121 | optim_method = "newton": the criterion for convergence depends on the units of the factor | wrong result | PR [52](https://github.com/reckak/lavaan/pull/52) | absent | U28 |
+| N131 | lavPredict() stops if a covariate is missing for a single case | crash | **open** | present |  |
+| N150 | optim_method = "newton" can lose the loading of a numeric item when computing it as the difference of two predictions | wrong result | PR [52](https://github.com/reckak/lavaan/pull/52) | absent | U28 |
 | N151 | GHK probabilities can be inaccurate enough for the order of the items to change the factor scores and standard errors | wrong result | **open** | present |  |
 | N152 | EAP scores and standard errors can differ between serial and parallel computation with the same seed | inaccuracy | **open** | present |  |
 | E6 | EBM and ML scores: a separate optim() for every response pattern | slow | PR [5](https://github.com/reckak/lavaan/pull/5), [7](https://github.com/reckak/lavaan/pull/7) | present | U28 |
@@ -471,7 +470,7 @@ The official version still has these problems. "Unit" is the planned pull reques
 | `lav_predict_batch_parallel()` | L12 |
 | `lav_predict_batch_rect2()` | L1 |
 | `lav_predict_eap_i()` | N152 |
-| `lav_predict_eta_ebm_ml()` | L4, L5, L6, L7, L9, L17, L18, L24, L26, N30, N58, N111, N120, N150, E6, E7 |
+| `lav_predict_eta_ebm_ml()` | L4, L5, L6, L7, L9, L17, L18, L24, L26, N30, N58, N111, N120, N131, N150, E6, E7 |
 | `lav_predict_eta_normal()` | L10, L13, L16, L24, L25, N3, N5, N24, N34, N41, N43, N50, N58, N60, N110 |
 | `lav_predict_eta_user()` | L22 |
 | `lav_predict_fy()` | N2, N15, N19 |

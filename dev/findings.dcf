@@ -2540,13 +2540,15 @@ Functions: lav_predict_batch_ghk, lav_predict_eta_ebm_ml
 Impact: the case is left to BFGS without a warning, and BFGS is wrong (N112): 1.69
   instead of 1.18
 Trigger: loadings above 0.99, contradictory answers within a block
+Test: tests/lavpredict_newton.R
 Repro: dev/repro/N120.R
-Fork: open
+Fork: fixed
+Fork-PR: 52
+Fork-Commit: a7f9e6c1
 Upstream: absent
 Upstream-Checked: d9384df1 (2026-12-28), example
 Upstream-PR: U28
-Note: solved in the draft of U28: probabilities on the log scale, and a warning if a
-  case is left to BFGS
+Note: now on the log scale, and a warning if a case is left to BFGS
 
 ID: N121
 Title: optim_method = "newton": the criterion for convergence depends on the units of
@@ -2556,14 +2558,32 @@ Area: lavPredict: ordered data
 Functions: lav_predict_batch_newton
 Impact: 1.80 instead of 1.91 SD for a factor variance of 1e-10
 Trigger: a factor variance below 1e-7
+Test: tests/lavpredict_newton.R
 Repro: dev/repro/N121.R
-Fork: open
+Fork: fixed
+Fork-PR: 52
+Fork-Commit: a7f9e6c1
 Upstream: absent
 Upstream-Checked: d9384df1 (2026-12-28), example
 Upstream-PR: U28
-Note: solved in the draft of U28 with the Newton decrement. The draft has more
-  corrections of the same functions: covariance matrices that can not be used, the
-  Hessian of the simulated probabilities, a missing covariate in the first row
+Note: also for second-order factors (errors up to 0.2 SD). Now the Newton decrement.
+  Corrected at the same time: covariance matrices that can not be used, and the Hessian
+  of the simulated probabilities
+
+ID: N131
+Title: lavPredict() stops if a covariate is missing for a single case
+Type: crash
+Area: lavPredict: ordered data
+Functions: lav_predict_eta_ebm_ml
+Impact: no scores at all: "initial value in 'vmmin' is not finite"
+Trigger: ordered data, conditional.x = FALSE, missing = "pairwise", a missing value of a
+  covariate
+Repro: dev/repro/N131.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-28), example
+Note: the right score of this case is a matter of definition (NA, or without the
+  covariate): ask the user first
 
 ID: N140
 Title: missing = "ml", two strongly related items that are never observed together: the
@@ -2707,8 +2727,11 @@ Impact: with only the numeric item observed, the score is 0 instead of
   1.05 SD and its standard error is 1 instead of 0.71 SD
 Trigger: mixed indicators, a large intercept and a small loading in the
   units of the factor
+Test: tests/lavpredict_newton.R
 Repro: dev/repro/N150.R
-Fork: open
+Fork: fixed
+Fork-PR: 52
+Fork-Commit: 5582ec03
 Upstream: absent
 Upstream-Checked: d9384df1 (2026-12-28), example
 Upstream-PR: U28
