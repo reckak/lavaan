@@ -2712,8 +2712,9 @@ Fork: open
 Upstream: absent
 Upstream-Checked: d9384df1 (2026-12-28), example
 Upstream-PR: U28
-Note: also in the draft of U28. The loss occurs before optimization,
-  independently of the convergence criterion (N121).
+Note: the loss occurs before optimization, independently of the
+  convergence criterion (N121). Solved in U28: the loadings come directly
+  from the model matrices.
 
 ID: N151
 Title: GHK probabilities can be inaccurate enough for the order of the
