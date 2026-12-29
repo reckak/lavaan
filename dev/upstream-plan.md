@@ -1,7 +1,7 @@
 # Plan of pull requests for the official version
 
 A plan only. **Nothing here is sent without an explicit order of the user**.
-Only U28 has a branch, with a draft in the fork. The units are ordered: small and
+Only U28 is sent (2026-12-29). The units are ordered: small and
 undisputed fixes first, then larger ones, and at the end faster code and changes of
 a definition.
 
@@ -59,7 +59,7 @@ those that the fork changed.
 | [U25](#u25-lavpredictmethod--ml-ordered-data-infinite-scores) | lavPredict(method = "ML"), ordered data: infinite scores | L4, L5, N22 | an answer to the question; U28 | waits for the user (question first) |
 | [U26](#u26-lavpredicttransform--true) | lavPredict(transform = TRUE) | N58 | an answer to the question; U13, U16 | waits for the user (question first) |
 | [U27](#u27-speed-missing--ml) | speed: missing = "ml" | E4, E5 | U02 | ready to be prepared |
-| [U28](#u28-speed-factor-scores-for-ordered-data) | speed: factor scores for ordered data | E6, E7, L1, L3, L6, L12, N111, N120, N121, N150 | none | draft in the fork, waits for the user |
+| [U28](#u28-speed-factor-scores-for-ordered-data) | speed: factor scores for ordered data | E6, E7, L1, L3, L6, L12, N111, N120, N121, N150 | none | sent, waits for the maintainer |
 | [U29](#u29-speed-modindices) | speed: modindices() | E9, E10 | none | ready to be prepared |
 | [U30](#u30-sampling-weights-and-clusters-gamma-and-the-robust-tests) | sampling weights and clusters: Gamma and the robust tests | N75, N76, N77, N78 | U09 | ready to be prepared |
 | [U31](#u31-two-level-ml-u-and-gamma-on-the-same-scale) | two-level ML: U and Gamma on the same scale | N71, N116 | U10, U12 | ready to be prepared |
@@ -762,15 +762,15 @@ the items in every node for EAP scores.
 - **Size:** about 1000 lines, and a script with tests
 - **Needs:** none
 - **Source in the fork:** pull requests 5, 7, 10, 13
-- **State:** draft in the fork: pull request 37, branch
-  `upstream-u28-newton`. Its target is `original`: only for a review,
-  never merge it
+- **State:** sent on 2026-12-29: pull request 677 of the official version, from
+  the branch `upstream-u28-newton`. Changes go into this branch; keep it until
+  the pull request is settled. The draft in the fork (37) is closed
 - **Note:** The maintainer has seen the first version of the five commits and wants
-  a pull request. The draft addresses the remarks: five commits, and one
+  a pull request. It addresses the remarks: five commits, and one
   with tests. The default stays "bfgs"; the accuracy of the EAP scores (U24) and
   infinite ML scores (U25) are not a part of it.
 
-The description is in the draft pull request.
+The description is in the pull request.
 
 ### U29 speed: modindices()
 
