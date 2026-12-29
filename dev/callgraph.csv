@@ -3926,6 +3926,7 @@ lav_predict_batch_block,lav_predict_batch_ghk,call,lav_predict.R,lav_predict.R
 lav_predict_batch_block,lav_predict_batch_rect1,call,lav_predict.R,lav_predict.R
 lav_predict_batch_block,lav_predict_batch_rect2,call,lav_predict.R,lav_predict.R
 lav_predict_batch_direction,lav_predict_cone_projection,call,lav_predict.R,lav_predict.R
+lav_predict_batch_draw,lav_predict_batch_interval,call,lav_predict.R,lav_predict.R
 lav_predict_batch_eap,lav_predict_batch_chol,call,lav_predict.R,lav_predict.R
 lav_predict_batch_eap,lav_predict_batch_eap_first,call,lav_predict.R,lav_predict.R
 lav_predict_batch_eap,lav_predict_batch_eap_rule,call,lav_predict.R,lav_predict.R
@@ -3960,12 +3961,18 @@ lav_predict_batch_eap_scale,lav_predict_batch_chol,call,lav_predict.R,lav_predic
 lav_predict_batch_extreme,lav_predict_batch_direction,call,lav_predict.R,lav_predict.R
 lav_predict_batch_extreme,lav_predict_batch_undecided,call,lav_predict.R,lav_predict.R
 lav_predict_batch_extreme,lav_predict_row_id,call,lav_predict.R,lav_predict.R
+lav_predict_batch_ghk,lav_predict_batch_draw,call,lav_predict.R,lav_predict.R
+lav_predict_batch_ghk,lav_predict_batch_interval,call,lav_predict.R,lav_predict.R
+lav_predict_batch_hessian,lav_predict_batch_obj,call,lav_predict.R,lav_predict.R
+lav_predict_batch_hessian,lav_predict_batch_subset,call,lav_predict.R,lav_predict.R
 lav_predict_batch_layer,lav_predict_batch_chol,call,lav_predict.R,lav_predict.R
 lav_predict_batch_layer,lav_predict_batch_newton,call,lav_predict.R,lav_predict.R
 lav_predict_batch_layer,lav_predict_batch_nodes,call,lav_predict.R,lav_predict.R
 lav_predict_batch_layer,lav_predict_batch_subset,call,lav_predict.R,lav_predict.R
 lav_predict_batch_layer,lav_predict_eap_args,call,lav_predict.R,lav_predict.R
 lav_predict_batch_newton,lav_predict_batch_chol,call,lav_predict.R,lav_predict.R
+lav_predict_batch_newton,lav_predict_batch_ghk_rows,call,lav_predict.R,lav_predict.R
+lav_predict_batch_newton,lav_predict_batch_hessian,call,lav_predict.R,lav_predict.R
 lav_predict_batch_newton,lav_predict_batch_obj,call,lav_predict.R,lav_predict.R
 lav_predict_batch_newton,lav_predict_batch_solve,call,lav_predict.R,lav_predict.R
 lav_predict_batch_newton,lav_predict_batch_subset,call,lav_predict.R,lav_predict.R
@@ -3984,6 +3991,7 @@ lav_predict_batch_rect2,lav_predict_batch_rect2_tail,call,lav_predict.R,lav_pred
 lav_predict_batch_rect2,pbinorm,call,lav_predict.R,lav_bvreg.R
 lav_predict_batch_rect2_tail,lav_predict_batch_interval,call,lav_predict.R,lav_predict.R
 lav_predict_batch_rect2_tail,lav_predict_gauss_legendre,call,lav_predict.R,lav_predict.R
+lav_predict_batch_scores,lav_predict_batch_chol,call,lav_predict.R,lav_predict.R
 lav_predict_batch_scores,lav_predict_batch_eap,call,lav_predict.R,lav_predict.R
 lav_predict_batch_scores,lav_predict_batch_newton,call,lav_predict.R,lav_predict.R
 lav_predict_batch_scores,lav_predict_batch_subset,call,lav_predict.R,lav_predict.R
