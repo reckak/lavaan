@@ -1,5 +1,11 @@
 # Workflow derived from https://github.com/r-lib/actions/tree/v2/examples
 # Need help debugging build failures? Start at https://github.com/r-lib/actions#where-to-find-help
+#
+# In this fork the check has several jobs, see dev/branches.md:
+# - changes: what has to be checked (dev/scripts/ci_changes.sh)
+# - R-CMD-check: everything except the files in tests/
+# - tests: all files in tests/, several at the same time
+# - documents: the documents in dev/ and AGENTS.md
 on:
   push:
     branches: [main, master]
@@ -8,8 +14,34 @@ on:
 
 name: R-CMD-check
 
+permissions:
+  contents: read
+  actions: read
+
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      package: ${{ steps.changes.outputs.package }}
+      documents: ${{ steps.changes.outputs.documents }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Find what has to be checked
+        id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: bash dev/scripts/ci_changes.sh
+
   R-CMD-check:
+    needs: changes
+    if: needs.changes.outputs.package == 'true'
+
     runs-on: ${{ matrix.config.os }}
 
     name: ${{ matrix.config.os }} (${{ matrix.config.r }})
@@ -42,5 +74,46 @@ jobs:
 
       - uses: r-lib/actions/check-r-package@v2
         with:
+          # the files in tests/ run in the job "tests"
+          args: 'c("--no-manual", "--as-cran", "--no-tests")'
           upload-snapshots: true
 
+  tests:
+    needs: changes
+    if: needs.changes.outputs.package == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: release
+          use-public-rspm: true
+
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: lavaanC=?ignore
+
+      - name: Run all files in tests/
+        env:
+          LAVAAN_DEV_LIBS: ${{ runner.temp }}/dev-libs
+        run: Rscript dev/scripts/run_tests.R --version=worktree --jobs=3
+
+  documents:
+    needs: changes
+    if: needs.changes.outputs.documents == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      # the documents mention commits of all branches
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: release
+          use-public-rspm: true
+
+      - name: Check the documents
+        run: Rscript dev/scripts/check_docs.R

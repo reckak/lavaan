@@ -88,8 +88,8 @@ change old code only because of its style.
 9. **After the merge:** set `Fork`, `Fork-PR` and `Fork-Commit` in
    `dev/findings.dcf`, assign a unit (a planned pull request, U01, U02, ...) of
    `dev/upstream-plan.md`, and regenerate `dev/findings.md`. This goes into
-   `master` with the next pull request; if only `dev/` changes, `check_docs.R` and
-   the check on GitHub are enough.
+   `master` with the next pull request; if only `dev/` changes, `check_docs.R` is
+   enough (GitHub runs it too).
 
 Keep commits narrow: one problem per commit, with its test in a separate
 commit if possible, so that they can be moved to the official version later
@@ -108,10 +108,11 @@ For every change, even a small one:
    simulation, or another estimator.
 3. **The tests detect an error:** break the new code on purpose; the tests must
    fail.
-4. **`R CMD check`** locally, without new errors, warnings or notes, and on GitHub
-   (runs for every pull request).
+4. **`R CMD check --as-cran --no-tests`** locally, without new errors, warnings or
+   notes, and **all tests** with `dev/scripts/run_tests.R`. GitHub runs both for
+   every pull request that changes the package. Never leave out a test to save time.
 5. **Speed:** the series also compares the time with `master`; explain every case
-   that is listed as slower.
+   that is listed as slower. Never measure it while the tests or a check run.
 6. `Rscript dev/scripts/check_docs.R`, if anything in `dev/` or this file
    changed, or if functions were renamed or removed.
 
@@ -132,6 +133,8 @@ Rscript dev/scripts/callgraph.R
 Rscript dev/scripts/check_docs.R
 # the style of the changed lines (needs lintr and cyclocomp)
 Rscript dev/scripts/lint.R
+# all files in tests/, three at the same time (about 3 minutes)
+Rscript dev/scripts/run_tests.R --version=worktree [--only=sam]
 # test series: --set=quick (2 minutes) or --set=full (in the background)
 Rscript dev/bench/run.R --version=worktree --set=quick
 Rscript dev/bench/run.R --version=master --set=quick
@@ -140,7 +143,7 @@ Rscript dev/bench/compare.R worktree master --set=quick
 
 - "worktree" is the current state of the files, committed or not.
 - At most 3 R processes at once. If several sessions run tests at the same time,
-  give each one its own `R_PARALLEL_PORT`.
+  give each one its own `R_PARALLEL_PORT` (at least 50 apart).
 - Do not change `.gitignore`: it ignores folders with the name `tools/`.
   Its entry `CLAUDE.md` does not matter: the file is already in git.
 - `dev/`, this file and `CLAUDE.md` are not part of the package (`.Rbuildignore`).
