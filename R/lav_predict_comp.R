@@ -749,7 +749,7 @@ lav_predict_comp_newton <- function(dat = NULL, acov = FALSE, max_iter = 100L,
       if (any(done)) {
         eta[active[done], ] <- x_new[done, , drop = FALSE]
         seg[active[done], ] <- sg[done, , drop = FALSE]
-        converged[active[done]] <- !cur$flat[done]
+        converged[active[done]] <- TRUE
         if (acov && !coarse) {
           at_cut <- fixed | (hit & (tmp$lower_closed | tmp$upper_closed))
           acov_1[active[done], ] <- lav_predict_comp_acov(
@@ -787,7 +787,6 @@ lav_predict_comp_newton <- function(dat = NULL, acov = FALSE, max_iter = 100L,
         for (nm in c("grad", "hess")) {
           cur[[nm]][far, ] <- tmp[[nm]]
         }
-        cur$flat[far] <- tmp$flat
       }
       x <- x_new
     }
