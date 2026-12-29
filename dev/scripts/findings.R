@@ -17,6 +17,12 @@ md_table <- function(x) {
     if (nrow(x)) paste0("| ", rows, " |"))
 }
 
+# the same order on every computer: sort() depends on the language
+sort_names <- function(x) {
+  x <- unique(x)
+  x[order(tolower(x), x, method = "radix")]
+}
+
 pr_link <- function(pr) {
   vapply(strsplit(pr, ", *"), function(p) {
     paste(ifelse(grepl("^[0-9]+$", p),
@@ -67,7 +73,7 @@ findings_md <- function(x) {
     "\"absent\" that it never had it, \"fixed\" that it was fixed there.", "",
     "## Open, by severity", "", md_table(open_table), "",
     "## All findings, by area", "")
-  for (area in sort(unique(x$Area))) {
+  for (area in sort_names(x$Area)) {
     rows <- which(x$Area == area)
     out <- c(out, paste("###", area), "", md_table(data.frame(
       ID = x$ID, Problem = x$Title, Type = x$Type,
@@ -78,14 +84,15 @@ findings_md <- function(x) {
            paste("The official version still has these problems. \"Unit\" is",
                  "the planned pull request in",
                  "[upstream-plan.md](upstream-plan.md)."), "")
-  units <- sort(unique(x$`Upstream-PR`[only_fork]))
+  units <- sort_names(x$`Upstream-PR`[only_fork])
   out <- c(out, md_table(data.frame(
     Unit = ifelse(units == "", "(none)", units),
     Findings = vapply(units, function(u) {
       paste(x$ID[only_fork & x$`Upstream-PR` == u], collapse = ", ")
     }, ""))), "", "## Index of functions", "")
   funs <- strsplit(x$Functions, ", *")
-  index <- tapply(rep(x$ID, lengths(funs)), unlist(funs), paste,
+  index <- tapply(rep(x$ID, lengths(funs)),
+                  factor(unlist(funs), sort_names(unlist(funs))), paste,
                   collapse = ", ")
   c(out, md_table(data.frame(Function = paste0("`", names(index), "()`"),
                              Findings = as.vector(index))))
