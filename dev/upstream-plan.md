@@ -761,7 +761,7 @@ the items in every node for EAP scores.
   man/lavPredict.Rd
 - **Size:** about 1000 lines, and a script with tests
 - **Needs:** none
-- **Source in the fork:** pull requests 5, 7, 10, 13
+- **Source in the fork:** pull requests 5, 7, 10, 13, 52
 - **State:** sent on 2026-12-29: pull request 677 of the official version, from
   the branch `upstream-u28-newton`. Changes go into this branch; keep it until
   the pull request is settled. The draft in the fork (37) is closed
