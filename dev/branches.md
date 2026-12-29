@@ -42,14 +42,30 @@ git worktree add --no-track -b fix-topic .claude/worktrees/fix-topic origin/mast
 - If the branch is behind, merge `origin/master` (for `upstream-` branches:
   `origin/original`) into it. No rebase after a push: it needs a force push.
 
+## Checks of a pull request with base `master`
+
+[CI.yml](../.github/workflows/CI.yml) has these jobs. No test is left out; they only run
+at the same time, and not twice for the same files.
+
+| Job | What | When |
+|---|---|---|
+| `changes` | decides about the other jobs: [ci_changes.sh](scripts/ci_changes.sh) | always |
+| `ubuntu-latest (release)` | `R CMD check --as-cran --no-tests` | the package or its checks changed |
+| `tests` | all files in `tests/`: [run_tests.R](scripts/run_tests.R) | the same |
+| `documents` | [check_docs.R](scripts/check_docs.R) | `dev/`, `AGENTS.md` or `CLAUDE.md` changed |
+
+After the merge (a push to `master`), nothing runs if the branch contained all of
+`master` and its pull request was checked successfully: the files are the same.
+Otherwise, for example if the branch was behind, the jobs run again. So merge only
+when all jobs are finished. This file differs from the official version.
+
 ## Checks of a pull request with base `original`
 
-`CI.yml` comes from the official version and only reacts to `master`. For the
-drafts for the official version there is
-[check-original.yml](../.github/workflows/check-original.yml): `R CMD check` with
-the same steps, for the head commit of the pull request. It is read from `master`,
-so neither `original` nor the `upstream-` branch needs it. **It belongs only to the
-fork: never add it to an `upstream-` branch.**
+`CI.yml` only reacts to `master`. For the drafts for the official version there is
+[check-original.yml](../.github/workflows/check-original.yml): one job with the whole
+`R CMD check`, including the tests, for the head commit of the pull request. It is
+read from `master`, so neither `original` nor the `upstream-` branch needs it. **It
+belongs only to the fork: never add it to an `upstream-` branch.**
 
 ```sh
 # Ubuntu; with -F all_systems=true also Windows and macOS
