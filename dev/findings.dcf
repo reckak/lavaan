@@ -824,13 +824,13 @@ Upstream-Checked: d9384df1 (2026-12-28), example
 Upstream-PR: U14
 
 ID: N15
-Title: type = "fy" in a chain: the variance does not contain the residual
-  variance of the predictor
+Title: type = "fy" in a chain: if a predictor is missing or ordered, the variance does
+  not contain its residual variance
 Type: wrong result
 Area: lavPredict: predictions
 Functions: lav_predict_fy
 Impact: the density is too narrow, differences up to 0.1
-Trigger: z1 ~ f; z2 ~ z1
+Trigger: z1 ~ f; z2 ~ z1, and z1 is missing or ordered
 Test: tests/lavpredict.R, section 20
 Repro: dev/repro/N15.R
 Fork: fixed
@@ -839,6 +839,10 @@ Fork-Commit: 7272352a
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
 Upstream-PR: U14
+Note: since the merge of the official version 0bfaa717, the fork uses its
+  definition: the predicted value of z2 is based on the observed value of z1.
+  Before, the predicted value of z1 was always used, and its residual variance
+  was always included
 
 ID: N16
 Title: two-level models with conditional.x = TRUE stop

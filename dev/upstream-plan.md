@@ -453,7 +453,11 @@ variables.
 - **State:** ready to be prepared
 - **Done:** the official version (0bfaa717) has own fixes for N1, N33. Leave
   them out, and write the unit for its new code
-- **Note:** Two pull requests if it is too large: 1 to 3, and 4 to 7.
+- **Note:** Two pull requests if it is too large: 1 to 3, and 4 to 7. The
+  official version defines the prediction in a chain (y ~ f + w; w ~ x) with
+  the observed value of w; the fork uses this definition too since the merge of
+  0bfaa717. What remains of commit 3 (N15): the variance for type = "fy" if w is
+  missing or ordered, and both levels.
 
 Draft:
 

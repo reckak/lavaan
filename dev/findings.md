@@ -13,19 +13,19 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 
 | Type | Open | Fixed | Fixed in the fork only |
 |---|---|---|---|
-| wrong result | 6 | 81 | 74 |
-| wrong inference | 10 | 25 | 23 |
-| crash | 7 | 33 | 30 |
-| unclear message | 2 | 15 | 12 |
-| inaccuracy | 5 | 6 | 5 |
-| slow | 0 | 11 | 6 |
-| **Total** | 30 | 171 | 150 |
+| wrong result | 6 | 81 | 63 |
+| wrong inference | 10 | 25 | 20 |
+| crash | 7 | 33 | 25 |
+| unclear message | 2 | 15 | 10 |
+| inaccuracy | 5 | 6 | 4 |
+| slow | 0 | 11 | 4 |
+| **Total** | 30 | 171 | 126 |
 
 | Official version | Findings |
 |---|---|
-| present | 180 |
-| absent | 8 |
-| fixed | 13 |
+| present | 156 |
+| absent | 7 |
+| fixed | 38 |
 | unverified | 0 |
 
 "Present" means that the official version has the problem,
@@ -86,7 +86,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | ID | Problem | Type | Fork | Official | Unit |
 |---|---|---|---|---|---|
 | N51 | a covariate with a variance in the syntax stops | crash | PR [26](https://github.com/reckak/lavaan/pull/26) | present | U10 |
-| N70 | sampling.weights and cluster are silently ignored by ML and MLR | wrong result | PR [29](https://github.com/reckak/lavaan/pull/29) | present | U09 |
+| N70 | sampling.weights and cluster are silently ignored by ML and MLR | wrong result | PR [29](https://github.com/reckak/lavaan/pull/29) | fixed | U09 |
 
 ### fit measures
 
@@ -106,7 +106,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 
 | ID | Problem | Type | Fork | Official | Unit |
 |---|---|---|---|---|---|
-| N61 | the labels of "group:" blocks are ignored: the parameters go to the wrong group | wrong result | PR [32](https://github.com/reckak/lavaan/pull/32) | present | U07 |
+| N61 | the labels of "group:" blocks are ignored: the parameters go to the wrong group | wrong result | PR [32](https://github.com/reckak/lavaan/pull/32) | fixed | U07 |
 | N85 | lavaanList(), semList(): the parameters of the groups are mixed up | wrong result | PR [40](https://github.com/reckak/lavaan/pull/40) | present | U37 |
 | N86 | sample.cov as a named list: the names are ignored if group.label gives another order | wrong result | PR [40](https://github.com/reckak/lavaan/pull/40) | present | U37 |
 | N104 | fixed covariates of a group are not used as such if the first group has no covariate | wrong result | PR [44](https://github.com/reckak/lavaan/pull/44) | present | U43 |
@@ -148,7 +148,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N23 | mdist for type = "resid" in models without latent variables | crash | PR [22](https://github.com/reckak/lavaan/pull/22) | present | U17 |
 | N36 | mdist for type = "fy", or in models with covariances only | unclear message | PR [23](https://github.com/reckak/lavaan/pull/23) | present | U17 |
 | N37 | mdist for type = "yhat" in a chain without factors | wrong result | PR [24](https://github.com/reckak/lavaan/pull/24) | present | U17 |
-| N38 | mdist in a model with only the regression of an ordered variable | crash | PR [24](https://github.com/reckak/lavaan/pull/24) | present | U17 |
+| N38 | mdist in a model with only the regression of an ordered variable | crash | PR [24](https://github.com/reckak/lavaan/pull/24) | fixed | U17 |
 | N39 | mdist for type = "resid" depends on the units of the variables | wrong result | PR [24](https://github.com/reckak/lavaan/pull/24) | present | U17 |
 | N49 | mdist for ordered data is not the same as for numeric data | wrong result | PR [26](https://github.com/reckak/lavaan/pull/26) | present | U17 |
 
@@ -156,12 +156,12 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 
 | ID | Problem | Type | Fork | Official | Unit |
 |---|---|---|---|---|---|
-| L24 | the residual covariance of an observed dependent variable with a factor is ignored | wrong result | PR [17](https://github.com/reckak/lavaan/pull/17) | present | U13 |
-| L25 | the effect of an observed dependent variable on a factor is ignored | wrong result | PR [17](https://github.com/reckak/lavaan/pull/17) | present | U13 |
-| L26 | chains of observed dependent variables with ordered data | wrong result | PR [17](https://github.com/reckak/lavaan/pull/17) | present | U13 |
+| L24 | the residual covariance of an observed dependent variable with a factor is ignored | wrong result | PR [17](https://github.com/reckak/lavaan/pull/17) | fixed | U13 |
+| L25 | the effect of an observed dependent variable on a factor is ignored | wrong result | PR [17](https://github.com/reckak/lavaan/pull/17) | fixed | U13 |
+| L26 | chains of observed dependent variables with ordered data | wrong result | PR [17](https://github.com/reckak/lavaan/pull/17) | fixed | U13 |
 | L27 | without a mean structure, all the scores are shifted by a constant | wrong result | PR [17](https://github.com/reckak/lavaan/pull/17) | present | U13 |
 | N5 | ML scores of a specific factor without an observed indicator are the mean | wrong result | PR [19](https://github.com/reckak/lavaan/pull/19) | present | U15 |
-| N24 | ML scores are not Bartlett scores if an observed dependent variable affects a factor | wrong result | PR [22](https://github.com/reckak/lavaan/pull/22) | present | U15 |
+| N24 | ML scores are not Bartlett scores if an observed dependent variable affects a factor | wrong result | PR [22](https://github.com/reckak/lavaan/pull/22) | fixed | U15 |
 
 ### lavPredict: ordered data
 
@@ -175,7 +175,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | L7 | several groups with ordered and numeric items: the type of an item is looked up by position | wrong result | PR [13](https://github.com/reckak/lavaan/pull/13) | present | U06 |
 | L9 | a latent variable with a large variance: the vague prior of the ML scores is informative | wrong result | PR [13](https://github.com/reckak/lavaan/pull/13) | present | U15 |
 | L11 | a residual correlation below -0.925 of two ordered items: the probability of a pair is NaN if a bound is infinite | wrong result | PR [13](https://github.com/reckak/lavaan/pull/13) | present | U01 |
-| L12 | parallel = "snow" stops if lavaan was loaded with lib.loc | crash | PR [13](https://github.com/reckak/lavaan/pull/13) | absent | U28 |
+| L12 | parallel = "snow" stops if lavaan was loaded with lib.loc | crash | PR [13](https://github.com/reckak/lavaan/pull/13) | present | U70 |
 | L17 | ML scores of a higher-order factor are 0 for every case | wrong result | PR [15](https://github.com/reckak/lavaan/pull/15) | present | U15 |
 | L18 | ML scores of a factor without an observed indicator are 0 | wrong result | PR [15](https://github.com/reckak/lavaan/pull/15) | present | U15 |
 | N7 | EAP scores are not accurate with the default number of nodes | inaccuracy | PR [21](https://github.com/reckak/lavaan/pull/21) | present | U24 |
@@ -187,14 +187,14 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N150 | optim_method = "newton" can lose the loading of a numeric item when computing it as the difference of two predictions | wrong result | PR [52](https://github.com/reckak/lavaan/pull/52) | absent | U28 |
 | N151 | GHK probabilities can be inaccurate enough for the order of the items to change the factor scores and standard errors | wrong result | **open** | present |  |
 | N152 | EAP scores and standard errors can differ between serial and parallel computation with the same seed | inaccuracy | **open** | present |  |
-| E6 | EBM and ML scores: a separate optim() for every response pattern | slow | PR [5](https://github.com/reckak/lavaan/pull/5), [7](https://github.com/reckak/lavaan/pull/7) | present | U28 |
-| E7 | EAP scores: all the items are evaluated in every node | slow | PR [5](https://github.com/reckak/lavaan/pull/5), [7](https://github.com/reckak/lavaan/pull/7) | present | U28 |
+| E6 | EBM and ML scores: a separate optim() for every response pattern | slow | PR [5](https://github.com/reckak/lavaan/pull/5), [7](https://github.com/reckak/lavaan/pull/7) | fixed | U28 |
+| E7 | EAP scores: all the items are evaluated in every node | slow | PR [5](https://github.com/reckak/lavaan/pull/5), [7](https://github.com/reckak/lavaan/pull/7) | fixed | U28 |
 
 ### lavPredict: other
 
 | ID | Problem | Type | Fork | Official | Unit |
 |---|---|---|---|---|---|
-| L6 | an unknown optim_method gives a technical message | unclear message | PR [10](https://github.com/reckak/lavaan/pull/10) | present | U28 |
+| L6 | an unknown optim_method gives a technical message | unclear message | PR [10](https://github.com/reckak/lavaan/pull/10) | fixed | U28 |
 | L20 | two-level models with ordered variables: an obscure error | unclear message | PR [15](https://github.com/reckak/lavaan/pull/15) | present | U04 |
 | L21 | newdata where all the rows are empty | crash | PR [15](https://github.com/reckak/lavaan/pull/15) | present | U04 |
 | L22 | eta with the wrong number of columns | unclear message | PR [15](https://github.com/reckak/lavaan/pull/15) | present | U04 |
@@ -209,12 +209,12 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | ID | Problem | Type | Fork | Official | Unit |
 |---|---|---|---|---|---|
 | L23 | type = "yhat", "resid", "fy": regressions among factors are counted twice | wrong result | PR [16](https://github.com/reckak/lavaan/pull/16) | present | U13 |
-| N1 | type = "yhat" ignores the direct effect of a covariate on an observed dependent variable | wrong result | PR [18](https://github.com/reckak/lavaan/pull/18) | present | U14 |
+| N1 | type = "yhat" ignores the direct effect of a covariate on an observed dependent variable | wrong result | PR [18](https://github.com/reckak/lavaan/pull/18) | fixed | U14 |
 | N2 | type = "yhat", "resid" and "fy" for two-level models use the scores of level 1 only | wrong result | PR [18](https://github.com/reckak/lavaan/pull/18) | present | U14 |
 | N9 | type = "fy": probabilities below 2.2e-16 are rounded up | inaccuracy | PR [19](https://github.com/reckak/lavaan/pull/19) | present | U14 |
 | N12 | chains of observed dependent variables: the prediction does not depend on the factor | wrong result | PR [18](https://github.com/reckak/lavaan/pull/18) | present | U14 |
 | N14 | ML: predictions are NA for items that do not depend on the missing factor | wrong result | PR [19](https://github.com/reckak/lavaan/pull/19) | present | U14 |
-| N15 | type = "fy" in a chain: the variance does not contain the residual variance of the predictor | wrong result | PR [18](https://github.com/reckak/lavaan/pull/18) | present | U14 |
+| N15 | type = "fy" in a chain: if a predictor is missing or ordered, the variance does not contain its residual variance | wrong result | PR [18](https://github.com/reckak/lavaan/pull/18) | present | U14 |
 | N21 | type = "fy" for an infinite value of eta | wrong result | PR [22](https://github.com/reckak/lavaan/pull/22) | present | U14 |
 | N22 | ML: the prediction for a case with an infinite score is finite | wrong result | PR [22](https://github.com/reckak/lavaan/pull/22) | absent | U25 |
 | N32 | type = "yhat", "resid" and "fy" stop in models without latent variables | crash | PR [23](https://github.com/reckak/lavaan/pull/23) | present | U14 |
@@ -224,14 +224,14 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 
 | ID | Problem | Type | Fork | Official | Unit |
 |---|---|---|---|---|---|
-| L10 | two-level models: the scores are shifted by a constant | wrong result | PR [13](https://github.com/reckak/lavaan/pull/13) | present | U05 |
-| L13 | two-level models with several groups stop | crash | PR [14](https://github.com/reckak/lavaan/pull/14) | present | U05 |
-| L14 | rel = TRUE uses the matrices of the wrong block | wrong result | PR [14](https://github.com/reckak/lavaan/pull/14) | present | U05 |
+| L10 | two-level models: the scores are shifted by a constant | wrong result | PR [13](https://github.com/reckak/lavaan/pull/13) | fixed | U05 |
+| L13 | two-level models with several groups stop | crash | PR [14](https://github.com/reckak/lavaan/pull/14) | fixed | U05 |
+| L14 | rel = TRUE uses the matrices of the wrong block | wrong result | PR [14](https://github.com/reckak/lavaan/pull/14) | fixed | U05 |
 | L15 | mdist = TRUE uses the matrices of the wrong block | wrong result | PR [14](https://github.com/reckak/lavaan/pull/14) | present | U05 |
 | L16 | the standard errors of the scores do not depend on the size of the cluster or on missing data | wrong inference | PR [15](https://github.com/reckak/lavaan/pull/15) | present | U16 |
 | N3 | the ML scores of two-level models are shrunken to the mean | wrong result | PR [20](https://github.com/reckak/lavaan/pull/20) | present | U16 |
 | N4 | rel and mdist do not depend on the size of the cluster | wrong result | PR [20](https://github.com/reckak/lavaan/pull/20) | present | U16 |
-| N16 | two-level models with conditional.x = TRUE stop | crash | PR [20](https://github.com/reckak/lavaan/pull/20) | present | U16 |
+| N16 | two-level models with conditional.x = TRUE stop | crash | PR [20](https://github.com/reckak/lavaan/pull/20) | fixed | U16 |
 | N17 | level = 2 without a factor at this level returns one row per case | wrong result | PR [20](https://github.com/reckak/lavaan/pull/20) | present | U05 |
 | N26 | assemble = TRUE with level = 2: the scores go to the wrong rows | wrong result | PR [22](https://github.com/reckak/lavaan/pull/22) | present | U05 |
 | N60 | ML scores of cases with a missing covariate that also affects an observed variable | wrong result | PR [27](https://github.com/reckak/lavaan/pull/27) | present | U16 |
@@ -282,7 +282,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | L33 | efa() with a correlation matrix and GLS: another chi-square | wrong inference | PR [11](https://github.com/reckak/lavaan/pull/11) | fixed |  |
 | L34 | two-level models with estimator = "MLM" stop with an obscure error | unclear message | PR [11](https://github.com/reckak/lavaan/pull/11) | fixed |  |
 | L35 | conditional.x = TRUE with ceq.simple or group.w.free: no convergence | crash | PR [11](https://github.com/reckak/lavaan/pull/11) | fixed |  |
-| N33 | residuals(type = "casewise") with conditional.x = TRUE stops | crash | PR [23](https://github.com/reckak/lavaan/pull/23) | present | U14 |
+| N33 | residuals(type = "casewise") with conditional.x = TRUE stops | crash | PR [23](https://github.com/reckak/lavaan/pull/23) | fixed | U14 |
 | N67 | a warning in a function that is called as get("name")(...) becomes an error | crash | PR [29](https://github.com/reckak/lavaan/pull/29) | present | U03 |
 | N79 | lavTestLRT(method = "satorra.bentler.2010") stops with conditional.x = TRUE | crash | PR [39](https://github.com/reckak/lavaan/pull/39) | present | U32 |
 | N87 | update() stops if the model was an expression in the call | crash | PR [40](https://github.com/reckak/lavaan/pull/40) | present | U38 |
@@ -333,15 +333,15 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 
 | ID | Problem | Type | Fork | Official | Unit |
 |---|---|---|---|---|---|
-| N57 | a covariate that is dependent at the other level: wrong estimates | wrong result | PR [27](https://github.com/reckak/lavaan/pull/27) | present | U11 |
-| N62 | several groups with different covariates and fixed.x = FALSE: wrong degrees of freedom | wrong inference | PR [32](https://github.com/reckak/lavaan/pull/32) | present | U08 |
+| N57 | a covariate that is dependent at the other level: wrong estimates | wrong result | PR [27](https://github.com/reckak/lavaan/pull/27) | fixed | U11 |
+| N62 | several groups with different covariates and fixed.x = FALSE: wrong degrees of freedom | wrong inference | PR [32](https://github.com/reckak/lavaan/pull/32) | fixed | U08 |
 | N71 | "satorra.2000" difference test and lavInspect(, "ugamma"): wrong scale | wrong inference | PR [39](https://github.com/reckak/lavaan/pull/39) | present | U31 |
 | N84 | a covariance that lavaan writes in another order is added twice | wrong inference | PR [40](https://github.com/reckak/lavaan/pull/40) | present | U36 |
 | N88 | the saturated model is not estimated precisely with nearly singular data | inaccuracy | PR [43](https://github.com/reckak/lavaan/pull/43) | present | U39 |
 | N89 | a saturated level is fixed at the h1 values, which is not the maximum of the likelihood | wrong result | PR [43](https://github.com/reckak/lavaan/pull/43) | present | U39 |
 | N107 | h1.missing.method = "fiml" with several groups: wrong saturated model | wrong inference | PR [44](https://github.com/reckak/lavaan/pull/44) | present | U44 |
 | N109 | two levels and a covariate of both levels: the log-likelihood contains the density of this covariate | inaccuracy | **open** | present |  |
-| N116 | start = <fit>, two levels: a parameter with the same name at both levels gets the default start value | inaccuracy | PR [39](https://github.com/reckak/lavaan/pull/39) | present | U31 |
+| N116 | start = <fit>, two levels: a parameter with the same name at both levels gets the default start value | inaccuracy | PR [39](https://github.com/reckak/lavaan/pull/39) | fixed | U31 |
 | N122 | lavTestLRT(method = "satorra.2000", A.method = "exact") stops for two levels | crash | PR [56](https://github.com/reckak/lavaan/pull/56) | present | U46 |
 | N161 | two levels and ordered items: the implied thresholds ignore the mean of a random covariate | wrong result | **open** | present |  |
 
@@ -349,11 +349,11 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 
 | ID | Problem | Type | Fork | Official | Unit |
 |---|---|---|---|---|---|
-| N25 | a covariate of both levels: means and variances of the covariates are swapped or shifted | wrong result | PR [24](https://github.com/reckak/lavaan/pull/24) | present | U10 |
-| N46 | several groups and a covariate of both levels stop | crash | PR [24](https://github.com/reckak/lavaan/pull/24) | present | U10 |
-| N47 | estimator = "MLR" stops | crash | PR [26](https://github.com/reckak/lavaan/pull/26) | present | U10 |
-| N48 | a covariate that is dependent at the other level: an obscure error | unclear message | PR [26](https://github.com/reckak/lavaan/pull/26) | present | U10 |
-| N52 | the SRMR, residuals() and the Browne tests depend on the order of the covariates | wrong inference | PR [26](https://github.com/reckak/lavaan/pull/26) | present | U10 |
+| N25 | a covariate of both levels: means and variances of the covariates are swapped or shifted | wrong result | PR [24](https://github.com/reckak/lavaan/pull/24) | fixed | U10 |
+| N46 | several groups and a covariate of both levels stop | crash | PR [24](https://github.com/reckak/lavaan/pull/24) | fixed | U10 |
+| N47 | estimator = "MLR" stops | crash | PR [26](https://github.com/reckak/lavaan/pull/26) | fixed | U10 |
+| N48 | a covariate that is dependent at the other level: an obscure error | unclear message | PR [26](https://github.com/reckak/lavaan/pull/26) | fixed | U10 |
+| N52 | the SRMR, residuals() and the Browne tests depend on the order of the covariates | wrong inference | PR [26](https://github.com/reckak/lavaan/pull/26) | fixed | U10 |
 
 ### weights and clusters
 
@@ -361,7 +361,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 |---|---|---|---|---|---|
 | N75 | correlation = TRUE: the sampling weights are not used everywhere | wrong result | PR [39](https://github.com/reckak/lavaan/pull/39) | present | U30 |
 | N76 | sampling weights: the tests that are based on Gamma ("satorra.bentler", "scaled.shifted", "peba4", "..._ug", ...) | wrong inference | PR [39](https://github.com/reckak/lavaan/pull/39) | present | U30 |
-| N77 | MLR with sampling weights and likelihood = "wishart": wrong scaling factor | wrong inference | PR [39](https://github.com/reckak/lavaan/pull/39) | present | U30 |
+| N77 | MLR with sampling weights and likelihood = "wishart": wrong scaling factor | wrong inference | PR [39](https://github.com/reckak/lavaan/pull/39) | fixed | U30 |
 | N78 | missing = "ml" with clusters: "satorra.2000" and lavInspect(, "gamma") ignore the clusters | wrong inference | PR [39](https://github.com/reckak/lavaan/pull/39) | present | U30 |
 | N129 | sampling.weights.type = "frequency" is ignored by the robust standard errors and tests of ML | wrong inference | **open** | present |  |
 | N144 | missing = "ml" stops if all the cases with one missing pattern have a sampling weight of zero | crash | PR [55](https://github.com/reckak/lavaan/pull/55) | present | U53 |
@@ -379,19 +379,15 @@ The official version still has these problems. "Unit" is the planned pull reques
 | U02 | N11 |
 | U03 | N67 |
 | U04 | L20, L21, L22, N6 |
-| U05 | L10, L13, L14, L15, N17, N26 |
+| U05 | L15, N17, N26 |
 | U06 | L7, L8 |
-| U07 | N61 |
-| U08 | N62 |
-| U09 | N70 |
-| U10 | N25, N46, N47, N48, N51, N52 |
-| U11 | N57 |
+| U10 | N51 |
 | U12 | N59, N64, N65, N66 |
-| U13 | L23, L24, L25, L26, L27 |
-| U14 | N1, N2, N9, N12, N14, N15, N21, N32, N33, N42 |
-| U15 | L9, L17, L18, N5, N24, N50 |
-| U16 | L16, N3, N4, N16, N60 |
-| U17 | L19, N8, N13, N20, N23, N36, N37, N38, N39, N49 |
+| U13 | L23, L27 |
+| U14 | N2, N9, N12, N14, N15, N21, N32, N42 |
+| U15 | L9, L17, L18, N5, N50 |
+| U16 | L16, N3, N4, N60 |
+| U17 | L19, N8, N13, N20, N23, N36, N37, N39, N49 |
 | U18 | N34, N35, N40, N41, N43 |
 | U19 | N29, N31, N44, N45, N101, N102 |
 | U20 | N19, N30 |
@@ -402,10 +398,10 @@ The official version still has these problems. "Unit" is the planned pull reques
 | U25 | L4, L5 |
 | U26 | N58 |
 | U27 | E4, E5 |
-| U28 | L6, N111, E6, E7 |
+| U28 | N111 |
 | U29 | E9, E10 |
-| U30 | N75, N76, N77, N78 |
-| U31 | N71, N116 |
+| U30 | N75, N76, N78 |
+| U31 | N71 |
 | U32 | N79 |
 | U33 | N80, N90, N117, N118 |
 | U34 | N74, N82, N113, N114 |
@@ -432,6 +428,7 @@ The official version still has these problems. "Unit" is the planned pull reques
 | U55 | N126, N127, N132 |
 | U56 | N147 |
 | U57 | N149 |
+| U70 | L12 |
 
 ## Index of functions
 
