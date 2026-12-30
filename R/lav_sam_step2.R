@@ -475,7 +475,12 @@ lav_sam_step2 <- function(step1 = NULL, fit = NULL,
     exclude_nonpar = FALSE
   )
   # fill in
-  pt_1$est[pt_idx] <- fit_pa@ParTable$est[pts_idx]
+  mean_trans <- lav_sam_step2_mean_trans(fit_pa = fit_pa, step1 = step1)
+  pts_est <- fit_pa@ParTable$est
+  for (tr in mean_trans) {
+    pts_est[tr$row] <- pts_est[tr$row] + sum(pts_est[tr$reg_idx] * tr$mean_x)
+  }
+  pt_1$est[pt_idx] <- pts_est[pts_idx]
 
   # create step2.free.idx
   p2_idx <- seq_along(pt_1$lhs) %in% pt_idx & pt_1$free > 0 # no def!
@@ -500,7 +505,8 @@ lav_sam_step2 <- function(step1 = NULL, fit = NULL,
   int_setup <- NULL
   if (sam_method %in% c("local", "fsr", "cfsr")) {
     int_setup <- lav_sam_int_setup(
-      fit = fit, step1 = step1, pt_1 = pt_1, fit_pa = fit_pa
+      fit = fit, step1 = step1, pt_1 = pt_1, fit_pa = fit_pa,
+      pts_est = pts_est
     )
   }
   pt_step1 <- pt_1
@@ -513,10 +519,50 @@ lav_sam_step2 <- function(step1 = NULL, fit = NULL,
     step2.free.idx = step2_free_idx, extra.id = extra_id,
     pt.idx = pt_idx, pts.idx = pts_idx,
     # the same as PT, but with the intercepts of step 1
-    PT.step1 = pt_step1, int = int_setup
+    PT.step1 = pt_step1, int = int_setup, mean.trans = mean_trans
   )
 
   step2
+}
+
+# conditional.x = TRUE: a latent variable that does not depend on the covariates
+# has free regressions on the covariates in the structural part only (see
+# lav_pt_subset_sm()); its mean (the intercept of the full model) is the
+# intercept plus the regression coefficients times the means of the covariates
+#
+# returns a list with, for each of these intercepts, the row in the parameter
+# table of FIT.PA (row), the rows of the regressions (reg_idx), and the means
+lav_sam_step2_mean_trans <- function(fit_pa = NULL, step1 = NULL) {
+  mean_x <- attr(step1$VETA, "mean.x")
+  if (!fit_pa@Model@conditional.x || is.null(mean_x)) {
+    return(list())
+  }
+  pts <- fit_pa@ParTable
+  extra_idx <- which(pts$op == "~" & pts$user == 3L & pts$free > 0L)
+  out <- lapply(which(pts$op == "~1"), function(i) {
+    reg_idx <- extra_idx[pts$lhs[extra_idx] == pts$lhs[i] &
+                         pts$block[extra_idx] == pts$block[i]]
+    list(row = i, reg_idx = reg_idx,
+         mean_x = unname(mean_x[[pts$block[i]]][pts$rhs[reg_idx]]))
+  })
+  out[vapply(out, function(x) length(x$reg_idx) > 0L, logical(1L))]
+}
+
+# the same transformation, for a matrix with the free parameters of FIT.PA in the
+# rows (unconstrained numbering)
+lav_sam_step2_mean_trans_rows <- function(x, fit_pa = NULL,
+                                          mean_trans = list()) {
+  free <- fit_pa@ParTable$free
+  if (fit_pa@Model@ceq.simple.only) {
+    free[free > 0L] <- seq_len(sum(free > 0L))
+  }
+  for (tr in mean_trans) {
+    if (free[tr$row] > 0L) {
+      x[free[tr$row], ] <- x[free[tr$row], ] +
+        drop(tr$mean_x %*% x[free[tr$reg_idx], , drop = FALSE])
+    }
+  }
+  x
 }
 
 # global SAM: which intercepts (and thresholds) of the measurement part must

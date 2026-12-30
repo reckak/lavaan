@@ -751,13 +751,10 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
       # across-group constraints in the measurement model: build the
       # cross-group sandwich (the per-group FIT.PA vcov is incomplete)
       vcov_1 <- lav_sam_step2_se_local_caseB(fit_pa = fit_pa, step1 = step1)
-      if (length(step2_rm_idx) > 0L) {
-        vcov_1 <- vcov_1[-step2_rm_idx, -step2_rm_idx, drop = FALSE]
-      }
     } else if (tsrobust_condx_flag) {
-      vcov_1 <- lav_sam_step2_se_vcov_pa_robust(fit_pa, step2_rm_idx)
+      vcov_1 <- lav_sam_step2_se_vcov_pa_robust(fit_pa)
     } else {
-      vcov_1 <- lav_sam_step2_se_vcov_pa(fit_pa, step2_rm_idx)
+      vcov_1 <- lav_sam_step2_se_vcov_pa(fit_pa)
     }
     # information.meat.hc (new in 0.7-3): small-sample correction of the
     # local sandwich (see lav_vcov_hc.R); HC2/HC3 leverage-adjust the
@@ -796,13 +793,21 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
             dQuote(hc, q = FALSE)))
         }
         vcov_1 <- lav_sam_hc_local(
-          fit_pa = fit_pa, step1 = step1, fit = fit, hc = hc,
-          step2_rm_idx = step2_rm_idx
+          fit_pa = fit_pa, step1 = step1, fit = fit, hc = hc
         )
       } else {
         vcov_1 <- vcov_1 * lav_hc1_factor(
           n = n, npar = lav_hc_npar_struc(fit_pa@ParTable))
       }
+    }
+    # the means of latent variables (conditional.x = TRUE)
+    vcov_1 <- lav_sam_step2_mean_trans_rows(vcov_1, fit_pa = fit_pa,
+                                            mean_trans = step2$mean.trans)
+    vcov_1 <- lav_sam_step2_mean_trans_rows(t(vcov_1), fit_pa = fit_pa,
+                                            mean_trans = step2$mean.trans)
+    # remove the 'extra' parameters
+    if (length(step2_rm_idx) > 0L) {
+      vcov_1 <- vcov_1[-step2_rm_idx, -step2_rm_idx, drop = FALSE]
     }
     # order rows/cols of VCOV, so that they correspond with the (step 2)
     # parameters of the JOINT model, but remove := parameters first

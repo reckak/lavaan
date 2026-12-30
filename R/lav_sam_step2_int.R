@@ -222,13 +222,43 @@ lav_sam_int_ref <- function(pt_1 = NULL, class = NULL) {
   pt_int[match(seq_len(max(0L, unlist(class))), pt_class)]
 }
 
-# the parameter table of step 1 with the intercepts of lav_sam_int_ref(), and
-# the free ones of the same latent variables in other groups, as if they were
-# not in the model syntax: f ~ 0*1 or f ~ c(0, NA)*1 is the same as no f ~ 1
+# the rows of the other fixed intercepts of latent variables with an arbitrary
+# origin: these are restrictions
+lav_sam_int_restricted <- function(pt_1 = NULL, class = NULL) {
+  pt_block <- match(pt_1$block, lav_pt_block_values(pt_1))
+  out <- setdiff(which(pt_1$op == "~1" & pt_1$free == 0L),
+                 lav_sam_int_ref(pt_1 = pt_1, class = class))
+  out[vapply(out, function(i) {
+    this <- class[[pt_block[i]]]
+    pt_1$lhs[i] %in% names(this)[this > 0L]
+  }, logical(1L))]
+}
+
+# the latent variables (per block) with another origin in the full model than
+# in step 1: their mean is a function of other variables, or it is restricted to
+# a value that is not the one of step 1
+lav_sam_int_shifted <- function(fit = NULL, step1 = NULL, class = NULL) {
+  pt_1 <- step1$PT
+  out <- lav_sam_lv_mean_implied(fit = fit, pt_1 = pt_1,
+                                 mm_fit = step1$MM.FIT)
+  row <- lav_sam_int_restricted(pt_1 = pt_1, class = class)
+  pt_block <- match(pt_1$block, lav_pt_block_values(pt_1))
+  value <- vapply(row, function(i) class[[pt_block[i]]][[pt_1$lhs[i]]],
+                  integer(1L))
+  for (b in seq_along(out)) {
+    out[[b]] <- union(out[[b]], names(class[[b]])[class[[b]] %in% value])
+  }
+  out
+}
+
+# the parameter table of step 1 with the intercepts of the latent variables with
+# an arbitrary origin as if they were not in the model syntax
 #
-# to be used before lav_pt_subset_sm(): an intercept in the syntax (user = 1)
-# also decides whether a latent variable is 'exogenous' in the structural part
-# (its covariances with the covariates, conditional.x = TRUE)
+# to be used before lav_pt_subset_sm(), which frees these intercepts; the ones
+# that are restrictions (not in lav_sam_int_ref()) are handled afterwards, in
+# lav_sam_int_free(). An intercept in the syntax (user = 1) would also decide
+# whether a latent variable is 'exogenous' in the structural part (its
+# covariances with the covariates, conditional.x = TRUE)
 lav_sam_int_default <- function(pt_1 = step1$PT, fit = NULL, step1 = NULL) {
   int_idx <- which(pt_1$op == "~1" & pt_1$user == 1L)
   if (!fit@Model@meanstructure || length(int_idx) == 0L) {
@@ -236,24 +266,25 @@ lav_sam_int_default <- function(pt_1 = step1$PT, fit = NULL, step1 = NULL) {
   }
   class <- lav_sam_int_class(fit = fit, step1 = step1)
   pt_block <- match(pt_1$block, lav_pt_block_values(pt_1))
-  free_idx <- int_idx[pt_1$free[int_idx] > 0L]
-  free_idx <- free_idx[vapply(free_idx, function(i) {
+  int_idx <- int_idx[vapply(int_idx, function(i) {
     this <- class[[pt_block[i]]]
     pt_1$lhs[i] %in% names(this)[this > 0L]
   }, logical(1L))]
-  ref_idx <- lav_sam_int_ref(pt_1 = step1$PT, class = class)
-  pt_1$user[intersect(int_idx, c(free_idx, ref_idx))] <- 0L
+  pt_1$user[int_idx] <- 0L
   pt_1
 }
 
-# adapt the structural part (pts): the intercepts that are fixed in the model
-# syntax, or that are part of a constraint, are the intercepts of the full
-# model, not those in the origin of step 1
+# adapt the structural part (pts): the intercepts that are fixed, or that are
+# part of a constraint, are the intercepts of the full model, not those in the
+# origin of step 1
 #
-# the intercepts of lav_sam_int_ref() are free and define the shifts (see
-# lav_sam_int_default()); another fixed intercept that depends on a shift (the
-# same latent variable in another group; an observed variable that depends on a
-# latent variable) is freed too, but it is restricted by a constraint
+# the intercepts of lav_sam_int_ref() are free and define the shifts; the other
+# fixed intercepts are restrictions:
+# - of the same latent variable in another group (group.equal = "means", or
+#   f ~ c(0, 0)*1, with equal intercepts of the indicators)
+# - of an observed variable that depends on a latent variable
+# they stay fixed, or if they depend on a shift, they are restricted by a
+# constraint
 #
 # the constraints on intercepts in the model (eg equal intercepts of an observed
 # mediator in all groups) are about the intercepts of the full model
@@ -272,12 +303,44 @@ lav_sam_int_free <- function(pts = NULL, fit = NULL, step1 = NULL) {
   fix_idx <- fix_idx[!vnames("ov.x", fix_idx) &
                      !vnames("lv.composite", fix_idx) &
                      !vnames("lv.interaction", fix_idx)]
+  class <- lav_sam_int_class(fit = fit, step1 = step1)
+  pt_1 <- step1$PT
+  pt_block <- match(pt_1$block, lav_pt_block_values(pt_1))
+  ref_pt <- lav_sam_int_ref(pt_1 = pt_1, class = class)
+  # the fixed intercepts of latent variables that are not in ref_pt
+  lv_pt <- lav_sam_int_restricted(pt_1 = pt_1, class = class)
+  pts_row <- function(i) {
+    which(pts$op == "~1" & pts$lhs == pt_1$lhs[i] & block == pt_block[i])[1L]
+  }
+  lv_idx <- vapply(lv_pt, pts_row, integer(1L))
+  lv_pt <- lv_pt[!is.na(lv_idx)]
+  lv_idx <- lv_idx[!is.na(lv_idx)]
+  # (parameters that were added have no plabel yet)
+  add_idx <- which(!nzchar(pts$plabel) & pts$free > 0L)
+  if (length(add_idx) > 0L) {
+    max_id <- max(0L, as.integer(gsub("[^0-9]", "", pts$plabel)), na.rm = TRUE)
+    pts$plabel[add_idx] <- paste0(".p", max_id + seq_along(add_idx), ".")
+  }
+  # conditional.x = TRUE: a latent variable that does not depend on a covariate
+  # in the full model has free regressions on the covariates here (user = 3):
+  # its mean is not the intercept
+  extra_text <- function(row) {
+    reg_idx <- which(pts$op == "~" & pts$user == 3L & pts$free > 0L &
+                     pts$lhs == pts$lhs[row] & block == block[row])
+    mean_x <- attr(step1$VETA, "mean.x")
+    if (length(reg_idx) == 0L || is.null(mean_x)) {
+      return("")
+    }
+    value <- mean_x[[block[row]]][pts$rhs[reg_idx]]
+    paste0(" + ", pts$plabel[reg_idx], "*(", unname(value), ")",
+           collapse = "")
+  }
   # free intercepts that are part of a constraint
   con_ops <- c("==", "<", ">")
   eq_idx <- integer(0L)
-  lv_mean <- lav_sam_lv_mean_implied(fit = fit, pt_1 = step1$PT,
-                                     mm_fit = step1$MM.FIT)
-  if (length(unlist(lv_mean)) > 0L) {
+  lv_mean <- lav_sam_int_shifted(fit = fit, step1 = step1, class = class)
+  extra_flag <- any(pts$op == "~" & pts$user == 3L & pts$free > 0L)
+  if (length(unlist(lv_mean)) > 0L || extra_flag) {
     con_text <- c(pts$lhs[pts$op %in% con_ops], pts$rhs[pts$op %in% con_ops])
     con_names <- all.vars(parse(text = con_text))
     eq_idx <- which(pts$op == "~1" & pts$free > 0L & pts$user != 3L &
@@ -286,24 +349,18 @@ lav_sam_int_free <- function(pts = NULL, fit = NULL, step1 = NULL) {
     eq_idx <- eq_idx[!vnames("ov.x", eq_idx) &
                      !vnames("lv.composite", eq_idx)]
   }
-  if (length(c(fix_idx, eq_idx)) == 0L) {
+  if (length(c(fix_idx, eq_idx, lv_idx)) == 0L) {
     return(pts)
   }
-  class <- lav_sam_int_class(fit = fit, step1 = step1)
   class_of <- function(lv, b) {
     if (lv %in% names(class[[b]])) class[[b]][[lv]] else 0L
   }
 
   # the intercepts that define the shifts
-  pt_1 <- step1$PT
-  ref_pt <- lav_sam_int_ref(pt_1 = pt_1, class = class)
-  pt_block <- match(pt_1$block, lav_pt_block_values(pt_1))
-  ref_idx <- vapply(ref_pt, function(i) {
-    which(pts$op == "~1" & pts$lhs == pt_1$lhs[i] & block == pt_block[i])[1L]
-  }, integer(1L))
+  ref_idx <- vapply(ref_pt, pts_row, integer(1L))
   ref_value <- pt_1$ustart[ref_pt]
-  # no shift if the mean is not a function of other variables: the origin of
-  # step 1 is the origin of the full model
+  # no shift (see lav_sam_int_shifted()): the origin of step 1 is the origin of
+  # the full model
   ref_idx[!vapply(ref_pt, function(i) {
     !is.na(i) && pt_1$lhs[i] %in% lv_mean[[pt_block[i]]]
   }, logical(1L))] <- NA
@@ -334,8 +391,9 @@ lav_sam_int_free <- function(pts = NULL, fit = NULL, step1 = NULL) {
       return("")
     }
     row <- ref_idx[cl]
+    extra <- extra_text(row)
     paste0("(", ref_value[cl], " - ", pts$plabel[row], sum_text(row, depth),
-           ")")
+           if (nzchar(extra)) paste0(" - (0", extra, ")"), ")")
   }
 
   idx <- attr(pts, "idx")
@@ -343,29 +401,50 @@ lav_sam_int_free <- function(pts = NULL, fit = NULL, step1 = NULL) {
   interaction_flag <- length(unlist(lavpta$vnames$lv.interaction)) > 0L
   con_idx <- integer(0L)
   con_text <- character(0L)
-  for (i in fix_idx) {
-    if (!interaction_flag) {
-      own <- shift_text(pts$lhs[i], block[i])
-      other <- sum_text(i, 0L)
-      if (nzchar(own) || nzchar(other)) {
-        con_idx <- c(con_idx, i)
-        con_text <- c(con_text, paste0(
-          pts$ustart[i], if (nzchar(own)) paste0(" - ", own), other))
-      }
+  # (restrictions that we can not write down)
+  keep_idx <- integer(0L)
+  keep_value <- numeric(0L)
+  for (i in c(fix_idx, lv_idx)) {
+    lv_flag <- i %in% lv_idx
+    this_pt <- lv_pt[lv_idx == i]
+    value <- if (lv_flag) pt_1$ustart[this_pt] else pts$ustart[i]
+    own <- shift_text(pts$lhs[i], block[i])
+    other <- sum_text(i, 0L)
+    extra <- extra_text(i)
+    shift_flag <- nzchar(own) || nzchar(other)
+    if ((shift_flag && !interaction_flag) || (!shift_flag && nzchar(extra))) {
+      con_idx <- c(con_idx, i)
+      con_text <- c(con_text, paste0(
+        value, if (nzchar(own)) paste0(" - ", own), other,
+        if (nzchar(extra)) paste0(" - (0", extra, ")")))
+    } else if (lv_flag && !shift_flag) {
+      pts$free[i] <- 0L
+      pts$ustart[i] <- value
+    } else if (lv_flag && pt_1$user[this_pt] == 1L) {
+      keep_idx <- c(keep_idx, i)
+      keep_value <- c(keep_value, value)
     }
   }
   # intercept (full model) = intercept (origin of step 1) + shift
   eq_shift <- vapply(eq_idx, function(i) {
     own <- shift_text(pts$lhs[i], block[i])
     other <- sum_text(i, 0L)
-    if (!nzchar(own) && !nzchar(other)) {
+    extra <- extra_text(i)
+    if (!nzchar(own) && !nzchar(other) && !nzchar(extra)) {
       return("")
     }
-    paste0(if (nzchar(own)) own else "0", " - (0", other, ")")
+    paste0(if (nzchar(own)) own else "0", " - (0", other, ")", extra)
   }, character(1L))
-  if (too_deep) { # keep the restrictions that we can not write down
+  if (too_deep) {
+    keep_lv <- con_idx %in% lv_idx[pt_1$user[lv_pt] == 1L]
+    keep_idx <- c(keep_idx, con_idx[keep_lv])
+    keep_value <- c(keep_value,
+                    pt_1$ustart[lv_pt[match(con_idx[keep_lv], lv_idx)]])
     con_idx <- integer(0L)
   }
+  # these restrictions are about the origin of step 1
+  pts$free[keep_idx] <- 0L
+  pts$ustart[keep_idx] <- keep_value
   if (any(nzchar(eq_shift)) && !too_deep && !interaction_flag) {
     pts <- lav_sam_int_equal(pts = pts, int_idx = eq_idx[nzchar(eq_shift)],
                              shift = eq_shift[nzchar(eq_shift)],
@@ -376,6 +455,7 @@ lav_sam_int_free <- function(pts = NULL, fit = NULL, step1 = NULL) {
     attr(pts, "idx") <- idx
     return(pts)
   }
+  pts <- lav_sam_int_unshare(pts)
   pts$free[con_idx] <- max(pts$free) + seq_along(con_idx)
   pts$ustart[con_idx] <- as.numeric(NA)
   pts$user[con_idx] <- 3L
@@ -405,11 +485,9 @@ lav_sam_int_add_con <- function(pts = NULL, lhs = "", rhs = "") {
   lav_pt_add(pts, add = add)
 }
 
-# the constraints of the structural part: replace the intercepts of the rows
-# int_idx by intercept + shift
-lav_sam_int_equal <- function(pts = NULL, int_idx = integer(0L),
-                              shift = character(0L), con_ops = "==") {
-  # parameters that share a free number: use explicit constraints
+# parameters that share a free number: use explicit constraints instead (they
+# can not be combined with other equality constraints)
+lav_sam_int_unshare <- function(pts = NULL) {
   dup_idx <- which(pts$free > 0L & duplicated(pts$free))
   first <- match(pts$free[dup_idx], pts$free)
   pts$free[dup_idx] <- max(pts$free) + seq_along(dup_idx)
@@ -417,6 +495,14 @@ lav_sam_int_equal <- function(pts = NULL, int_idx = integer(0L),
     pts <- lav_sam_int_add_con(pts, lhs = pts$plabel[first[i]],
                                rhs = pts$plabel[dup_idx[i]])
   }
+  pts
+}
+
+# the constraints of the structural part: replace the intercepts of the rows
+# int_idx by intercept + shift
+lav_sam_int_equal <- function(pts = NULL, int_idx = integer(0L),
+                              shift = character(0L), con_ops = "==") {
+  pts <- lav_sam_int_unshare(pts)
 
   new <- lapply(paste0("(", pts$plabel[int_idx], " + ", shift, ")"),
                 function(x) parse(text = x)[[1L]])
@@ -445,15 +531,15 @@ lav_sam_int_equal <- function(pts = NULL, int_idx = integer(0L),
 # that is a function of other variables (f ~ x), and those that depend on them.
 #
 # returns NULL if there is nothing to do, or if the full model is not able to
-# represent the means of the two steps (eg latent means that are restricted to
-# be equal in all groups); otherwise a list with the ingredients of
+# represent the means of the two steps; otherwise a list with the ingredients of
 # lav_sam_int_solve()
 #
 # - est: a value for every row of the parameter table of the full model, with
 #   the intercepts in the origin of step 1
 # - fixed: the value of the fixed intercepts in the full model
 lav_sam_int_setup <- function(fit = NULL, step1 = NULL, pt_1 = NULL,
-                              fit_pa = NULL) {
+                              fit_pa = NULL,
+                              pts_est = fit_pa@ParTable$est) {
   lavpta <- fit@pta
   # latent product terms: the coefficients of the components depend on the
   # origin of the latent variables; everything is in the origin of step 1
@@ -461,12 +547,11 @@ lav_sam_int_setup <- function(fit = NULL, step1 = NULL, pt_1 = NULL,
       length(unlist(lavpta$vnames$lv.interaction)) > 0L) {
     return(NULL)
   }
-  lv_mean <- lav_sam_lv_mean_implied(fit = fit, pt_1 = step1$PT,
-                                     mm_fit = step1$MM.FIT)
+  class <- lav_sam_int_class(fit = fit, step1 = step1)
+  lv_mean <- lav_sam_int_shifted(fit = fit, step1 = step1, class = class)
   if (length(unlist(lv_mean)) == 0L) {
     return(NULL)
   }
-  class <- lav_sam_int_class(fit = fit, step1 = step1)
   # (the same latent variables in the other groups, that may share the
   #  intercepts of the indicators)
   nblocks <- lavpta$nblocks
@@ -486,7 +571,7 @@ lav_sam_int_setup <- function(fit = NULL, step1 = NULL, pt_1 = NULL,
   key <- function(pt) paste(pt$lhs, pt$op, pt$rhs, pt$block)
   pts_idx <- match(key(pt_1), key(pts))
   int_idx <- which(pt_1$op == "~1" & !is.na(pts_idx))
-  est[int_idx] <- pts$est[pts_idx[int_idx]]
+  est[int_idx] <- pts_est[pts_idx[int_idx]]
 
   # which of these intercepts depend on the shifts?
   mm <- lav_sam_int_mm(fit = fit, est = est)
@@ -658,6 +743,8 @@ lav_sam_int_cov_influence <- function(fit = NULL, step1 = NULL, step2 = NULL) {
   infl[attr(step1$JACa, "pt.idx"), ] <- step1$JACa
   tmp <- lav_sam_step2_bread(step2$FIT.PA)
   pa <- tmp$e_inv %*% t(tmp$wd * tmp$dn) %*% jac / tmp$ntotal
+  pa <- lav_sam_step2_mean_trans_rows(pa, fit_pa = step2$FIT.PA,
+                                      mean_trans = step2$mean.trans)
   pts <- step2$FIT.PA@ParTable
   pts_free <- pts$free
   if (step2$FIT.PA@Model@ceq.simple.only) {

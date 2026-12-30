@@ -177,12 +177,13 @@ sam(model = NULL, data = NULL, aux = NULL, cmd = "sem", se = "default",
     sample means if the mean structure is not restricted. Their standard errors
     take the variability of both steps into account (except for
     \code{se = "naive"}), and they are \code{NA} if the influence of the first
-    step is not available. There are two exceptions, where the reported
-    intercepts are those of the first step (for latent means of zero): models
-    with latent product terms, because the regression coefficients of the
-    components depend on the origin of the latent variables, and latent means
-    that are restricted to be equal in groups with equal intercepts
-    (\code{group.equal = "means"}).}
+    step is not available. Models with latent product terms are an exception:
+    the reported intercepts are those of the first step (for latent means of
+    zero), because the regression coefficients of the components depend on the
+    origin of the latent variables.
+    If the intercepts of the indicators are equal in several groups, latent
+    means that are fixed to the same value (\code{group.equal = "means"}, or
+    \code{f ~ c(0,0)*1}) are a restriction of the structural part.}
 \item{...}{Many more options can be specified, using 'name = value'.
     See \code{\link{lavOptions}} for a complete list. These options affect
     both the measurement blocks and the structural part. For two-level
