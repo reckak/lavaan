@@ -1161,7 +1161,8 @@ Estimation options:
       computed using standard bootstrapping (unless Bollen-Stine bootstrapping
       is requested for the test statistic; in this case bootstrap standard
       errors are computed using model-based bootstrapping).
-      If \code{"none"}, no standard errors are computed.}
+      If \code{"none"}, no standard errors are computed; the test statistics
+      are the same as with the default value of \code{se}.}
    \item{\code{test}:}{Character vector. See the documentation of
       the \code{\link{lavTest}} function for a full list. Multiple names
       of test statistics can be provided. If \code{"default"}, the value

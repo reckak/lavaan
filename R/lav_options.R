@@ -155,6 +155,7 @@ lav_options_set <- function(opt = NULL) {
       ".categorical, .multilevel and .clustered must be present"
     )
   }
+  opt_user <- opt
 
   # get opt_default and opt_check ####
   if (!exists("opt_check", lavaan_cache_env)) lav_options_default()
@@ -324,6 +325,7 @@ lav_options_set <- function(opt = NULL) {
 
   # check options with definitions ####
   opt <- lav_options_check(opt, opt_check, "")
+  se_none <- opt$se == "none"
 
   # check option 'start'
   if (is.character(opt$start) && all(opt$start != c("default", "simple", "mgm"))) {
@@ -2202,11 +2204,44 @@ lav_options_set <- function(opt = NULL) {
   # in order not to break semTools and blavaan, we restore categorical:
   opt$categorical <- opt$.categorical
 
+  # se = "none": the test statistics are those of the default se=
+  if (se_none && opt$test[1] != "none") {
+    opt <- lav_options_se_none(opt = opt, opt_user = opt_user)
+  }
+
   if (lav_debug()) {
     cat("lavaan DEBUG: lavaanOptions OUT\n")
     str(opt)
   }
 
+  opt
+}
+
+
+# se = "none": many defaults for the test statistics (the test itself, and the
+# information options) depend on se=. A test statistic should not depend on
+# the computation of the standard errors: use the values that we get if se= is
+# not set by the user
+# opt: the options, opt_user: the options before lav_options_set()
+lav_options_se_none <- function(opt = NULL, opt_user = NULL) {
+  opt_user$se <- "default"
+  if (isTRUE(opt_user$.se.sampling.weights)) {
+    opt_user$se <- "robust.huber.white" # see lav_step02_options()
+  }
+  # (an error: the default se= is not available for these options)
+  opt_se <- try(suppressWarnings(lav_options_set(opt_user)), silent = TRUE)
+  if (inherits(opt_se, "try-error")) {
+    return(opt)
+  }
+  se_dependent <- c(
+    "test", "standard.test", "scaled.test",
+    "information", "observed.information", "h1.information",
+    "h1.information.meat", "omega.information", "omega.h1.information",
+    "omega.information.meat", "omega.h1.information.meat",
+    ".information.test.default", ".observed.information.test.default"
+  )
+  se_dependent <- intersect(se_dependent, names(opt_se))
+  opt[se_dependent] <- opt_se[se_dependent]
   opt
 }
 
