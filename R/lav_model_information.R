@@ -1033,10 +1033,12 @@ lav_model_info_augment_invert <- function(lavmodel = NULL,
   # diagonal, the constraint jacobian transforms as h_p = h P (the
   # restricted inverse transforms covariantly), and the result maps
   # back as V = P V_p P. Only activated for extreme diagonal spreads,
-  # so well-scaled problems take the exact same path as before.
+  # so well-scaled problems take the exact same path as before, and always
+  # for the generalized inverse: it drops the small eigenvalues, and these
+  # should not depend on the units of the variables.
   d_pre <- sqrt(abs(diag(information)))
   d_pre[!is.finite(d_pre) | d_pre < .Machine$double.eps] <- 1
-  precondition <- (max(d_pre) / min(d_pre)) > 1e6
+  precondition <- use_ginv || (max(d_pre) / min(d_pre)) > 1e6
   if (precondition) {
     info_p <- information / tcrossprod(d_pre)
     h_p <- NULL
