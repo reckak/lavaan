@@ -261,3 +261,91 @@ near(exact(mlr2(two(within, free)), h0),
 h0 <- mlr2(two(within, within))
 near(exact(h1, h0),
      hand(h1, h0, rbind(Aw, Ab, restrict(h1, c("f=~y2", "f=~y2.b2")))), 1e-3)
+
+## PML: the larger model is written in another way (N125) -------------------
+
+set.seed(11)
+n <- 400
+f <- rnorm(n)
+u <- paste0("u", 1:4)
+d <- as.data.frame(sapply(c(0.9, 1.2, 0.9, 0.9), function(l) {
+  findInterval(l * f + rnorm(n), c(-0.5, 0.6)) + 1
+}))
+names(d) <- u
+pml <- function(model, ...) {
+  cfa(model, d, ordered = u, estimator = "PML", ...)
+}
+plrt <- function(fit1, fit0) {
+  unlist(lavTestLRT(fit1, fit0)[2, c("Chisq diff", "Df diff")])
+}
+# an own computation: the pairwise log-likelihood of every person, as a
+# function of the 8 thresholds and the 6 correlations
+pair <- t(combn(4, 2))
+loglik <- function(mom) {
+  th <- rbind(-10, matrix(mom[1:8], 2), 10)
+  out <- 0
+  for (p in 1:6) {
+    i <- pair[p, 1]
+    j <- pair[p, 2]
+    P <- function(a, b) {
+      pbivnorm::pbivnorm(th[cbind(d[[i]] + a, i)], th[cbind(d[[j]] + b, j)],
+                         rep(mom[8 + p], n))
+    }
+    out <- out + log(P(1, 1) - P(0, 1) - P(1, 0) + P(0, 0))
+  }
+  out
+}
+# the moments of the models as a function of their parameters
+rho <- function(l, psi = 1) l[pair[, 1]] * l[pair[, 2]] * psi
+moments <- list(
+  std = function(x) c(x[5:12], rho(x[1:4])),
+  marker = function(x) c(x[4:11], rho(c(1, x[1:3]), x[12])),
+  saturated = function(x) c(x[7:14], x[1:6])
+)
+own <- function(type, fit1, fit0, x1_h0) {
+  mom <- moments[[type]]
+  mom0 <- function(x) c(x[4:11], rho(x[c(1, 1:3)]))
+  x0 <- coef(fit0)[!duplicated(names(coef(fit0)))]
+  near(mom(x1_h0), mom0(x0), 1e-6)
+  # the restrictions
+  D1 <- numDeriv::jacobian(mom, coef(fit1))
+  D0 <- numDeriv::jacobian(mom0, x0)
+  H <- qr.solve(D1, D0)
+  A <- t(qr.Q(qr(H), complete = TRUE)[, -seq_len(ncol(H)), drop = FALSE])
+  # the information matrices of the larger model at the smaller model
+  Hinv <- solve(-numDeriv::hessian(function(x) sum(loglik(mom(x))), x1_h0) / n)
+  J <- crossprod(numDeriv::jacobian(function(x) loglik(mom(x)), x1_h0)) / n
+  M <- A %*% Hinv %*% J %*% Hinv %*% t(A) %*% solve(A %*% Hinv %*% t(A))
+  s1 <- sum(diag(M))
+  s2 <- sum(diag(M %*% M))
+  stat <- 2 * (sum(loglik(mom(coef(fit1)))) - sum(loglik(mom0(x0))))
+  c(s1 / s2 * stat, s1^2 / s2)
+}
+# the smaller model (two equal loadings) with a fixed variance or loading
+fit0 <- pml("f =~ NA*u1 + a*u1 + a*u2 + u3 + u4 \n f ~~ 1*f")
+fit0b <- pml("f =~ 1*u1 + 1*u2 + u3 + u4")
+fit0c <- pml("f =~ u3 + a*u1 + a*u2 + u4")
+x0 <- unname(coef(fit0)[!duplicated(names(coef(fit0)))])
+l0 <- x0[c(1, 1:3)]
+larger <- list(
+  std = pml("f =~ NA*u1 + u2 + u3 + u4 \n f ~~ 1*f"),
+  marker = pml("f =~ u1 + u2 + u3 + u4"),
+  saturated = pml("u1 ~~ u2 + u3 + u4 \n u2 ~~ u3 + u4 \n u3 ~~ u4")
+)
+values <- list(std = c(l0, x0[4:11]),
+               marker = c(l0[-1] / l0[1], x0[4:11], l0[1]^2),
+               saturated = c(rho(l0), x0[4:11]))
+for (type in names(larger)) {
+  test <- own(type, larger[[type]], fit0, values[[type]])
+  for (fit in list(fit0, fit0b, fit0c)) {
+    near(plrt(larger[[type]], fit), test, 2e-3)
+  }
+}
+# another order of the variables
+near(plrt(pml("u4 ~~ u2 + u1 + u3 \n u3 ~~ u1 + u2 \n u1 ~~ u2"), fit0),
+     plrt(larger$saturated, fit0), 1e-4)
+near(plrt(pml("f =~ NA*u4 + u2 + u1 + u3 \n f ~~ 1*f"), fit0),
+     plrt(larger$std, fit0), 1e-4)
+# equality constraints in the larger model: they do not change the test
+near(plrt(pml("f =~ NA*u1 + a*u1 + u2 + u3 + b*u4 \n f ~~ v*f \n v == 1"),
+          fit0), plrt(larger$std, fit0), 1e-3)
