@@ -53,6 +53,9 @@ lav_sc <- function(object, scaling = FALSE,
   lavsamplestats <- object@SampleStats
   lavoptions <- object@Options
 
+  # the rows of the scores: only the cases of the selected groups
+  lavdata@case.idx <- lav_sc_case_idx(lavdata)
+
   ## number variables/sample size
   # ntab <- unlist(lavsamplestats@nobs)
   ## change in 0.5-17: we keep the 'empty cases'
@@ -231,6 +234,17 @@ lavScores <- function(                                # nolint
         ignore_constraints = ignore_constraints,
         remove_duplicated = remove_duplicated,
         remove_empty_cases = remove_empty_cases)
+}
+
+# the rows of the score matrix for the cases of each group: all the cases of the
+# (selected) groups, in the order of the data. These are the rows of the data
+# (case.idx), unless some of the groups were not selected (group.label=)
+lav_sc_case_idx <- function(lavdata = NULL) {
+  orig_idx <- lapply(lavdata@norig, attr, "idx")
+  if (any(vapply(orig_idx, is.null, NA))) { # no groups
+    return(lavdata@case.idx)
+  }
+  lapply(lavdata@case.idx, match, table = sort(unlist(orig_idx)))
 }
 
 # cluster-wise scores for two-level ML (complete or missing data): the
@@ -514,8 +528,8 @@ lav_sc_wls <- function(ntab = 0L,
                        lavmodel = NULL,
                        lavoptions = NULL) {
   # internal function
-  do_dummy_single_var <- function(x_1, lv, ntot, num) {
-    xd <- matrix(NA, nrow = ntot, ncol = lv[num] - 1)
+  do_dummy_single_var <- function(x_1, lv, num) {
+    xd <- matrix(NA, nrow = nrow(x_1), ncol = lv[num] - 1)
     x <- x_1[, num]
     minx <- min(x)
     categ <- minx - 1
@@ -535,12 +549,11 @@ lav_sc_wls <- function(ntab = 0L,
   # Delta matrix
   delta <- lav_model_delta(lavmodel = lavmodel)
 
-  # shortcuts
-  lv <- lavdata@ov[["nlev"]]
-
   for (g in 1:lavsamplestats@ngroups) {
     nvar <- ncol(lavsamplestats@cov[[g]])
     x_1 <- lavdata@X[[g]]
+    # number of categories (the order of the variables: as in this group)
+    lv <- lavdata@ov$nlev[match(lavdata@ov.names[[g]], lavdata@ov$name)]
 
     # convert categorical data to dummy variables
     # FIXME: skip continuous variables
@@ -548,7 +561,7 @@ lav_sc_wls <- function(ntab = 0L,
       cbind,
       lapply(
         1:nvar,
-        function(i) do_dummy_single_var(x_1, lv, ntot, i)
+        function(i) do_dummy_single_var(x_1, lv, i)
       )
     )
 

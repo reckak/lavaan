@@ -1,6 +1,6 @@
 # get missing patterns
 lav_data_mi_patterns <- function(y, sort_freq = FALSE, coverage = FALSE,
-                                      lp = NULL) {
+                                      lp = NULL, wt = NULL) {
   # handle two-level data
   if (!is.null(lp)) {
     y_orig <- y
@@ -65,6 +65,11 @@ lav_data_mi_patterns <- function(y, sort_freq = FALSE, coverage = FALSE,
   if (coverage) {
     # FIXME: if we have empty cases, include them in N?
     # no for now
+    # (cases with a sampling weight of zero have no information)
+    if (!is.null(wt) && any(wt == 0)) {
+      obs <- obs[wt > 0, , drop = FALSE]
+      pat_freq <- sum(rowSums(obs) > 0L)
+    }
     mp$coverage <- crossprod(obs) / sum(pat_freq)
     # Mp$coverage <- crossprod(OBS) / NROW(Y)
   }

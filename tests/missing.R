@@ -163,6 +163,47 @@ near(fitMeasures(fits[[1]], measures), fitMeasures(fits[[2]], measures), 1e-3)
 fits <- lapply(two_data, two, se = "none", baseline = FALSE)
 near(modindices(fits[[1]])$mi, modindices(fits[[2]])$mi, 0.01)
 
+## sampling weights of zero ------------------------------------------------
+
+# all the cases with the same missing pattern have a weight of zero: the same
+# results as after deleting the cases with a weight of zero
+Zero <- Used
+pattern <- apply(is.na(Zero[items]), 1L, paste, collapse = "")
+Zero$w0 <- Zero$w
+Zero$w0[pattern == names(which.max(table(pattern[is.na(Zero$y1)])))] <- 0
+stopifnot(sum(Zero$w0 == 0) > 5)
+zero <- function(model, data, ..., missing = "ml") {
+  fits <- lapply(list(data, data[data$w0 > 0, ]), function(d) {
+    quiet(sem(model, d, missing = missing, sampling.weights = "w0",
+              sampling.weights.normalization = "none", ...))
+  })
+  same(fits[[1]], fits[[2]])
+  invisible(fits)
+}
+fits <- zero(model, Zero)
+# (these cases have scores: those of new cases)
+near(lavPredict(fits[[1]])[Zero$w0 == 0, ],
+     lavPredict(fits[[2]], newdata = Zero[Zero$w0 == 0, ]), 1e-4)
+zero(model, Zero, group = "g")
+zero(model, Zero, cluster = "cl")
+zero(model, Zero, missing = "robust.two.stage")
+zero(paste(model, "\n f ~ x"), Zero)
+zero(paste(model, "\n f ~ x"), Zero, conditional.x = TRUE)
+# all the patterns but one (complete data), and all the complete cases
+Zero$w0 <- Zero$w * complete.cases(Zero[items])
+zero(model, Zero)
+Zero$w0 <- Zero$w * !complete.cases(Zero[items])
+zero(model, Zero, se = "standard", test = "standard")
+# y1 and y2 are only observed together if the weight is zero
+Zero <- Used
+Zero$y1[1:110] <- NA
+Zero$y2[121:nrow(Zero)] <- NA
+Zero <- Zero[rowSums(!is.na(Zero[items])) > 0, ]
+Zero$w0 <- ifelse(is.na(Zero$y1) | is.na(Zero$y2), Zero$w, 0)
+stopifnot(sum(Zero$w0 == 0) > 5)
+zero(model, Zero)
+zero(paste(model, "\n f ~ x"), Zero, conditional.x = TRUE)
+
 ## zero coverage: variables that are never observed together ---------------
 
 # the largest loglikelihood of a normal distribution without restrictions, by
@@ -340,6 +381,191 @@ near(fiml$logl$loglik.group, em$logl$loglik.group, 0.01)
 near(unlist(fiml$implied$cov), unlist(em$implied$cov), 0.02)
 near(fiml$logl$loglik.group[2],
      two_h1(two, Two[Two$g == "b", ], "em")$logl$loglik, 0.01)
+
+## std.ov = TRUE and fixed covariates --------------------------------------
+
+# the loglikelihood of the items (standardized within the groups) given the
+# covariates, from the raw data and the implied moments
+set.seed(3)
+Std <- Data
+Std$x2 <- 100 + 20 * (Std$x + rnorm(nrow(Std)))
+covariates <- paste(model, "\n f ~ x + x2 \n y4 ~ x2")
+std_logl <- function(data, fit) {
+  given_x <- function(data, m) {
+    x <- c("x", "x2")
+    slopes <- m$cov[items, x] %*% solve(m$cov[x, x])
+    centered <- t(t(as.matrix(data[x])) - m$mean[x])
+    resid <- data[items] - t(m$mean[items] + slopes %*% t(centered))
+    sum(ref_logl(resid, numeric(4),
+                 m$cov[items, items] - slopes %*% m$cov[x, items]))
+  }
+  m <- lavInspect(fit, "implied")
+  if (!is.null(m$cov)) return(given_x(data, m))
+  sum(mapply(function(g, m) given_x(data[data$g == g, ], m), names(m), m))
+}
+for (missing in c("listwise", "ml")) {
+  used <- missing == "ml" | complete.cases(Std[items])
+  # (the items are standardized after the deletion of cases)
+  hand <- Std[used, ]
+  hand[items] <- scale(hand[items])
+  fit <- quiet(sem(covariates, Std, std.ov = TRUE, missing = missing,
+                   meanstructure = TRUE))
+  near(logLik(fit), std_logl(hand, fit), 0.001)
+  same(fit, quiet(sem(covariates, hand, missing = missing,
+                       meanstructure = TRUE)))
+  # conditional.x = TRUE: the same (the covariates are standardized too)
+  near(logLik(quiet(sem(covariates, Std, std.ov = TRUE, missing = missing,
+                        conditional.x = TRUE))), logLik(fit), 0.001)
+  # groups
+  hand <- Std[used, ]
+  for (g in c("a", "b")) {
+    hand[hand$g == g, items] <- scale(hand[hand$g == g, items])
+  }
+  fit <- quiet(sem(covariates, Std, std.ov = TRUE, missing = missing,
+                   group = "g"))
+  near(logLik(fit), std_logl(hand, fit), 0.001)
+  same(fit, quiet(sem(covariates, hand, missing = missing, group = "g")))
+}
+
+## two-stage: items that are never observed together, and clusters ---------
+
+warnings_of <- function(expr) {
+  out <- character(0)
+  withCallingHandlers(expr, warning = function(w) {
+    out <<- c(out, gsub("[[:space:]]+", " ", conditionMessage(w)))
+    invokeRestart("muffleWarning")
+  })
+  out
+}
+# one clear warning for the two-stage methods, also if this is only the case in
+# one of the groups; not for missing = "ml", and not if all pairs are observed
+Planned <- Used
+Planned$y1[Planned$g == "a"][1:70] <- NA
+Planned$y2[Planned$g == "a" & !is.na(Planned$y1)] <- NA
+only_a <- Planned[Planned$g == "a", ]
+only_a <- only_a[rowSums(!is.na(only_a[items])) > 0, ]
+n_warnings <- function(data, text, ...) {
+  sum(grepl(text, warnings_of(cfa(model, data, ...))))
+}
+for (missing in c("two.stage", "robust.two.stage")) {
+  stopifnot(
+    n_warnings(only_a, "can not be trusted", missing = missing) == 1,
+    n_warnings(only_a, "can not be trusted", missing = missing,
+               estimator = "GLS") == 1,
+    n_warnings(Planned, "can not be trusted", missing = missing,
+               group = "g") == 1,
+    n_warnings(Used, "can not be trusted", missing = missing) == 0,
+    n_warnings(only_a, "will ignore this", missing = missing) == 0
+  )
+}
+stopifnot(n_warnings(only_a, "can not be trusted|will ignore this",
+                     missing = "ml") == 0)
+
+# clusters: every row twice, with the same cluster, is the same as the data
+# without clusters, apart from the factor G / (G - 1) of the clusters, and the
+# N - 1 of the least-squares estimators (all the estimators use the same Gamma)
+Twice <- Used[rep(seq_len(nrow(Used)), each = 2), ]
+Twice$row <- rep(seq_len(nrow(Used)), each = 2)
+n_used <- nrow(Used)
+for (estimator in c("ML", "GLS", "ULS", "WLS")) {
+  for (args in list(list(), list(sampling.weights = "w"), list(group = "g"))) {
+    fits <- lapply(list(list(Used), list(Twice, cluster = "row")), function(x) {
+      quiet(do.call("cfa", c(list(model, estimator = estimator,
+                                  missing = "robust.two.stage"), x, args)))
+    })
+    n_g <- if (is.null(args$group)) n_used else c(table(Used$g))
+    ls <- estimator != "ML"
+    # (groups: G / (G - 1) differs, but only by 0.3%)
+    factor <- sqrt(mean(n_g / (n_g - 1)) *
+                     if (ls) 2 * (n_used - length(n_g)) /
+                       (2 * n_used - length(n_g)) else 1)
+    near(sqrt(diag(vcov(fits[[2]]))) / sqrt(diag(vcov(fits[[1]]))),
+         rep(factor, length(coef(fits[[1]]))),
+         if (length(n_g) == 1) 2e-4 else 4e-3)
+    # the scaled test: twice the statistic, and (nearly) twice the factor
+    scaled <- sapply(fits, fitMeasures, "chisq.scaled")
+    stopifnot(abs(scaled[2] / scaled[1] - 1) < 0.02)
+  }
+}
+# clusters with a random effect: about the standard errors of ML
+Clustered <- Used
+set.seed(4)
+u <- rnorm(40)
+for (v in items) Clustered[[v]] <- Clustered[[v]] + u[Clustered$cl]
+se <- sapply(c("ML", "GLS", "ULS", "WLS"), function(estimator) {
+  sqrt(diag(vcov(quiet(cfa(model, Clustered, missing = "robust.two.stage",
+                           cluster = "cl", estimator = estimator)))))
+})
+stopifnot(all(abs(se[, c("GLS", "ULS")] / se[, "ML"] - 1) < 0.15))
+# missing = "two.stage": normal theory, without the clusters, with a warning
+for (estimator in c("ML", "GLS", "ULS")) {
+  stopifnot(
+    n_warnings(Clustered, "ignore the clusters", missing = "two.stage",
+               cluster = "cl", estimator = estimator) == 1,
+    n_warnings(Clustered, "ignore the clusters", missing = "robust.two.stage",
+               cluster = "cl", estimator = estimator) == 0,
+    n_warnings(Clustered, "ignore the clusters", missing = "two.stage",
+               estimator = estimator) == 0
+  )
+}
+
+## lavResiduals(): standard errors of the residuals ------------------------
+
+# weights and clusters: every row twice, with the same cluster: the same
+# standard errors as without clusters, apart from the factor G / (G - 1)
+Twice <- Used[rep(seq_len(nrow(Used)), each = 2), ]
+Twice$row <- rep(seq_len(nrow(Used)), each = 2)
+fit1 <- quiet(cfa(model, Used, missing = "ml", sampling.weights = "w"))
+fit2 <- quiet(cfa(model, Twice, missing = "ml", sampling.weights = "w",
+                  cluster = "row"))
+near(sqrt(diag(vcov(fit2)) / diag(vcov(fit1))),
+     rep(sqrt(nrow(Used) / (nrow(Used) - 1)), 12), 1e-6)
+
+# the standard errors of the residuals of the means and the covariances are
+# those of the jackknife (without one cluster at a time). y1 is missing if y2 is
+# large, so that its model-implied mean is not the saturated mean; the other
+# means have no residual
+set.seed(5)
+u <- rnorm(80)
+cl <- rep(1:80, each = 5)
+f <- 0.7 * u[cl] + rnorm(400)
+Mar <- data.frame(cl = cl, w = (rexp(80) + 0.5)[cl])
+for (v in items) Mar[[v]] <- f + 0.6 * rnorm(80)[cl] + rnorm(400)
+Mar$y1[Mar$y2 > 0.5 & runif(400) < 0.8] <- NA
+mar <- function(data = Mar, ...) {
+  quiet(cfa(model, data, missing = "ml", cluster = "cl", sampling.weights = "w",
+            sampling.weights.normalization = "none", ...))
+}
+residuals_of <- function(fit) {
+  obs <- lavInspect(fit, "sampstat")
+  est <- lavInspect(fit, "implied")
+  c(obs$mean - est$mean, (obs$cov - est$cov)[lower.tri(diag(4))])
+}
+jackknife <- sapply(1:80, function(j) {
+  residuals_of(mar(Mar[Mar$cl != j, ], se = "none", test = "none",
+                   baseline = FALSE))
+})
+jackknife <- sqrt(79 / 80 * rowSums((jackknife - rowMeans(jackknife))^2))
+stopifnot(jackknife[1] > 0.01, all(jackknife[2:4] < 1e-5))
+for (information in c("default", "expected")) {
+  res <- lavResiduals(mar(information = information), type = "raw", se = TRUE)
+  se <- c(res$mean.se, res$cov.se[lower.tri(diag(4))])
+  stopifnot(all(abs(se[-(2:4)] / jackknife[-(2:4)] - 1) < 0.35),
+            all(se[2:4] < 1e-5), all(abs(c(res$mean.z, res$cov.z)) < 10))
+}
+
+# a residual of zero stays zero, and the z values do not depend on the units
+z_values <- function(units) {
+  data <- Used
+  data[items] <- data[items] * units
+  fit <- quiet(cfa(model, data, missing = "ml"))
+  res <- lavResiduals(fit, type = "raw")
+  norm <- lavResiduals(fit, type = "normalized", se = FALSE, zstat = FALSE)
+  c(res$mean.z, res$cov.z, norm$mean, norm$cov)
+}
+Used$y1[1:40] <- NA
+Used$y2 <- ifelse(is.na(Used$y2), 0, Used$y2)
+near(z_values(1000), z_values(1), 0.02)
 
 ## messages: all the parts are shown ---------------------------------------
 

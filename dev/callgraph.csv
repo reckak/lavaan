@@ -462,6 +462,7 @@ lav_bootstrap_ij_ls_influence,lav_mat_vech_row_idx,call,lav_bootstrap_ij.R,lav_m
 lav_bootstrap_ij_ls_influence,lav_msg_stop,call,lav_bootstrap_ij.R,lav_msg.R
 lav_bootstrap_ij_ls_influence,muthen1984,name,lav_bootstrap_ij.R,lav_muthen1984.R
 lav_bootstrap_ij_scores,lav_model_implied,call,lav_bootstrap_ij.R,lav_model_implied.R
+lav_bootstrap_ij_scores,lav_sc_case_idx,call,lav_bootstrap_ij.R,lav_scores.R
 lav_bootstrap_ij_scores,lav_sc_ml,call,lav_bootstrap_ij.R,lav_scores.R
 lav_bootstrap_indices,lav_msg_stop,call,lav_bootstrap.R,lav_msg.R
 lav_bootstrap_internal,lavInspect,call,lav_bootstrap.R,00generic.R
@@ -1206,6 +1207,7 @@ lav_hc_nvcov_robust_sandwich,lav_hc_lv_scores,call,lav_vcov_hc.R,lav_vcov_hc.R
 lav_hc_nvcov_robust_sandwich,lav_hc_model_scores,call,lav_vcov_hc.R,lav_vcov_hc.R
 lav_hc_nvcov_robust_sandwich,lav_hc_unco_map,call,lav_vcov_hc.R,lav_vcov_hc.R
 lav_hc_nvcov_robust_sandwich,lav_hc_weights,call,lav_vcov_hc.R,lav_vcov_hc.R
+lav_hc_nvcov_robust_sandwich,lav_sc_case_idx,call,lav_vcov_hc.R,lav_scores.R
 lav_hc_nvcov_robust_sem,lav_gamma_recipe,call,lav_vcov_hc.R,lav_samplestats_gamma_recipe.R
 lav_hc_nvcov_robust_sem,lav_hc_eq_classes,call,lav_vcov_hc.R,lav_vcov_hc.R
 lav_hc_nvcov_robust_sem,lav_hc_equations,call,lav_vcov_hc.R,lav_vcov_hc.R
@@ -1223,6 +1225,7 @@ lav_hc_weights_all,lav_hc_eq_classes,call,lav_vcov_hc.R,lav_vcov_hc.R
 lav_hc_weights_all,lav_hc_equations,call,lav_vcov_hc.R,lav_vcov_hc.R
 lav_hc_weights_all,lav_hc_lv_scores,call,lav_vcov_hc.R,lav_vcov_hc.R
 lav_hc_weights_all,lav_hc_weights,call,lav_vcov_hc.R,lav_vcov_hc.R
+lav_hc_weights_all,lav_sc_case_idx,call,lav_vcov_hc.R,lav_scores.R
 lav_implied_to_vec,lav_model_delta_free,call,lav_utils.R,lav_model_utils.R
 lav_implied_to_vec,lav_samp_wls_obs,call,lav_utils.R,lav_samplestats_wls_obs.R
 lav_inspect_boot,lav_inspect_est,call,lav_object_inspect.R,lav_object_inspect.R
@@ -1346,6 +1349,7 @@ lav_inspect_vcov,lav_func_hessian_complex,call,lav_object_inspect.R,lav_func_der
 lav_inspect_vcov,lav_func_hessian_simple,call,lav_object_inspect.R,lav_func_deriv.R
 lav_inspect_vcov,lav_func_jacobian_complex,call,lav_object_inspect.R,lav_func_deriv.R
 lav_inspect_vcov,lav_func_jacobian_simple,call,lav_object_inspect.R,lav_func_deriv.R
+lav_inspect_vcov,lav_inspect_vcov_check,call,lav_object_inspect.R,lav_object_inspect.R
 lav_inspect_vcov,lav_model_get_parameters,call,lav_object_inspect.R,lav_model_utils.R
 lav_inspect_vcov,lav_model_vcov,call,lav_object_inspect.R,lav_model_vcov.R
 lav_inspect_vcov,lav_model_vcov_unco_to_free,call,lav_object_inspect.R,lav_model_vcov.R
@@ -1355,12 +1359,14 @@ lav_inspect_vcov,lav_pt_set_cache,call,lav_object_inspect.R,lav_partable_cache.R
 lav_inspect_vcov,lav_standardize_all_nox_x,name,lav_object_inspect.R,lav_standardize.R
 lav_inspect_vcov,lav_standardize_all_x,call,lav_object_inspect.R,lav_standardize.R
 lav_inspect_vcov,lav_standardize_lv_x,name,lav_object_inspect.R,lav_standardize.R
+lav_inspect_vcov_check,lav_msg_stop,call,lav_object_inspect.R,lav_msg.R
 lav_inspect_vcov_def,lav_func_hessian_complex,call,lav_object_inspect.R,lav_func_deriv.R
 lav_inspect_vcov_def,lav_func_hessian_simple,call,lav_object_inspect.R,lav_func_deriv.R
 lav_inspect_vcov_def,lav_func_jacobian_complex,call,lav_object_inspect.R,lav_func_deriv.R
 lav_inspect_vcov_def,lav_func_jacobian_simple,call,lav_object_inspect.R,lav_func_deriv.R
 lav_inspect_vcov_def,lav_inspect_mc,call,lav_object_inspect.R,lav_object_inspect.R
 lav_inspect_vcov_def,lav_inspect_vcov,call,lav_object_inspect.R,lav_object_inspect.R
+lav_inspect_vcov_def,lav_inspect_vcov_check,call,lav_object_inspect.R,lav_object_inspect.R
 lav_inspect_vcov_def,lav_model_get_parameters,call,lav_object_inspect.R,lav_model_utils.R
 lav_inspect_vcov_def,lav_model_vcov_unco_to_free,call,lav_object_inspect.R,lav_model_vcov.R
 lav_inspect_vcov_def,lav_msg_warn,call,lav_object_inspect.R,lav_msg.R
@@ -3874,11 +3880,19 @@ lav_pml_plrt2,lav_pt_labels,call,lav_pml_plrt2.R,lav_partable_labels.R
 lav_pml_plrt2,lav_pt_set_cache,call,lav_pml_plrt2.R,lav_partable_cache.R
 lav_pml_plrt2,lav_pt_unrestricted,call,lav_pml_plrt2.R,lav_partable_unrestricted.R
 lav_pml_plrt2,lavaan,call,lav_pml_plrt2.R,xxx_lavaan.R
+lav_pml_test_h1_h0,lav_func_jacobian_complex,call,lav_pml_test_plrt.R,lav_func_deriv.R
+lav_pml_test_h1_h0,lav_model_delta,call,lav_pml_test_plrt.R,lav_model_gradient.R
+lav_pml_test_h1_h0,lav_model_get_parameters,call,lav_pml_test_plrt.R,lav_model_utils.R
+lav_pml_test_h1_h0,lav_model_set_parameters,call,lav_pml_test_plrt.R,lav_model_utils.R
+lav_pml_test_h1_h0,lav_model_wls_est,call,lav_pml_test_plrt.R,lav_model_wls.R
+lav_pml_test_h1_h0,lav_msg_warn,call,lav_pml_test_plrt.R,lav_msg.R
+lav_pml_test_h1_h0,lav_test_diff_m10,call,lav_pml_test_plrt.R,lav_test_diff.R
 lav_pml_test_plrt,lavTech,call,lav_pml_test_plrt.R,00generic.R
 lav_pml_test_plrt,lav_con_eq_basis,call,lav_pml_test_plrt.R,lav_constraints.R
 lav_pml_test_plrt,lav_model_info_augment_invert,call,lav_pml_test_plrt.R,lav_model_information.R
+lav_pml_test_plrt,lav_pml_test_h1_h0,call,lav_pml_test_plrt.R,lav_pml_test_plrt.R
 lav_pml_test_plrt,lav_test_diff_a,call,lav_pml_test_plrt.R,lav_test_diff.R
-lav_pml_test_plrt,lav_test_diff_m10,call,lav_pml_test_plrt.R,lav_test_diff.R
+lav_pml_test_plrt,lav_test_diff_stat_idx,call,lav_pml_test_plrt.R,lav_test_diff.R
 lav_pml_test_plrt2,lav_pml_inspect_hessian,call,lav_pml_test_plrt.R,lav_pml_test_plrt.R
 lav_pml_test_plrt2,lav_pml_object_information_firstorder,call,lav_pml_test_plrt.R,lav_pml_test_plrt.R
 lav_pml_th_rho_generalised,lav_pml_longvec_th_rho,call,ctr_pml_doubly_robust_utils.R,lav_model_gradient_pml.R
@@ -4489,6 +4503,8 @@ lav_residuals,lav_residuals_se,call,lav_residuals.R,lav_residuals.R
 lav_residuals,lav_residuals_summary,name,lav_residuals.R,lav_residuals.R
 lav_residuals,lav_residuals_summary_options_off,call,lav_residuals.R,lav_residuals.R
 lav_residuals,lav_residuals_uncond_2l,call,lav_residuals.R,lav_residuals.R
+lav_residuals,lav_residuals_units,call,lav_residuals.R,lav_residuals.R
+lav_residuals,lav_residuals_z,call,lav_residuals.R,lav_residuals.R
 lav_residuals,lav_snake_case,call,lav_residuals.R,lav_utils.R
 lav_residuals_acov,lavTech,call,lav_residuals.R,00generic.R
 lav_residuals_acov,lav_deriv_cov2cor_b,call,lav_residuals.R,lav_func_deriv.R
@@ -4936,6 +4952,7 @@ lav_samp_from_data,lav_cov2cor_partial,call,lav_samplestats.R,lav_matrix.R
 lav_samp_from_data,lav_cov_huber,call,lav_samplestats.R,lav_samplestats_robust.R
 lav_samp_from_data,lav_data_cl_nused,call,lav_samplestats.R,lav_data.R
 lav_samp_from_data,lav_data_sum_wt,call,lav_samplestats.R,lav_data.R
+lav_samp_from_data,lav_data_zero_coverage,call,lav_samplestats.R,lav_data_patterns.R
 lav_samp_from_data,lav_debug,call,lav_samplestats.R,lav_options_default.R
 lav_samp_from_data,lav_gamma_recipe,call,lav_samplestats.R,lav_samplestats_gamma_recipe.R
 lav_samp_from_data,lav_gamma_recipe_cor_idx,call,lav_samplestats.R,lav_samplestats_gamma_recipe.R
@@ -5075,6 +5092,7 @@ lav_sc,lav_msg_fixme,call,lav_scores.R,lav_msg.R
 lav_sc,lav_msg_stop,call,lav_scores.R,lav_msg.R
 lav_sc,lav_msg_warn,call,lav_scores.R,lav_msg.R
 lav_sc,lav_object_check_version,call,lav_scores.R,lav_object_check_version.R
+lav_sc,lav_sc_case_idx,call,lav_scores.R,lav_scores.R
 lav_sc,lav_sc_ls,call,lav_scores.R,lav_scores.R
 lav_sc,lav_sc_ml,call,lav_scores.R,lav_scores.R
 lav_sc,lav_sc_ml_2l,call,lav_scores.R,lav_scores.R
@@ -5856,12 +5874,6 @@ lav_test_diff_a,lav_msg_stop,call,lav_test_diff.R,lav_msg.R
 lav_test_diff_a,lav_test_diff_af_h1,call,lav_test_diff.R,lav_test_diff.R
 lav_test_diff_af_h1,lav_msg_stop,call,lav_test_diff.R,lav_msg.R
 lav_test_diff_af_h1,lav_msg_warn,call,lav_test_diff.R,lav_msg.R
-lav_test_diff_af_h1,lav_pt_con_ceq,call,lav_test_diff.R,lav_partable_constraints.R
-lav_test_diff_af_h1,lav_pt_full,call,lav_test_diff.R,lav_partable_full.R
-lav_test_diff_af_h1,lav_pt_group_idx,call,lav_test_diff.R,lav_partable_utils.R
-lav_test_diff_af_h1,lav_pt_map_id_p1_in_p2,call,lav_test_diff.R,lav_partable_utils.R
-lav_test_diff_af_h1,lav_pt_merge,call,lav_test_diff.R,lav_partable_merge.R
-lav_test_diff_af_h1,lav_pt_set_cache,call,lav_test_diff.R,lav_partable_cache.R
 lav_test_diff_af_h1,parTable,call,lav_test_diff.R,lav_object_methods.R
 lav_test_diff_info_object,lav_test_info_default,call,lav_test_diff.R,lav_test_utils.R
 lav_test_diff_m10,lav_pt_full,call,lav_test_diff.R,lav_partable_full.R
@@ -5883,6 +5895,8 @@ lav_test_diff_sb2001,lav_msg_warn,call,lav_test_diff.R,lav_msg.R
 lav_test_diff_sb2010,lavTech,call,lav_test_diff.R,00generic.R
 lav_test_diff_sb2010,lav_msg_warn,call,lav_test_diff.R,lav_msg.R
 lav_test_diff_sb2010,lav_test_diff_m10,call,lav_test_diff.R,lav_test_diff.R
+lav_test_diff_stat_idx,lav_inspect_delta_rownames,call,lav_test_diff.R,lav_object_inspect.R
+lav_test_diff_stat_idx,lav_msg_stop,call,lav_test_diff.R,lav_msg.R
 lav_test_fmg,lav_test_fmg_all,call,lav_test_fmg.R,lav_test_fmg.R
 lav_test_fmg,lav_test_fmg_browne_nt_model,call,lav_test_fmg.R,lav_test_fmg.R
 lav_test_fmg,lav_test_fmg_check_estimator,call,lav_test_fmg.R,lav_test_fmg.R
@@ -5901,7 +5915,7 @@ lav_test_fmg,lav_test_fmg_ss,call,lav_test_fmg.R,lav_test_fmg.R
 lav_test_fmg,lav_test_fmg_stat_group_equivalent,call,lav_test_fmg.R,lav_test_fmg.R
 lav_test_fmg,lav_test_fmg_ugamma,call,lav_test_fmg.R,lav_test_fmg.R
 lav_test_fmg,lav_test_fmg_ugamma_eigenvalues,call,lav_test_fmg.R,lav_test_fmg.R
-lav_test_fmg_all,lav_test_fmg_imhof,call,lav_test_fmg.R,lav_test_fmg.R
+lav_test_fmg_all,lav_test_fmg_wchisq,call,lav_test_fmg.R,lav_test_fmg.R
 lav_test_fmg_browne_nt_model,lav_con_eq_basis,call,lav_test_fmg.R,lav_constraints.R
 lav_test_fmg_browne_nt_model,lav_mat_bdiag,call,lav_test_fmg.R,lav_matrix.R
 lav_test_fmg_browne_nt_model,lav_mat_ortho_complement,call,lav_test_fmg.R,lav_matrix.R
@@ -5932,10 +5946,10 @@ lav_test_fmg_nested,lav_test_fmg_resolve_chisq,call,lav_test_fmg.R,lav_test_fmg.
 lav_test_fmg_nested,lav_test_fmg_resolve_unbiased,call,lav_test_fmg.R,lav_test_fmg.R
 lav_test_fmg_nested,lav_test_fmg_ugamma_eigenvalues,call,lav_test_fmg.R,lav_test_fmg.R
 lav_test_fmg_nested,lav_test_fmg_ugamma_nested,call,lav_test_fmg.R,lav_test_fmg.R
-lav_test_fmg_pall,lav_test_fmg_imhof,call,lav_test_fmg.R,lav_test_fmg.R
+lav_test_fmg_pall,lav_test_fmg_wchisq,call,lav_test_fmg.R,lav_test_fmg.R
 lav_test_fmg_parse,lav_msg_stop,call,lav_test_fmg.R,lav_msg.R
-lav_test_fmg_peba,lav_test_fmg_imhof,call,lav_test_fmg.R,lav_test_fmg.R
-lav_test_fmg_pols,lav_test_fmg_imhof,call,lav_test_fmg.R,lav_test_fmg.R
+lav_test_fmg_peba,lav_test_fmg_wchisq,call,lav_test_fmg.R,lav_test_fmg.R
+lav_test_fmg_pols,lav_test_fmg_wchisq,call,lav_test_fmg.R,lav_test_fmg.R
 lav_test_fmg_resolve_chisq,lav_msg_stop,call,lav_test_fmg.R,lav_msg.R
 lav_test_fmg_resolve_preset,lav_msg_stop,call,lav_test_fmg.R,lav_msg.R
 lav_test_fmg_resolve_preset,lav_test_fmg_is_preset,call,lav_test_fmg.R,lav_test_fmg.R

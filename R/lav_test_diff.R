@@ -84,11 +84,9 @@ lav_test_diff_satorra2000 <- function(m1, m0, h1 = TRUE, a_method = "delta",
     if (is.null(m_a)) {
       m_a <- lav_test_diff_a(m1, m0, method = a_method, reference = "H1")
       # take into account equality constraints m1
-      if (a_method == "delta") {
-        eq_basis_m1 <- lav_con_eq_basis(m1@Model)
-        if (!is.null(eq_basis_m1)) {
-          m_a <- m_a %*% t(eq_basis_m1)
-        }
+      eq_basis_m1 <- lav_con_eq_basis(m1@Model)
+      if (!is.null(eq_basis_m1)) {
+        m_a <- m_a %*% t(eq_basis_m1)
       }
       if (lav_debug()) print(m_a)
     }
@@ -431,23 +429,41 @@ lav_test_diff_m10 <- function(m1, m0, test = FALSE) {
 # compute the `A' matrix: the jacobian of the constraint function a(\delta)
 # (see Satorra 2000)
 #
+# stat_idx: the positions of the statistics (the rows of delta) of m1 in m0, if
+# their order may be different (see lav_test_diff_stat_idx())
 #
-#
-lav_test_diff_a <- function(m1, m0, method = "delta", reference = "H1") {
+lav_test_diff_a <- function(m1, m0, method = "delta", reference = "H1",
+                            stat_idx = NULL) {
   # FIXME!!!!
 
+  af <- NULL
   if (method == "exact") {
     if (reference == "H1") {
       af <- lav_test_diff_af_h1(m1 = m1, m0 = m0)
+      if (is.null(af)) {
+        method <- "delta"
+      }
       xx <- m1@optim$x
+      # ceq.simple: one value for each row of the information matrix
+      if (m1@Model@ceq.simple.only) {
+        xx <- drop(m1@Model@ceq.simple.K %*% xx)
+      }
     } else { # evaluate under H0
       lav_msg_stop(gettext("not ready yet"))
       # af <- .test_compute_partable_A_diff_h0(m1 = m1, m0 = m0)
       xx <- m0@optim$x
     }
+  }
+
+  if (!is.null(af)) {
     m_a <- try(lav_func_jacobian_complex(func = af, x = xx), silent = TRUE)
     if (inherits(m_a, "try-error")) {
       m_a <- lav_func_jacobian_simple(func = af, x = xx)
+    }
+    # take into account equality constraints m1 (as for "delta" below)
+    eq_basis_m1 <- lav_con_eq_basis(m1@Model)
+    if (!is.null(eq_basis_m1)) {
+      m_a <- m_a %*% eq_basis_m1
     }
   } else if (method == "delta") {
     # use a numeric approximation of `A'
@@ -466,6 +482,9 @@ lav_test_diff_a <- function(m1, m0, method = "delta", reference = "H1") {
     }
     delta1 <- do.call(rbind, delta1_list)
     delta0 <- do.call(rbind, delta0_list)
+    if (!is.null(stat_idx)) {
+      delta0 <- delta0[stat_idx, , drop = FALSE]
+    }
 
     # take into account equality constraints m0
     # note: delta has one column per non-collapsed free parameter; the basis
@@ -490,190 +509,117 @@ lav_test_diff_a <- function(m1, m0, method = "delta", reference = "H1") {
 }
 
 
-# for each parameter in H1 (m1), see if we have somehow constrained
-# this parameter under H0 (m0)
+# the positions of the statistics of m1 (the rows of delta) in m0: the order of
+# the observed variables, and so of their moments, may be different
+lav_test_diff_stat_idx <- function(m1, m0) {
+  stat_names <- function(object) {
+    out <- lav_inspect_delta_rownames(object)
+    unlist(lapply(seq_along(out), function(g) {
+      # y1 ~~ y2 is the same as y2 ~~ y1
+      nm <- vapply(strsplit(out[[g]], "~~", fixed = TRUE), function(x) {
+        paste(sort(x), collapse = "~~")
+      }, character(1L))
+      paste(g, nm)
+    }))
+  }
+  out <- match(stat_names(m1), stat_names(m0))
+  if (anyNA(out)) {
+    lav_msg_stop(gettext(
+      "the models are not based on the same observed variables."))
+  }
+  out
+}
+
+# the constraint function a(x) for the free parameters of H1 (m1), such that
+# a(x) = 0 under H0 (m0)
 #
-# since we work 'under H0', we need to use the labels/constraints/def
-# as they appear in H0. Unfortunately, the order of the parameters, and
-# even the (p)labels may be different in the two models...
+# The order of the parameters, and even the (p)labels, may be different in the
+# two models: look up every parameter of H0 in H1. Then a(x) contains
+#   - the == constraints of H0, as a function of the parameters of H1
+#   - the parameters that are free in H1, but fixed in H0
+#   - the parameters that share a single free parameter in H0 (ceq.simple)
 #
-# Therefore, we will attempt to:
-#   - change the 'order' of the 'free' column in m0, so that they map to
-#     to the 'x' that we will provide from H1
-#   - the plabels used in "==" constraints must be renamed, if necessary
+# Constraints that also hold in H1 do no harm: they have no effect in the
+# (constrained) parameter space of H1.
 #
+# Returns NULL if a parameter is free in H0, but fixed in H1 (for example the
+# latent means, if the intercepts are equal across groups): H0 is then not a
+# restriction of the parameters of H1, and such a function does not exist.
 lav_test_diff_af_h1 <- function(m1, m0) {
-  pt_m0 <- lav_pt_set_cache(parTable(m0), m0@pta)
-  pt_m1 <- lav_pt_set_cache(parTable(m1), m1@pta)
+  pt_m0 <- parTable(m0)
+  pt_m1 <- parTable(m1)
 
   # select .p*. parameters only
-  m0_p_idx <- grep(".p", pt_m0$plabel, fixed = TRUE)
-  np0 <- length(m0_p_idx)
-  m1_p_idx <- grep(".p", pt_m1$plabel, fixed = TRUE)
-  np1 <- length(m1_p_idx)
+  pt_m0 <- pt_m0[grep(".p", pt_m0$plabel, fixed = TRUE), ]
+  pt_m1 <- pt_m1[grep(".p", pt_m1$plabel, fixed = TRUE), ]
 
   # check if parameter space is the same
-  if (np0 != np1) {
+  if (nrow(pt_m0) != nrow(pt_m1)) {
     lav_msg_stop(gettext(
       "unconstrained parameter set is not the same in m0 and m1"))
   }
 
-  # split partable in 'parameter' and 'constraints' section
-  pt_m0_part1 <- pt_m0[m0_p_idx, ]
-  pt_m0_part2 <- pt_m0[-m0_p_idx, ]
-
-  pt_m1_part1 <- pt_m1[m1_p_idx, ]
-  pt_m1_part2 <- pt_m1[-m1_p_idx, ]
-
-  # figure out relationship between m0 and m1
-  p1_id <- lav_pt_map_id_p1_in_p2(pt_m0_part1, pt_m1_part1)
-  p0_free_idx <- which(pt_m0_part1$free > 0)
-
-  # change 'free' order in m0
-  # NOTE: this only works all the free parameters in h0 are also free
-  # in h1 (and if not, they will become fixed in h0)
-  pt_m0_part1$free[p0_free_idx] <-
-    pt_m1_part1$free[pt_m0_part1$id[p1_id][p0_free_idx]]
-
-  # paste back
-  pt_m0 <- rbind(pt_m0_part1, pt_m0_part2)
-  pt_m1 <- rbind(pt_m1_part1, pt_m1_part2)
-
-  # `extend' PT.M1 partable to include all `fixed-to-zero parameters'
-  pt_m1_full <- lav_pt_full(
-    partable = pt_m1,
-    free = TRUE, start = TRUE
-  )
-  pt_m1_extended <- lav_pt_merge(pt_m1, pt_m1_full,
-    remove_duplicated = TRUE, warn = FALSE
-  )
-
-  # `extend' PT.M0 partable to include all `fixed-to-zero parameters'
-  pt_m0_full <- lav_pt_full(
-    partable = pt_m0,
-    free = TRUE, start = TRUE
-  )
-  pt_m0_extended <- lav_pt_merge(pt_m0, pt_m0_full,
-    remove_duplicated = TRUE, warn = FALSE
-  )
-
-  p1 <- pt_m1_extended
-  np1 <- length(p1$lhs)
-  p0 <- pt_m0_extended
-  np0 <- length(p0$lhs)
-  # the group labels may differ: use the position of the groups
-  p1$group <- lav_pt_group_idx(p1)
-  p0$group <- lav_pt_group_idx(p0)
-
-  con_function <- function() NULL
-  formals(con_function) <- alist(.x. = , ... = )
-  body_txt <- paste("{\nout <- numeric(0L)\n", sep = "")
-
-
-  # first handle def + == constraints
-  # but FIRST, remove == constraints that also appear in H1!!!
-
-  # remove equivalent eq constraints from p0
-  p0_1 <- p0
-
-  p0_eq_idx <- which(p0$op == "==")
-  p1_eq_idx <- which(p1$op == "==")
-  p0_remove_idx <- integer(0L)
-  if (length(p0_eq_idx) > 0L) {
-    for (i in seq_along(p0_eq_idx)) {
-      # e0 in p0
-      e0 <- p0_eq_idx[i]
-      lhs <- p0$lhs[e0]
-      rhs <- p0$rhs[e0]
-
-      # do we have an equivalent constraint in H1?
-      # NOTE!! the (p)labels may differ
-
-      # SO, we will use an 'empirical' approach: if we fill in (random)
-      # values, and work out the constraint, do we get identical values?
-      # if yes, constraint is equivalent, and we should NOT add it here
-
-      if (length(p1_eq_idx) > 0) {
-        # generate random parameter values
-        xx1 <- rnorm(length(m1_p_idx))
-        xx0 <- xx1[p1_id]
-
-        con_h0_value <- m0@Model@ceq.function(xx0)[i]
-        con_h1_values <- m1@Model@ceq.function(xx1)
-
-        if (con_h0_value %in% con_h1_values) {
-          p0_remove_idx <- c(p0_remove_idx, e0)
-        }
-      }
-    }
+  # the block is the combination of the group and the level (use the number:
+  # the labels may differ); the order of the variables in a covariance is
+  # arbitrary
+  par_key <- function(pt) {
+    swap <- pt$op == "~~" & pt$lhs > pt$rhs
+    paste(ifelse(swap, pt$rhs, pt$lhs), pt$op, ifelse(swap, pt$lhs, pt$rhs),
+          if (is.null(pt$block)) 1L else pt$block, sep = "\r")
   }
-  if (length(p0_remove_idx) > 0L) {
-    p0_1 <- p0_1[-p0_remove_idx, ]
+  p1_idx <- match(par_key(pt_m0), par_key(pt_m1))
+  if (anyNA(p1_idx)) {
+    i <- which(is.na(p1_idx))[1L]
+    lav_msg_stop(gettextf(
+      "parameter in H0 not found in H1: %s",
+      paste0(pt_m0$lhs[i], " ", pt_m0$op[i], " ", pt_m0$rhs[i],
+             " (block = ", pt_m0$block[i], ")")
+    ))
   }
 
-  # only for the UNIQUE equality constraints in H0, generate syntax
-  defcon_txt <- lav_pt_con_ceq(p0_1, txt_only = TRUE)
-  body_txt <- paste(body_txt, defcon_txt, "\n", sep = "")
+  # for each parameter of H0: the number of the free parameter in H0, and in
+  # H1. Under ceq.simple, parameters of H1 may have the same number, but the
+  # information matrix has a row for each
+  free0 <- pt_m0$free
+  free1 <- pt_m1$free
+  if (m1@Model@ceq.simple.only) {
+    free1[free1 > 0L] <- seq_len(sum(free1 > 0L))
+  }
+  free1 <- free1[p1_idx]
 
-
-  # for each parameter in p1, we 'check' is it is fixed to a constant in p0
-  ncon <- length(which(p0_1$op == "=="))
-  for (i in seq_len(np1)) {
-    # p in p1
-    lhs <- p1$lhs[i]
-    op <- p1$op[i]
-    rhs <- p1$rhs[i]
-    group <- p1$group[i]
-
-    # ignore '==', '<', '>' and ':=' for now
-    if (op == "==" || op == ">" || op == "<" || op == ":=" ||
-        op == "=p=") {
-      next
-    }
-
-    # search for corresponding parameter in p0
-    p0_idx <- which(p0$lhs == lhs & p0$op == op & p0$rhs == rhs &
-      p0$group == group)
-    if (length(p0_idx) == 0L) {
-      lav_msg_stop(
-        gettextf("parameter in H1 not found in H0: %s",
-        paste(lhs, op, rhs, "(group = ", group, ")", sep = " ")
-      ))
-    }
-
-    # 4 possibilities: p is free/fixed in p1, p is free/fixed in p0
-    if (p1$free[i] == 0L) {
-      if (p0$free[p0_idx] == 0L) {
-        # match, nothing to do
-      } else {
-        lav_msg_warn(
-          gettextf("fixed parameter in H1 is free in H0: %s",
-          paste("\"", lhs, " ", op, " ", rhs,
-            "\" (group = ", group, ")",
-            sep = ""
-          )
-        ))
-      }
-    } else {
-      if (p0$free[p0_idx] == 0L) {
-        # match, this is a constrained parameter in H0
-        ncon <- ncon + 1L
-        body_txt <- paste(body_txt,
-          "out[", ncon, "] = .x.[", p1$free[i], "] - ",
-          p0$ustart[p0_idx], "\n",
-          sep = ""
-        )
-        next
-      } else {
-        # match, nothing to do
-      }
-    }
+  idx <- which(free0 > 0L & free1 == 0L)
+  if (length(idx) > 0L) {
+    lav_msg_warn(gettextf(
+      "a_method = %1$s is not available: a fixed parameter in H1 is free in H0
+       (%2$s); using a_method = %3$s instead.", dQuote("exact"),
+      paste(pt_m0$lhs[idx[1L]], pt_m0$op[idx[1L]], pt_m0$rhs[idx[1L]]),
+      dQuote("delta")))
+    return(NULL)
   }
 
+  # free in H1, but fixed in H0
+  fixed_idx <- which(free0 == 0L & free1 > 0L)
+  # free in H0, but equal to the first one with the same number
+  first_idx <- match(free0, free0)
+  equal_idx <- which(free0 > 0L & first_idx != seq_along(free0))
+  # the free parameters of H0
+  unique_idx <- which(free0 > 0L & !duplicated(free0))
 
-  # wrap function
-  body_txt <- paste(body_txt, "return(out)\n}\n", sep = "")
-  body(con_function) <- parse(file = "", text = body_txt)
+  ceq_function <- m0@Model@ceq.function
+  has_ceq <- !is.null(formals(ceq_function))
 
-  con_function
+  function(x) {
+    # the values of the parameters that are free in H1, in the order of H0
+    value <- rep(x[1L] * 0, length(free1))
+    value[free1 > 0L] <- x[free1]
+
+    out <- c(value[fixed_idx] - pt_m0$ustart[fixed_idx],
+             value[equal_idx] - value[first_idx[equal_idx]])
+    if (has_ceq) {
+      x0 <- rep(x[1L] * 0, max(free0))
+      x0[free0[unique_idx]] <- value[unique_idx]
+      out <- c(ceq_function(x0), out)
+    }
+    out
+  }
 }

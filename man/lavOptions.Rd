@@ -292,7 +292,8 @@ Data options:
 \describe{
     \item{\code{std_ov}:}{If \code{TRUE}, observed variables are 
       standardized before entering the analysis. By default, these are
-      only the non-exogenous observed variables, unless \code{fixed_x = FALSE}.
+      only the non-exogenous observed variables, unless \code{fixed_x = FALSE}
+      or \code{conditional_x = TRUE}.
       Use this option with caution; it can be used to test whether (for
       example) nonconvergence was due to scaling issues. Note that this is
       still a covariance-based analysis: no constraints are imposed to
@@ -379,6 +380,9 @@ Data options:
       standard errors do not account for the variability of the weights,
       \code{missing = "two.stage"} is then silently treated as
       \code{missing = "robust.two.stage"}.
+      If the data are clustered (\code{cluster}), only
+      \code{missing = "robust.two.stage"} takes the clusters into account;
+      with \code{missing = "two.stage"} they are ignored, with a warning.
       If (part of) the data is categorical, and the estimator is
       from the (W)LS family, the only option (besides listwise deletion)
       is \code{"pairwise"}. In this three-step approach, missingness is
@@ -964,7 +968,7 @@ Estimation options:
       \code{missing = "ml"} or \code{missing = "two.stage"}). The default
       values are \code{em_h1_args = list(max_iter = "default",
       tol = "default", min_variance = 1e-05, warn = TRUE,
-      non_pd_action = "stop", non_pd_tol = 1e-05,
+      non_pd_action = "warn", non_pd_tol = 1e-05,
       acceleration = "squarem", fused = TRUE)}. The \code{max_iter}
       element sets the
       maximum number of EM iterations; the \code{tol} element sets the
@@ -991,8 +995,8 @@ Estimation options:
       \code{non_pd_tol} element. This typically happens when a (within or
       between) variance of an observed variable approaches zero, but the
       full matrix may also be (near) singular. If \code{non_pd_action =
-      "stop"} (the default), estimation stops with an error message; if
-      \code{"warn"}, a warning is produced, and estimation continues; if
+      "warn"} (the default), a warning is produced, and estimation continues;
+      if \code{"stop"}, estimation stops with an error message; if
       \code{"none"}, estimation continues silently. The
       \code{acceleration} element controls whether the EM iterations are
       accelerated. If \code{"squarem"} (the default), the SQUAREM scheme

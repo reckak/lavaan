@@ -1159,6 +1159,8 @@ lav_data_full <- function(data = NULL, # data.frame
         case_idx[[g]] <- which(data[[group]] == group_label[g])
         nobs[[g]] <- norig[[g]] <- length(case_idx[[g]])
       }
+      # the rows of all the cases of this group, also if they are not used
+      attr(norig[[g]], "idx") <- which(data[[group]] == group_label[g])
     } else {
       if (missing == "listwise") {
         case_idx[[g]] <- which(complete.cases(data[all_idx]))
@@ -1317,7 +1319,10 @@ lav_data_full <- function(data = NULL, # data.frame
           scale(x[[g]][, num_idx, drop = FALSE])[, , drop = FALSE]
         # three copies are made!!!!!
       }
-      if (length(exo_idx) > 0L) {
+      # conditional.x = FALSE: the covariates are also in x, where they are
+      # not standardized; both must have the same units (loglikelihood of x).
+      # (correlation structure: the covariances are standardized later on)
+      if (length(exo_idx) > 0L && (conditional_x || std_ov_wt)) {
         if (length(correlation_ov) > 0L) {
           # partial correlation structure: only standardize the listed
           # exogenous variables, leave the others in their original metric
@@ -1565,13 +1570,13 @@ lav_data_full <- function(data = NULL, # data.frame
         # get missing patterns
         mp[[g]] <- lav_data_mi_patterns(x[[g]],
           sort_freq = TRUE, coverage = TRUE,
-          lp = lp[[g]]
+          lp = lp[[g]], wt = weights[[g]]
         )
       } else {
         # get missing patterns
         mp[[g]] <- lav_data_mi_patterns(x[[g]],
           sort_freq = TRUE, coverage = TRUE,
-          lp = NULL
+          lp = NULL, wt = weights[[g]]
         )
       }
 

@@ -161,6 +161,7 @@ lav_bootstrap_ij_scores <- function(lavmodel = NULL,
                                     lavoptions = NULL,
                                     lavimplied = NULL) {
   ngroups <- lavdata@ngroups
+  lavdata@case.idx <- lav_sc_case_idx(lavdata) # the rows of the scores
   ntab <- unlist(lavdata@norig)
   ntot <- sum(ntab)
 

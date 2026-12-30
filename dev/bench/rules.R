@@ -398,6 +398,52 @@ rule_scaled_condx <- function(model, restricted, data, sb = FALSE, ...) {
        tests = check(apart(a, tests(FALSE)), 1e-2))
 }
 
+# a difference test does not depend on the way in which the smaller model
+# (restricted) is written: all of them are the same model
+rule_difference <- function(model, restricted, data, ..., lrt = list(),
+                            tolerance = 1e-3) {
+  fit <- function(m) quiet_fit(m, bench_data(data), ...)
+  larger <- fit(model)
+  test <- vapply(restricted, function(m) {
+    out <- do.call(lavTestLRT, c(list(larger, fit(m)), lrt))
+    unlist(out[2, c("Chisq diff", "Df diff")])
+  }, numeric(2L))
+  list(finite = check(sum(!is.finite(test) | test <= 0), 0.5),
+       tests = check(apply(test, 1L, function(x) diff(range(x)) / max(1, x)),
+                     tolerance))
+}
+
+# two degrees of freedom: the p values of the tests of Foldnes, Moss and
+# Gronneberg are integrals over the angle of two normal variables
+rule_fmg <- function(seeds) {
+  p <- vapply(seeds, function(seed) {
+    set.seed(seed)
+    f <- rnorm(200)
+    d <- as.data.frame(sapply(c(y1 = 1, y2 = 0.8, y3 = 0.9, y4 = 0.7),
+                              function(l) l * f + rexp(200)))
+    fit <- quiet_fit("f =~ y1 + y2 + y3 + y4", d, test = c("all", "pall"))
+    l <- Re(eigen(lavInspect(fit, "ugamma"))$values)[1:2]
+    stat <- fit@test$standard$stat
+    own <- function(l) {
+      angle <- (seq_len(5000) - 0.5) * pi / 5000
+      mean(exp(-0.5 * stat / (l[1] * cos(angle)^2 + l[2] * sin(angle)^2)))
+    }
+    c(fit@test$all$pvalue, fit@test$pall$pvalue,
+      own(l), own((l + mean(l)) / 2))
+  }, numeric(4L))
+  list(`p values` = check(p[1:2, ] - p[3:4, ], 1e-6))
+}
+
+# the U and UGamma matrices do not need a test
+rule_no_test <- function(model, data, ...) {
+  a <- quiet_fit(model, bench_data(data), ...)
+  b <- quiet_fit(model, bench_data(data), test = "none", ...)
+  out <- lapply(c(UGamma = "ugamma", U = "ufromugamma"), function(what) {
+    check(c(lavInspect(a, what)) - c(lavInspect(b, what)), 1e-6)
+  })
+  out
+}
+
 # with ML, conditional.x = TRUE and FALSE are the same model
 rule_condx <- function(model, data, ...) {
   a <- quiet_fit(model, bench_data(data), conditional.x = TRUE, ...)
@@ -827,6 +873,89 @@ rule_update <- function(model, data, add) {
                          chisq(cfa(paste(model, "\n", add), d))), 1e-3))
 }
 
+# cases with a sampling weight of zero (all the cases without y1, so that whole
+# missing patterns have no weight) are ignored: as after deleting them
+rule_zero_weights <- function(model, data, ..., tolerance = 1e-4) {
+  d <- bench_data(data)
+  d$wt <- ifelse(is.na(d$y1), 0, 0.5 + seq_len(nrow(d)) %% 3)
+  fit <- function(d) {
+    quiet_fit(model, d, sampling.weights = "wt",
+              sampling.weights.normalization = "none", ...)
+  }
+  a <- fit(d)
+  b <- fit(d[d$wt > 0, ])
+  list(
+    estimates = check(apart(estimates(a), estimates(b)), tolerance),
+    `standard errors` = check(apart(estimates(a, "se"), estimates(b, "se")),
+                              tolerance),
+    tests = check(apart(all_tests(a), all_tests(b)), 1e-3))
+}
+
+# every row twice, as clusters of two identical rows: the standard errors (also
+# those of the residuals) are those of the single rows, apart from the factor
+# G / (G - 1) of the clusters and the N - 1 of the least-squares estimators
+rule_clusters <- function(model, data, ..., tolerance = 1e-3) {
+  d <- bench_data(data)
+  d$row <- seq_len(nrow(d))
+  a <- quiet_fit(model, d, ...)
+  b <- quiet_fit(model, d[rep(d$row, each = 2), ], cluster = "row", ...)
+  n <- nrow(d)
+  factor <- sqrt(n / (n - 1))
+  if (a@Model@estimator != "ML") {
+    factor <- factor * sqrt(2 * (n - 1) / (2 * n - 1))
+  }
+  residual_se <- function(fit) {
+    r <- lavResiduals(fit, type = "raw", se = TRUE)
+    c(r$mean.se, r$cov.se)
+  }
+  out <- list(
+    estimates = check(apart(estimates(a), estimates(b)), tolerance),
+    `standard errors` = check(apart(estimates(a, "se") * factor,
+                                    estimates(b, "se")), tolerance))
+  # (not available for estimator ML and missing = "robust.two.stage")
+  if (lavInspect(a, "options")$se != "robust.two.stage") {
+    out$residuals <- check(max(abs(residual_se(b) - residual_se(a))), 0.01)
+  }
+  out
+}
+
+# lavScores(): the columns add up to zero, also for some of the groups; the
+# rows are the cases of these groups, and those of a separate model
+rule_casewise <- function(model, data, ..., group = NULL, labels = NULL) {
+  d <- bench_data(data)
+  fit <- quiet_fit(model, d, group = group, group.label = labels, ...)
+  scores <- lavScores(fit, remove_empty_cases = FALSE)
+  out <- list(`sum of the scores` = check(colSums(scores, na.rm = TRUE), 0.05))
+  if (!is.null(group)) {
+    last <- labels[length(labels)]
+    selected <- d[d[[group]] %in% labels, ]
+    single <- quiet_fit(model, d[d[[group]] == last, ], meanstructure = TRUE,
+                        ...)
+    single <- lavScores(single, remove_empty_cases = FALSE)
+    k <- ncol(single)
+    out$rows <- check(nrow(scores) - nrow(selected), 0)
+    own <- scores[selected[[group]] == last, ncol(scores) - k + seq_len(k)]
+    out$`separate model` <- check(c(anyNA(own) - anyNA(single),
+                                     (own - single)[!is.na(single)]), 1e-3)
+  }
+  out
+}
+
+# std.ov = TRUE: the same as standardizing the items (not the covariates)
+rule_std_ov <- function(model, data, items, ..., group = NULL) {
+  d <- hand <- bench_data(data)
+  g <- if (is.null(group)) rep(1, nrow(d)) else d[[group]]
+  for (v in items) {
+    hand[[v]] <- stats::ave(d[[v]], g, FUN = function(x) c(scale(x)))
+  }
+  a <- quiet_fit(model, d, std.ov = TRUE, group = group, ...)
+  b <- quiet_fit(model, hand, group = group, ...)
+  list(estimates = check(apart(estimates(a), estimates(b)), 1e-4),
+       `log-likelihood` = check(logLik(a) - logLik(b), 1e-3),
+       tests = check(apart(all_tests(a), all_tests(b)), 1e-3))
+}
+
+
 rule_cases <- function() {
   one <- one_level_models()
   u <- one_level_models("u")
@@ -943,6 +1072,36 @@ rule_cases <- function() {
   add("empty.two", FALSE, "rule_empty", two[["two"]], "two_missing",
       y4, missing = "ml", sampling.weights = "wt",
       cluster = "id", se = "none", baseline = FALSE, tolerance = 1e-3)
+  # weights of zero
+  add("zero.FIML", TRUE, "rule_zero_weights", f4, "one_missing",
+      missing = "ml")
+  add("zero.FIML.x", FALSE, "rule_zero_weights", paste(f4, "\n f ~ x"),
+      "one_missing", missing = "ml", conditional.x = TRUE)
+  add("zero.cluster", FALSE, "rule_zero_weights", f4, "one_missing",
+      missing = "ml", cluster = "id")
+  add("zero.two.stage", FALSE, "rule_zero_weights", f4, "one_missing",
+      missing = "robust.two.stage", estimator = "GLS")
+  # clusters of identical rows
+  add("clusters.FIML", TRUE, "rule_clusters", f4, "one_missing",
+      missing = "ml", sampling.weights = "w")
+  add("clusters.FIMLR", FALSE, "rule_clusters", f4, "one_missing",
+      missing = "ml", estimator = "MLR")
+  for (e in c("ML", "GLS", "WLS", "ULS")) {
+    add(paste0("clusters.two.stage.", e), FALSE, "rule_clusters", f4,
+        "one_missing", missing = "robust.two.stage", estimator = e)
+  }
+  # casewise scores
+  add("casewise.FIML", FALSE, "rule_casewise", f4, "one_missing",
+      missing = "ml", group = "g", labels = "b")
+  add("casewise.ML", TRUE, "rule_casewise", f4, "one", group = "g",
+      labels = c("b", "a"))
+  add("casewise.WLS", FALSE, "rule_casewise", u[["cfa1"]], "one", group = "g",
+      labels = c("a", "b"), estimator = "WLS", ordered = paste0("u", 1:3))
+  # std.ov
+  add("std.ov.ML", FALSE, "rule_std_ov", one[["mimic"]], "one",
+      paste0("y", 1:9))
+  add("std.ov.groups", FALSE, "rule_std_ov", paste(f4, "\n f ~ x"),
+      "one", y4, group = "g")
   # tests
   add("origin.PML", FALSE, "rule_origin", u[["direct1"]], "one",
       c("x", "z"), estimator = "PML", ordered = paste0("u", 1:3),
@@ -952,6 +1111,43 @@ rule_cases <- function() {
   add("scaled.condx.two", FALSE, "rule_scaled_condx", two[["two_x"]],
       sub("y2 + y3", "a*y2 + a*y3", two[["two_x"]], fixed = TRUE), "two",
       sb = TRUE, cluster = "id")
+  # difference tests: other ways to write the smaller model
+  exact <- list(method = "satorra.2000", A.method = "exact")
+  cfa3b <- paste0("f3 =~ y7 + y9 + b*y8\nf2 =~ y4 + a*y6 + a*y5\n",
+                  "f1 =~ y1 + y2 + y3\nb == 1")
+  add("difference.exact", TRUE, "rule_difference", one[["cfa3"]],
+      c(sub("y5 + y6", "a*y5 + a*y6", sub("y8", "1*y8", one[["cfa3"]]),
+            fixed = TRUE), cfa3b), "one", estimator = "MLM", lrt = exact)
+  add("difference.exact.groups", FALSE, "rule_difference",
+      "f =~ y1 + y2 + y3 + y4",
+      c("f =~ y1 + c(a, a)*y2 + y3 + c(b, b)*y4",
+        "f =~ y1 + c(a, c)*y2 + y3 + c(b, d)*y4\na == c\nb - d == 0"),
+      "one", estimator = "MLM", group = "g", lrt = exact)
+  add("difference.exact.two", TRUE, "rule_difference", two[["two"]],
+      c(sub("y2 + y3", "y2 + 0.9*y3", two[["two"]], fixed = TRUE),
+        paste0(sub("y2 + y3", "y2 + a*y3", two[["two"]], fixed = TRUE),
+               "\na == 0.9")), "two", cluster = "id", estimator = "MLR",
+      lrt = exact)
+  u4 <- c("f =~ NA*u1 + a*u1 + a*u2 + u3 + u4\nf ~~ 1*f",
+          "f =~ 1*u1 + 1*u2 + u3 + u4", "f =~ u4 + u3 + a*u2 + a*u1")
+  u_names <- paste0("u", 1:4)
+  add("difference.PML", TRUE, "rule_difference", "f =~ u1 + u2 + u3 + u4", u4,
+      "one", ordered = u_names, estimator = "PML")
+  add("difference.PML.saturated", FALSE, "rule_difference",
+      "u1 ~~ u2 + u3 + u4\nu2 ~~ u3 + u4\nu3 ~~ u4", u4, "one",
+      ordered = u_names, estimator = "PML")
+  add("difference.PML.theta", FALSE, "rule_difference",
+      "f =~ NA*u1 + u2 + u3 + u4\nf ~~ 1*f", u4, "one", ordered = u_names,
+      estimator = "PML", parameterization = "theta")
+  # p values, and matrices without a test
+  add("fmg.two_df", TRUE, "rule_fmg", 1:12)
+  add("no_test.ML", TRUE, "rule_no_test", one[["cfa3"]], "one")
+  add("no_test.MLR.groups", FALSE, "rule_no_test", one[["mimic"]], "one",
+      estimator = "MLR", group = "g")
+  add("no_test.WLSMV", FALSE, "rule_no_test", u[["cfa1b"]], "one",
+      ordered = paste0("u", 1:5))
+  add("no_test.two", FALSE, "rule_no_test", two[["two_x"]], "two",
+      cluster = "id")
   # conditional.x
   for (m in c("mimic", "direct", "path", "outcome", "predictor", "growth")) {
     add(paste0("condx.", m), m %in% c("direct", "outcome"), "rule_condx",

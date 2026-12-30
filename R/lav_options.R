@@ -535,8 +535,13 @@ lav_options_set <- function(opt = NULL) {
     }
 
     # information ####
+    # (sampling weights: se is "robust.huber.white"; as without clusters,
+    # missing = "ml" needs the observed information)
+    mi_weights <- opt$se == "robust.huber.white" && opt$estimator == "ml" &&
+      any(opt$missing == c("ml", "ml.x"))
     if (opt$information[1] == "default") {
       if (opt$estimator == "mml" ||
+          mi_weights ||
           (opt$se == "robust.cluster" && opt$estimator == "ml")) {
         opt$information[1] <- "observed"
       } else {
@@ -544,7 +549,8 @@ lav_options_set <- function(opt = NULL) {
       }
     }
     if (length(opt$information) > 1L && opt$information[2] == "default") {
-      if (opt$se == "robust.cluster" || opt$estimator == "mml") {
+      if (opt$se == "robust.cluster" || opt$estimator == "mml" ||
+          mi_weights) {
         opt$information[2] <- "observed"
       } else {
         opt$information[2] <- "expected"
@@ -1135,6 +1141,17 @@ lav_options_set <- function(opt = NULL) {
     # lav_samplestats); only the (point) estimation uses the EM moments
     ls_two_stage <- any(opt$estimator == c("uls", "gls", "wls", "dls",
                                            "dwls"))
+    # clusters: the plain I_1^{-1} is the normal-theory acov of independent
+    # cases; only the sandwich uses the clusters
+    if (opt$missing == "two.stage" && opt$.clustered && !opt$.multilevel &&
+        (ls_two_stage ||
+           lav_options_estimatorgroup(opt$estimator) == "ML") &&
+        !(opt$se == "none" && opt$test[1] == "none")) {
+      lav_msg_warn(gettextf(
+        "the standard errors and test statistics ignore the clusters if
+         missing = %1$s; use missing = %2$s to take the clusters into
+         account.", dQuote("two.stage"), dQuote("robust.two.stage")))
+    }
     # se
     if (ls_two_stage) {
       if (opt$se == "default") {

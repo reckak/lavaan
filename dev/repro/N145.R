@@ -1,5 +1,9 @@
 # N145: missing = "two.stage" and two items that are never observed together: the
 # arbitrary covariance of these items is part of the data of the second stage.
+# The estimates and the chi-square of the two-stage method can not be corrected
+# (missing = "ml" is right); the bug shows if there is no clear warning. Before,
+# lavaan only said that some covariances are not identified, and that "the EM
+# algorithm will ignore this".
 
 set.seed(1)
 n <- 400
@@ -12,6 +16,7 @@ chisq <- sapply(c("two.stage", "ml"), function(missing) {
   fitMeasures(quiet(cfa("f =~ y1 + y2 + y3 + y4", d, missing = missing)),
               "chisq")
 })
-cat("two.stage, ml:", chisq, "\n")
 # the model is right, and the two estimators have the same expected value
-chisq[1] > 3 * chisq[2] + 5
+cat("two.stage, ml:", chisq, "\n")
+!warns(cfa("f =~ y1 + y2 + y3 + y4", d, missing = "two.stage"),
+       "can not be trusted")
