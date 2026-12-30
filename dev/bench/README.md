@@ -49,6 +49,7 @@ standard errors, predictions, reliabilities, distances, warnings and errors.
 | `fmg.*` | two degrees of freedom: the p values of the FMG tests by an own integral |
 | `no_test.*` | the U and UGamma matrices are the same with `test = "none"` |
 | `units.*` | other units of the variables: the same chi-square and standardized solution |
+| `wishart.*` | `likelihood = "wishart"` = the normal likelihood for data with a variance that is n / (n - 1) times larger |
 | `order.*` | another order of rows and columns changes nothing |
 | `groups.*` | several groups = separate models, also with different models |
 | `labels.*` | the order of `group:` blocks and of the data changes nothing |

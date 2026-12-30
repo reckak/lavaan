@@ -259,7 +259,8 @@ rule_scores <- function(model, data, ...) {
 # integer weights are the same as replicated rows (not for the standard errors
 # and weight matrices of the WLS family: there they are sampling weights)
 rule_weights <- function(model, ..., test = FALSE, tolerance = 1e-4) {
-  standard <- if (test) list(se = "standard")
+  # (with weights, a mean structure is the default)
+  standard <- c(list(meanstructure = TRUE), if (test) list(se = "standard"))
   fit <- function(data, ...) {
     do.call(quiet_fit, c(list(model, bench_data(data), ...), standard))
   }
@@ -488,6 +489,31 @@ rule_units <- function(model, data, factors, ...) {
 }
 
 # the order of the rows and of the columns changes nothing
+# likelihood = "wishart" (S has the divisor n - 1) is the normal likelihood
+# (divisor n) for data where the deviations from the mean are multiplied by
+# sqrt(n / (n - 1)); the test statistic and the information have the factor
+# n - 1, not n
+rule_wishart <- function(model, data, ...) {
+  d <- e <- bench_data(data)
+  n <- nrow(d)
+  num <- vapply(d, function(x) is.numeric(x) && length(unique(x)) > 5, NA)
+  num[c("k", "w", "g")] <- FALSE
+  for (v in names(d)[num[names(d)]]) {
+    e[[v]] <- mean(d[[v]]) + (d[[v]] - mean(d[[v]])) * sqrt(n / (n - 1))
+  }
+  a <- quiet_fit(model, d, likelihood = "wishart", meanstructure = TRUE, ...)
+  b <- quiet_fit(model, e, meanstructure = TRUE, ...)
+  scaling <- function(f) {
+    out <- unlist(lapply(lavInspect(f, "test"), "[[", "scaling.factor"))
+    c(one = 1, out)
+  }
+  list(estimates = check(apart(estimates(a), estimates(b)), 1e-3),
+       `standard errors` = check(apart(estimates(a, "se") * sqrt((n - 1) / n),
+                                       estimates(b, "se")), 1e-3),
+       `chi-square` = check(apart(chisq(a) * c(n / (n - 1), 1), chisq(b)),
+                            1e-3),
+       `scaling factor` = check(apart(scaling(a), scaling(b)), 1e-3))
+}
 rule_order <- function(model, data, ...) {
   d <- bench_data(data)
   set.seed(1)
@@ -503,6 +529,11 @@ rule_order <- function(model, data, ...) {
 
 # without equal parameters, several groups are the same as separate models
 # (model: one for both groups, or one for each group)
+# groups with a different size (300 and 30)
+data_one_unequal <- function(seed = 1) {
+  d <- data_one(seed, n = 600)
+  d[d$g == "b" | cumsum(d$g == "a") <= 30, ]
+}
 rule_groups <- function(model, data, labels = c("b", "a"), ...) {
   d <- bench_data(data)
   joint <- if (length(model) > 1 || grepl("level:", model)) {
@@ -1190,6 +1221,14 @@ rule_cases <- function() {
       estimator = "GLS")
   add("units.two", TRUE, "rule_units", two[["two_x"]], "two",
       list(y1 = 10, y3 = 0.2, z = 5, w = 0.5), cluster = "id")
+  # the Wishart likelihood
+  add("wishart.ML", FALSE, "rule_wishart", one[["mimic"]], "one")
+  add("wishart.MLM", FALSE, "rule_wishart", one[["mimic"]], "one",
+      estimator = "MLM")
+  add("wishart.MLR", TRUE, "rule_wishart", one[["mimic"]], "one",
+      estimator = "MLR")
+  add("wishart.condx", FALSE, "rule_wishart", one[["mimic"]], "one",
+      estimator = "MLR", conditional.x = TRUE)
   # order
   add("order.cfa3", TRUE, "rule_order", one[["direct"]], "one",
       estimator = "MLR")
@@ -1206,6 +1245,12 @@ rule_cases <- function() {
   add("groups.ML", TRUE, "rule_groups", one[["mimic"]], "one")
   add("groups.MLR", FALSE, "rule_groups", one[["mimic"]], "one", c("a", "b"),
       estimator = "MLR")
+  add("groups.wishart", TRUE, "rule_groups", one[["mimic"]], "one_unequal",
+      likelihood = "wishart")
+  add("groups.wishart.MLR", FALSE, "rule_groups", one[["mimic"]],
+      "one_unequal", likelihood = "wishart", estimator = "MLR")
+  add("groups.GLS", FALSE, "rule_groups", one[["cfa3"]], "one_unequal",
+      estimator = "GLS")
   add("groups.FIML", FALSE, "rule_groups", one[["mimic"]], "one_missing",
       missing = "ml")
   add("groups.condx", FALSE, "rule_groups", one[["mimic"]], "one",
