@@ -35,18 +35,6 @@ lav_mvn_mi_h1_est_moments <- function(y = NULL,
     yp <- lav_samp_mi_patterns(y = y, mp = mp, wt = wt)
   }
 
-  # covariances with zero coverage (perhaps planned?)
-  zero_coverage_flag <- FALSE
-  zero_coverage_idx <- which(mp$coverage == 0) # as a vector
-  if (length(zero_coverage_idx) > 0L) {
-    zero_coverage_flag <- TRUE
-    # this is a problem; the current implementation of the E-step does not
-    # take this into account; for now, we need to switch to nlminb() instead
-    lav_msg_warn(
-      gettext("some covariances have zero coverage; the current implementation
-               of the EM algorithm will ignore this!"))
-  }
-
   if (is.null(max_iter)) {
     max_iter <- 500L
   }
