@@ -427,6 +427,40 @@ for (missing in c("listwise", "ml")) {
   same(fit, quiet(sem(covariates, hand, missing = missing, group = "g")))
 }
 
+## two-stage: items that are never observed together, and clusters ---------
+
+warnings_of <- function(expr) {
+  out <- character(0)
+  withCallingHandlers(expr, warning = function(w) {
+    out <<- c(out, gsub("[[:space:]]+", " ", conditionMessage(w)))
+    invokeRestart("muffleWarning")
+  })
+  out
+}
+# one clear warning for the two-stage methods, also if this is only the case in
+# one of the groups; not for missing = "ml", and not if all pairs are observed
+Planned <- Used
+Planned$y1[Planned$g == "a"][1:70] <- NA
+Planned$y2[Planned$g == "a" & !is.na(Planned$y1)] <- NA
+only_a <- Planned[Planned$g == "a", ]
+only_a <- only_a[rowSums(!is.na(only_a[items])) > 0, ]
+n_warnings <- function(data, text, ...) {
+  sum(grepl(text, warnings_of(cfa(model, data, ...))))
+}
+for (missing in c("two.stage", "robust.two.stage")) {
+  stopifnot(
+    n_warnings(only_a, "can not be trusted", missing = missing) == 1,
+    n_warnings(only_a, "can not be trusted", missing = missing,
+               estimator = "GLS") == 1,
+    n_warnings(Planned, "can not be trusted", missing = missing,
+               group = "g") == 1,
+    n_warnings(Used, "can not be trusted", missing = missing) == 0,
+    n_warnings(only_a, "will ignore this", missing = missing) == 0
+  )
+}
+stopifnot(n_warnings(only_a, "can not be trusted|will ignore this",
+                     missing = "ml") == 0)
+
 ## messages: all the parts are shown ---------------------------------------
 
 message_of <- function(expr) {
