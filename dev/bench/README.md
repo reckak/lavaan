@@ -23,7 +23,7 @@ official version moves.
 |---|---|---|---|
 | [cases.R](cases.R) | 222 fitted models: 23 one-level and 10 two-level models with 49 settings (estimators, missing values, weights, clusters, covariates, groups) | 99 | all outputs are the same in two versions |
 | [scores.R](scores.R) | 372 models with known parameters for `lavPredict()`: a grid of structures and types of items, awkward parameters, random models | 25 | the scores (EBM, ML, EAP) are the same; the EBM scores of eight cases are those of [reference.R](reference.R) |
-| [rules.R](rules.R) | 172 checks with an independent computation or a rule | 53 | the result is right |
+| [rules.R](rules.R) | 183 checks with an independent computation or a rule | 55 | the result is right |
 | `../repro/` | 167 examples of known bugs | 0 | the bug does not show |
 
 [data.R](data.R) simulates the data, and [outputs.R](outputs.R) collects the
@@ -45,7 +45,7 @@ standard errors, predictions, reliabilities, distances, warnings and errors.
 | `std.ov.*` | `std.ov = TRUE` = the items standardized by hand |
 | `coverage.*` | two items that are never observed together: the saturated model by an own EM algorithm |
 | `condx.*` | ML: `conditional.x = TRUE` = `FALSE` |
-| `difference.*` | a difference test does not depend on the way in which the smaller model is written |
+| `difference.*` | a difference test does not depend on the way in which the two models are written |
 | `fmg.*` | two degrees of freedom: the p values of the FMG tests by an own integral |
 | `no_test.*` | the U and UGamma matrices are the same with `test = "none"` |
 | `units.*` | other units of the variables: the same chi-square and standardized solution |

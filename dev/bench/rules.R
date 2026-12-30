@@ -398,16 +398,21 @@ rule_scaled_condx <- function(model, restricted, data, sb = FALSE, ...) {
        tests = check(apart(a, tests(FALSE)), 1e-2))
 }
 
-# a difference test does not depend on the way in which the smaller model
-# (restricted) is written: all of them are the same model
+# a difference test does not depend on the way in which the larger model (model)
+# and the smaller model (restricted) are written: each of them is one model,
+# written in one or more ways
 rule_difference <- function(model, restricted, data, ..., lrt = list(),
                             tolerance = 1e-3) {
   fit <- function(m) quiet_fit(m, bench_data(data), ...)
-  larger <- fit(model)
-  test <- vapply(restricted, function(m) {
-    out <- do.call(lavTestLRT, c(list(larger, fit(m)), lrt))
+  larger <- lapply(model, fit)
+  smaller <- lapply(restricted, fit)
+  one <- function(a, b) {
+    out <- do.call(lavTestLRT, c(list(larger[[a]], smaller[[b]]), lrt,
+                                 list(model_names = c("larger", "smaller"))))
     unlist(out[2, c("Chisq diff", "Df diff")])
-  }, numeric(2L))
+  }
+  test <- cbind(vapply(seq_along(smaller), one, numeric(2L), a = 1L),
+                vapply(seq_along(larger)[-1L], one, numeric(2L), b = 1L))
   list(finite = check(sum(!is.finite(test) | test <= 0), 0.5),
        tests = check(apply(test, 1L, function(x) diff(range(x)) / max(1, x)),
                      tolerance))
@@ -1078,14 +1083,28 @@ rule_cases <- function() {
   u4 <- c("f =~ NA*u1 + a*u1 + a*u2 + u3 + u4\nf ~~ 1*f",
           "f =~ 1*u1 + 1*u2 + u3 + u4", "f =~ u4 + u3 + a*u2 + a*u1")
   u_names <- paste0("u", 1:4)
-  add("difference.PML", TRUE, "rule_difference", "f =~ u1 + u2 + u3 + u4", u4,
-      "one", ordered = u_names, estimator = "PML")
-  add("difference.PML.saturated", FALSE, "rule_difference",
-      "u1 ~~ u2 + u3 + u4\nu2 ~~ u3 + u4\nu3 ~~ u4", u4, "one",
-      ordered = u_names, estimator = "PML")
-  add("difference.PML.theta", FALSE, "rule_difference",
-      "f =~ NA*u1 + u2 + u3 + u4\nf ~~ 1*f", u4, "one", ordered = u_names,
-      estimator = "PML", parameterization = "theta")
+  larger <- c("f =~ u1 + u2 + u3 + u4", "f =~ NA*u1 + u2 + u3 + u4\nf ~~ 1*f",
+              "f =~ u4 + u2 + u3 + u1",
+              "f =~ NA*u1 + a*u1 + b*u2 + c*u3 + d*u4\na + b + c + d == 4")
+  pml <- function(id, quick, model, restricted, ...) {
+    add(paste0("difference.PML", id), quick, "rule_difference", model,
+        restricted, "one", estimator = "PML", ...)
+  }
+  pml("", TRUE, larger[1:2], u4, ordered = u_names)
+  pml(".larger", FALSE, larger, u4[1], ordered = u_names)
+  pml(".saturated", FALSE, c("u1 ~~ u2 + u3 + u4\nu2 ~~ u3 + u4\nu3 ~~ u4",
+                             "u4 ~~ u1 + u3 + u2\nu1 ~~ u2 + u3\nu3 ~~ u2"),
+      u4, ordered = u_names)
+  pml(".theta", FALSE, larger, u4, ordered = u_names,
+      parameterization = "theta")
+  pml(".condx", FALSE, paste(larger, "\nf ~ x"), paste(u4[1], "\nf ~ x"),
+      ordered = u_names, conditional.x = TRUE)
+  mixed <- function(x) gsub("u([12])", "y\\1", x)
+  pml(".mixed", FALSE, mixed(larger), mixed(u4[1]), ordered = u_names[3:4])
+  pml(".groups", FALSE, larger[1:3],
+      c("f =~ u1 + c(a, a)*u2 + c(b, b)*u3 + c(c, c)*u4",
+        paste("f =~ NA*u1 + c(a, a)*u1 + c(b, b)*u2 + c(c, c)*u3 +",
+              "c(d, d)*u4\nf ~~ c(1, NA)*f")), ordered = u_names, group = "g")
   # p values, and matrices without a test
   add("fmg.two_df", TRUE, "rule_fmg", 1:12)
   add("no_test.ML", TRUE, "rule_no_test", one[["cfa3"]], "one")
