@@ -8,6 +8,8 @@
 #   Estimator Reliably Improves SEM Statistics for Nonnormal Data.
 # - Wu, H., & Lin, J. (2016). A Scaled F Distribution as an Approximation to
 #   the Distribution of Test Statistics in Covariance Structure Analysis.
+# - Imhof, J. P. (1961). Computing the distribution of quadratic forms in normal
+#   variables. Biometrika, 48, 419-426.
 
 # =====================================================
 # Parser (ported from semTests split_input)
@@ -713,80 +715,104 @@ lav_test_fmg_ugamma <- function(lavobject = NULL,
 # P-value methods
 # =====================================================
 
-#' Pure R Imhof p-value for quadratic forms
+#' Upper tail probability of a weighted sum of chi-square variables
 #'
-#' Computes P[Q > q] where Q = sum(lambda_j * chi^2(h_j, delta_j)).
-#' This is a small R port of the Imhof integration used by CompQuadForm,
-#' using stats::integrate().
+#' Computes P[Q > q] where Q = sum(lambda_j * chi^2(1)), by integrating
+#'   exp(K(s) - s * q) / s,  K(s) = -0.5 * sum(log(1 - 2 * lambda_j * s)),
+#' over a path in the complex plane, divided by 2 * pi * i. The method of
+#' Imhof (1961) uses the imaginary axis, where the integrand oscillates and
+#' hardly decreases if there are only a few weights. Here, the path starts at
+#' the saddle point on the real axis, and bends to the right (a hyperbola), so
+#' that the integrand decreases exponentially: a simple sum over equidistant
+#' points is precise, also far in the tail.
 #'
-#' @param q Observed quadratic-form value
-#' @param lambda Eigenvalues/weights
-#' @param h Degrees of freedom per component
-#' @param delta Noncentrality parameters per component
-#' @param epsabs Absolute integration tolerance
-#' @param epsrel Relative integration tolerance
-#' @param limit Maximum number of subdivisions
-#' @return List with Qq and abserr
+#' @param q Observed value
+#' @param lambda Weights (also negative)
+#' @return Probability
 #' @keywords internal
-lav_test_fmg_imhof <- function(q, lambda, h = rep(1, length(lambda)),
-                               delta = rep(0, length(lambda)),
-                               epsabs = 1e-6, epsrel = 1e-6,
-                               limit = 10000L) {
+lav_test_fmg_wchisq <- function(q, lambda) {
+  q <- as.numeric(q)
   lambda <- as.numeric(lambda)
-  h <- as.numeric(h)
-  delta <- as.numeric(delta)
+  if (!all(is.finite(c(q, lambda)))) {
+    return(as.numeric(NA))
+  }
 
-  keep <- abs(lambda) > .Machine$double.eps
-  lambda <- lambda[keep]
-  h <- h[keep]
-  delta <- delta[keep]
-
+  # ignore the weights that are zero
+  lambda <- lambda[abs(lambda) > .Machine$double.eps * max(abs(lambda), 0)]
   if (length(lambda) == 0L) {
-    return(list(Qq = ifelse(q < 0, 1, 0), abserr = 0))
+    return(as.numeric(q < 0))
   }
 
-  if (length(lambda) == 1L) {
-    if (lambda > 0) {
-      Qq <- stats::pchisq(q / lambda,
-        df = h, ncp = delta,
-        lower.tail = FALSE
-      )
-    } else if (q < 0) {
-      Qq <- stats::pchisq(q / lambda, df = h, ncp = delta)
-    } else {
-      Qq <- 0
+  # one sign only: a sum that is always positive, or always negative
+  if (q <= 0 && all(lambda > 0)) {
+    return(1)
+  } else if (q >= 0 && all(lambda < 0)) {
+    return(0)
+  }
+  # the path needs q >= 0
+  if (q < 0) {
+    return(1 - lav_test_fmg_wchisq(-q, -lambda))
+  }
+
+  # rescale: the largest weight is 1
+  q <- q / max(lambda)
+  lambda <- lambda / max(lambda)
+
+  # (nearly) equal weights, or zero because of an upper bound
+  if (max(abs(lambda - 1)) < .Machine$double.eps^0.75) {
+    return(stats::pchisq(q, df = length(lambda), lower.tail = FALSE))
+  }
+  if (stats::pchisq(q, df = sum(lambda > 0), lower.tail = FALSE) == 0) {
+    return(0)
+  }
+
+  # the saddle point, between the pole (0) and the first singularity (0.5)
+  saddle <- stats::uniroot(
+    function(s) sum(lambda / (1 - 2 * lambda * s)) - q - 1 / s,
+    interval = c(1e-12, 0.5 - 1e-12), tol = 1e-10
+  )$root
+  # the scale of the integrand around the saddle point
+  scale <- 1 / sqrt(sum(2 * lambda^2 / (1 - 2 * lambda * saddle)^2) +
+                      1 / saddle^2)
+  # the curvature of the path (steepest descent if all weights are equal)
+  width <- 1.5 * (0.5 - saddle)
+
+  integrand <- function(x) {
+    y <- scale * sinh(x)
+    root <- sqrt(width^2 + y^2)
+    s <- complex(real = saddle + root - width, imaginary = y)
+    # ds / dx
+    ds <- complex(real = y / root, imaginary = 1) * scale * cosh(x)
+    log_k <- numeric(length(x))
+    for (l in lambda) {
+      log_k <- log_k - 0.5 * log(1 - 2 * l * s)
     }
-    return(list(Qq = Qq, abserr = 0))
+    Im(exp(log_k - s * q) / s * ds)
   }
 
-  integrand <- function(u) {
-    vapply(u, function(ui) {
-      if (ui == 0) {
-        return(0.5 * (sum((h + delta) * lambda) - q))
-      }
-
-      lu <- lambda * ui
-      lu2 <- lu * lu
-
-      theta <- 0.5 * sum(h * atan(lu) + delta * lu / (1 + lu2)) -
-        0.5 * q * ui
-      log_rho <- sum(0.25 * h * log1p(lu2) +
-        0.5 * delta * lu2 / (1 + lu2))
-
-      sin(theta) / (ui * exp(log_rho))
-    }, numeric(1L))
+  # beyond this point, the integrand is negligible (for q > 0, it is smaller
+  # than exp(-q * (Re(s) - saddle)); in any case, it is smaller than exp(-x))
+  x_max <- 40
+  if (q > 0) {
+    x_max <- min(x_max, asinh((40 / q + 2 * width) / scale))
   }
 
-  out <- stats::integrate(
-    integrand,
-    lower = 0,
-    upper = Inf,
-    rel.tol = epsrel,
-    abs.tol = epsabs,
-    subdivisions = limit
-  )
+  # trapezoidal rule: halve the distance until the sum does not change
+  step <- x_max / 16
+  total <- 0.5 * integrand(0) + sum(integrand(step * seq_len(16L)))
+  out <- total * step
+  for (i in 1:8) {
+    npoints <- 16L * 2L^(i - 1L)
+    total <- total + sum(integrand(step * (seq_len(npoints) - 0.5)))
+    step <- step / 2
+    previous <- out
+    out <- total * step
+    if (abs(out - previous) <= 1e-10 * abs(out)) {
+      break
+    }
+  }
 
-  list(Qq = 0.5 + out$value / pi, abserr = out$abs.error)
+  max(0, min(1, out / pi))
 }
 
 #' Penalized EBA p-value (Foldnes et al. 2024)
@@ -810,7 +836,7 @@ lav_test_fmg_peba <- function(chisq, lambdas, j = 4L) {
   repeated <- rep(eig_means, each = k)[seq_len(m)]
   penalized <- (repeated + eig_mean) / 2
 
-  lav_test_fmg_imhof(chisq, penalized)$Qq
+  lav_test_fmg_wchisq(chisq, penalized)
 }
 
 #' Penalized OLS p-value (Foldnes et al. 2024)
@@ -835,7 +861,7 @@ lav_test_fmg_pols <- function(chisq, lambdas, gamma = 2) {
     lambda_hat <- pmax(beta0_hat + beta1_hat * x, 0)
   }
 
-  lav_test_fmg_imhof(chisq, lambda_hat)$Qq
+  lav_test_fmg_wchisq(chisq, lambda_hat)
 }
 
 #' Penalized all eigenvalues (for nested models)
@@ -850,7 +876,7 @@ lav_test_fmg_pall <- function(chisq, lambdas) {
   }
 
   penalized <- lambdas / 2 + mean(lambdas) / 2
-  lav_test_fmg_imhof(chisq, penalized)$Qq
+  lav_test_fmg_wchisq(chisq, penalized)
 }
 
 #' All eigenvalues exact p-value
@@ -864,7 +890,7 @@ lav_test_fmg_all <- function(chisq, lambdas) {
     return(as.numeric(NA))
   }
 
-  lav_test_fmg_imhof(chisq, lambdas)$Qq
+  lav_test_fmg_wchisq(chisq, lambdas)
 }
 
 #' Satorra-Bentler via eigenvalues
