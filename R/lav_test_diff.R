@@ -429,11 +429,11 @@ lav_test_diff_m10 <- function(m1, m0, test = FALSE) {
 # compute the `A' matrix: the jacobian of the constraint function a(\delta)
 # (see Satorra 2000)
 #
-# stat_idx: the positions of the statistics (the rows of delta) of m1 in m0, if
+# stat_idx: the positions of the statistics (the rows of delta) of m1 in m0:
 # their order may be different (see lav_test_diff_stat_idx())
 #
 lav_test_diff_a <- function(m1, m0, method = "delta", reference = "H1",
-                            stat_idx = NULL) {
+                            stat_idx = lav_test_diff_stat_idx(m1, m0)) {
   # FIXME!!!!
 
   af <- NULL
@@ -482,9 +482,7 @@ lav_test_diff_a <- function(m1, m0, method = "delta", reference = "H1",
     }
     delta1 <- do.call(rbind, delta1_list)
     delta0 <- do.call(rbind, delta0_list)
-    if (!is.null(stat_idx)) {
-      delta0 <- delta0[stat_idx, , drop = FALSE]
-    }
+    delta0 <- delta0[stat_idx, , drop = FALSE]
 
     # take into account equality constraints m0
     # note: delta has one column per non-collapsed free parameter; the basis
@@ -513,13 +511,18 @@ lav_test_diff_a <- function(m1, m0, method = "delta", reference = "H1",
 # the observed variables, and so of their moments, may be different
 lav_test_diff_stat_idx <- function(m1, m0) {
   stat_names <- function(object) {
+    # two-level ML: the unconditional statistics, as in lav_test_diff_a()
+    if (object@Model@estimator == "ML") {
+      object <- lav_residuals_uncond_2l_object(object)
+    }
     out <- lav_inspect_delta_rownames(object)
     unlist(lapply(seq_along(out), function(g) {
       # y1 ~~ y2 is the same as y2 ~~ y1
       nm <- vapply(strsplit(out[[g]], "~~", fixed = TRUE), function(x) {
         paste(sort(x), collapse = "~~")
       }, character(1L))
-      paste(g, nm)
+      # two levels: the first level, and the second one
+      paste(g, nm, stats::ave(seq_along(nm), nm, FUN = seq_along))
     }))
   }
   out <- match(stat_names(m1), stat_names(m0))
