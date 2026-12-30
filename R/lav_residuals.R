@@ -1543,6 +1543,16 @@ lav_residuals_acov <- function(object, type = "raw", z_type = "standardized",
     return(acov_res)
   } else {
     if (z_type == "standardized") {
+      # missing = "ml": the residuals are a function of the saturated estimates
+      # by way of the observed information (for these missing patterns), also
+      # if the standard errors use the expected information. In the latter, the
+      # means do not depend on the covariances, and the mean residuals would
+      # have a zero variance
+      if (object@SampleStats@missing.flag &&
+          object@Options$information[1] == "expected") {
+        object@Options$information[1] <- "observed"
+        object@Options$observed.information[1] <- "h1"
+      }
       a1 <- lav_model_h1_info(lav_residuals_uncond_2l_object(object))
       if (lavmodel@estimator == "DWLS" || lavmodel@estimator == "ULS") {
         # A1 is diagonal matrix

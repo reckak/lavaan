@@ -535,8 +535,13 @@ lav_options_set <- function(opt = NULL) {
     }
 
     # information ####
+    # (sampling weights: se is "robust.huber.white"; as without clusters,
+    # missing = "ml" needs the observed information)
+    mi_weights <- opt$se == "robust.huber.white" && opt$estimator == "ml" &&
+      any(opt$missing == c("ml", "ml.x"))
     if (opt$information[1] == "default") {
       if (opt$estimator == "mml" ||
+          mi_weights ||
           (opt$se == "robust.cluster" && opt$estimator == "ml")) {
         opt$information[1] <- "observed"
       } else {
@@ -544,7 +549,8 @@ lav_options_set <- function(opt = NULL) {
       }
     }
     if (length(opt$information) > 1L && opt$information[2] == "default") {
-      if (opt$se == "robust.cluster" || opt$estimator == "mml") {
+      if (opt$se == "robust.cluster" || opt$estimator == "mml" ||
+          mi_weights) {
         opt$information[2] <- "observed"
       } else {
         opt$information[2] <- "expected"
