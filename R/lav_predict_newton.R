@@ -122,9 +122,9 @@ lav_predict_batch_subset <- function(dat = NULL, idx = NULL) {
 #
 # For every case and every part, the integration nodes are centred at the mode
 # of the conditional distribution (given the current scores) of these
-# variables, and scaled by its covariance matrix (if there are several). If the nodes are fixed, the
-# result is a smooth function with exact first and second derivatives: use
-# lav_predict_batch_newton(), move the nodes, and repeat
+# variables, and scaled by its covariance matrix (if there are several). If the
+# nodes are fixed, the result is a smooth function with exact first and second
+# derivatives: use lav_predict_batch_newton(), move the nodes, and repeat
 lav_predict_batch_layer <- function(dat = NULL, parts = NULL, acov = FALSE,
                                     tol = 1e-06, max_iter = 20L) {
   ncase <- nrow(dat$y)
