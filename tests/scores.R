@@ -80,3 +80,37 @@ for (args in list(
                                  args)))
   near(vcov(fit1), vcov(fit2), 1e-6)
 }
+
+## ordered data, estimator = "WLS" ------------------------------------------
+
+# several groups: the scores of separate models (also if the groups have other
+# variables, in another order, with another number of categories); a case that
+# was deleted has no scores, and does not change those of the others
+Ordered <- Data
+Ordered$x1 <- cut(Ordered$x1, 4, labels = FALSE)
+Ordered$x2 <- cut(Ordered$x2, 3, labels = FALSE)
+Ordered$x3 <- cut(Ordered$x3, 2, labels = FALSE)
+Ordered$x4 <- cut(Ordered$x4, 3, labels = FALSE)
+Ordered$g <- ifelse(Data$school == "Pasteur", "a", "b")
+labels <- c("a", "b")
+check_ordered <- function(models) {
+  fit <- quiet(cfa(paste0("group: ", labels, "\n", models, collapse = "\n"),
+                   Ordered, group = "g", group.label = labels,
+                   estimator = "WLS", ordered = paste0("x", 1:4)))
+  scores <- lavScores(fit)
+  stopifnot(nrow(scores) == nrow(Ordered))
+  start <- 0
+  for (g in 1:2) {
+    own <- which(Ordered$g == labels[g] &
+                   complete.cases(Ordered[lavNames(fit, block = g)]))
+    single <- quiet(cfa(models[g], Ordered[own, ], estimator = "WLS",
+                        ordered = paste0("x", 1:4)))
+    par <- start + seq_along(coef(single))
+    near(scores[own, par], lavScores(single), 1e-4)
+    stopifnot(all(abs(scores[own, -par]) < 1e-10))
+    start <- max(par)
+  }
+  stopifnot(sum(is.na(scores[, 1])) == sum(is.na(Ordered$x1)))
+}
+check_ordered(rep("f =~ x1 + x2 + x3 + x4", 2))
+check_ordered(c("f =~ x1 + x2 + x3 + x4", "f =~ x4 + x3 + x1"))
