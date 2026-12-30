@@ -509,6 +509,51 @@ for (estimator in c("ML", "GLS", "ULS")) {
   )
 }
 
+## lavResiduals(): standard errors of the residuals ------------------------
+
+# weights and clusters: every row twice, with the same cluster: the same
+# standard errors as without clusters, apart from the factor G / (G - 1)
+Twice <- Used[rep(seq_len(nrow(Used)), each = 2), ]
+Twice$row <- rep(seq_len(nrow(Used)), each = 2)
+fit1 <- quiet(cfa(model, Used, missing = "ml", sampling.weights = "w"))
+fit2 <- quiet(cfa(model, Twice, missing = "ml", sampling.weights = "w",
+                  cluster = "row"))
+near(sqrt(diag(vcov(fit2)) / diag(vcov(fit1))),
+     rep(sqrt(nrow(Used) / (nrow(Used) - 1)), 12), 1e-6)
+
+# the standard errors of the residuals of the means and the covariances are
+# those of the jackknife (without one cluster at a time). y1 is missing if y2 is
+# large, so that its model-implied mean is not the saturated mean; the other
+# means have no residual
+set.seed(5)
+u <- rnorm(80)
+cl <- rep(1:80, each = 5)
+f <- 0.7 * u[cl] + rnorm(400)
+Mar <- data.frame(cl = cl, w = (rexp(80) + 0.5)[cl])
+for (v in items) Mar[[v]] <- f + 0.6 * rnorm(80)[cl] + rnorm(400)
+Mar$y1[Mar$y2 > 0.5 & runif(400) < 0.8] <- NA
+mar <- function(data = Mar, ...) {
+  quiet(cfa(model, data, missing = "ml", cluster = "cl", sampling.weights = "w",
+            sampling.weights.normalization = "none", ...))
+}
+residuals_of <- function(fit) {
+  obs <- lavInspect(fit, "sampstat")
+  est <- lavInspect(fit, "implied")
+  c(obs$mean - est$mean, (obs$cov - est$cov)[lower.tri(diag(4))])
+}
+jackknife <- sapply(1:80, function(j) {
+  residuals_of(mar(Mar[Mar$cl != j, ], se = "none", test = "none",
+                   baseline = FALSE))
+})
+jackknife <- sqrt(79 / 80 * rowSums((jackknife - rowMeans(jackknife))^2))
+stopifnot(jackknife[1] > 0.01, all(jackknife[2:4] < 1e-5))
+for (information in c("default", "expected")) {
+  res <- lavResiduals(mar(information = information), type = "raw", se = TRUE)
+  se <- c(res$mean.se, res$cov.se[lower.tri(diag(4))])
+  stopifnot(all(abs(se[-(2:4)] / jackknife[-(2:4)] - 1) < 0.35),
+            all(se[2:4] < 1e-5), all(abs(c(res$mean.z, res$cov.z)) < 10))
+}
+
 ## messages: all the parts are shown ---------------------------------------
 
 message_of <- function(expr) {
