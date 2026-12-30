@@ -185,6 +185,65 @@ local_check(paste(factors, "f ~ q*x \n m ~ r*f + s*x \n g ~ f + q*x \n
 local_check(paste("f <~ x1 + x2 + x3 \n g =~ x4 + x5 + x6 \n",
                   "g ~ f + x \n m ~ g"), mm_list = list(c("f", "g")))
 
+## sam_method = "local": "f ~ 0*1" in the model ------------------------------
+
+# the measurement models do not identify the latent means: fixing them has no
+# effect, and the estimates are the own two-step estimates (see above)
+zero <- "f ~ 0*1 \n g ~ 0*1 \n"
+Sat <- paste(factors, "f ~ z \n g ~ f + z \n")
+zero_check <- function(model, data = Data, line = zero, ...) {
+  fit <- quiet_sam(paste(model, "\n", line), data, meanstructure = TRUE, ...)
+  other <- quiet_sam(model, data, meanstructure = TRUE, ...)
+  near(slopes(fit), slopes(other), 1e-06)
+  near(slopes(fit, "se"), slopes(other, "se"), 1e-06)
+  near(sapply(fit@test, `[[`, "df"), sapply(other@test, `[[`, "df"), 1e-10)
+  invisible(fit)
+}
+near(slopes(zero_check(Sat)), own[1:3], 1e-04)
+for (se in two_step) zero_check(Sat, se = se)
+zero_check(Sat, sam.method = "fsr")
+zero_check(Sat, conditional.x = TRUE)
+zero_check(Sat, miss, missing = "ml", line = "g ~ 0*1")
+zero_check(Sat, group = "grp")
+for (cond in c(TRUE, FALSE)) {
+  zero_check(Sat, ord, ordered = y, conditional.x = cond)
+}
+zero_check("f1 =~ x1 + x2 + x3 \n f2 =~ x4 + x5 + x6 \n h =~ f1 + 1*f2 \n
+            h ~ z", line = "h ~ 0*1")
+zero_check(paste(factors, "f ~~ z \n g ~~ f + z \n x ~ f + g + f:g"))
+zero_check(two, transform(Two, x1 = x1 + 3, w1 = w1 - 4),
+           line = "fb ~ 0*1", cluster = "cluster")
+zero_check(sub("level: 1", "level: 1 \n fw ~ 0*1", two), line = "fb ~ 0*1",
+           transform(Two, x1 = x1 + 3, w1 = w1 - 4), cluster = "cluster")
+# equal intercepts: the reference group has a mean that is fixed
+equal <- list(group = "grp", group.equal = c("loadings", "intercepts"))
+do.call(zero_check, c(list(Sat, line = "f ~ c(0, NA)*1 \n g ~ c(0, NA)*1"),
+                      equal))
+# but this is a restriction for the other group, and for an observed variable:
+# as in the global approach, where the intercepts of the items are free
+restricted_check <- function(model, tol, ...) {
+  fit <- quiet_sam(model, Data, meanstructure = TRUE, ...)
+  other <- quiet_sam(model, Data, sam.method = "global", meanstructure = TRUE,
+                     ...)
+  near(slopes(fit), slopes(other), tol)
+  near(slopes(fit, "se") / slopes(other, "se"), 1 + 0 * slopes(fit), 0.15)
+  fit
+}
+near_z <- paste(factors, "f ~ 0*1 + z \n g ~ 0*1 + f + z \n")
+for (se in c("default", "twostep", "twostep.robust")) {
+  do.call(restricted_check, c(list(near_z, 0.02, se = se), equal))
+}
+Data$m0 <- Data$m + 0.4 * 0.6 * 5 + 0.3 * 5
+fit <- restricted_check(paste(factors, "f ~ 0*1 + z \n m0 ~ 0*1 + f + z \n
+                                        g ~ m0"), 0.02)
+stopifnot(fitMeasures(fit, "df") == 3)
+# an indicator with a fixed intercept identifies the mean: a restriction of the
+# structural part
+marker <- "f =~ x1 + x2 + x3 \n x1 ~ 0*1 \n f ~ 0*1 + z"
+fit <- quiet_sam(marker, Data, se = "none")
+stopifnot(fitMeasures(fit, "df") == 1)
+near(slopes(fit), mean(Data$x1) / mean(Data$z), 0.05)
+
 ## the Yuan-Chan test with equality constraints ------------------------------
 
 # the same model: a constraint, or a fixed parameter
