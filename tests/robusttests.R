@@ -589,3 +589,52 @@ local({
   y <- do.call(test_stats, c(args, test = "yuan.bentler"))
   stopifnot(any(abs(x - y) > 0.1))
 })
+
+## clusters: the noniterative estimators ------------------------------------
+
+# every row is there twice, in one cluster: the standard errors (and the tests)
+# of the data without the copies, up to the correction G / (G - 1)
+local({
+  model <- "f =~ y1 + y2 + y3 + y4 + y5"
+  incomplete <- Data
+  incomplete$y2[Data$y1 > 2] <- NA
+  messages <- character(0)
+  fit_model <- function(...) {
+    messages <<- character(0)
+    withCallingHandlers(cfa(model, ..., meanstructure = TRUE),
+      warning = function(w) {
+        messages <<- c(messages, gsub("\\s+", " ", conditionMessage(w)))
+        invokeRestart("muffleWarning")
+      })
+  }
+  twice <- function(data) {
+    data$cl <- seq_len(nrow(data))
+    rbind(data, data)
+  }
+  ses <- function(fit) sqrt(diag(vcov(fit)))
+  adf <- "browne.residual.adf"
+  stat <- function(fit) lavTest(fit, test = adf, output = "list")[[adf]]$stat
+  for (estimator in c("IV", "JS", "MGM")) {
+    gamma <- setNames(list("nt"), paste0(tolower(estimator), "_gamma"))
+    for (missing in c("listwise", "robust.two.stage")) {
+      data <- if (missing == "listwise") Data else incomplete
+      for (group in list(NULL, "g")) {
+        args <- list(estimator = estimator, missing = missing, group = group)
+        one <- if (missing == "listwise") list(se = "robust") else list()
+        one <- do.call(fit_model, c(list(data), args, one))
+        two <- do.call(fit_model, c(list(twice(data)), args, cluster = "cl"))
+        stopifnot(length(messages) == 0L)
+        near(ses(two) / ses(one), rep(1, length(ses(one))), 0.03)
+        near(stat(two) / stat(one), 1, 0.02)
+        stopifnot(names(two@test)[2] == adf)
+      }
+    }
+    # these versions ignore the clusters: there is a warning
+    fit_model(incomplete, estimator = estimator, missing = "two.stage",
+              cluster = "cl")
+    stopifnot(any(grepl("ignore the clusters", messages)))
+    fit_model(Data, estimator = estimator, cluster = "cl",
+              estimator.args = gamma)
+    stopifnot(any(grepl("ignore the clusters", messages)))
+  }
+})
