@@ -250,6 +250,108 @@ fit <- quiet_sam(marker, Data, se = "none")
 stopifnot(fitMeasures(fit, "df") == 1)
 near(slopes(fit), mean(Data$x1) / mean(Data$z), 0.05)
 
+## sam_method = "local": the intercepts of the items -------------------------
+
+# elements of the parameter table: the free intercepts and thresholds
+ints <- function(fit, what = "est") {
+  pt <- parTable(fit)
+  i <- which(pt$op %in% c("~1", "|") & pt$free > 0 & !pt$lhs %in% c("x", "z"))
+  structure(pt[[what]][i], names = paste(pt$lhs, pt$op, pt$rhs, pt$block)[i])
+}
+# the same estimates (tol) and standard errors (their ratio) as in the global
+# approach; the same correlations with the other parameters as in sem() (the
+# global approach does not give the covariances with the loadings)
+int_check <- function(model, data = Data, tol = 0.02, ratio = 0.1,
+                      cor_tol = 0.2, se = "local", ...) {
+  fit <- quiet_sam(model, data, meanstructure = TRUE, se = se, ...)
+  other <- quiet_sam(model, data, meanstructure = TRUE, sam.method = "global",
+                     ...)
+  near(ints(fit), ints(other)[names(ints(fit))], tol)
+  near(ints(fit, "se") / ints(other, "se")[names(ints(fit))],
+       rep(1, length(ints(fit))), ratio)
+  reference <- suppressWarnings(sem(model, data, meanstructure = TRUE, ...))
+  int <- grep("^[xm][1-6z]*(~1|[|])", names(coef(reference)), value = TRUE)
+  slope <- grep("=~|[^~]~[^~1]", names(coef(reference)), value = TRUE)
+  near(cov2cor(vcov(fit))[int, slope], cov2cor(vcov(reference))[int, slope],
+       cor_tol)
+  stopifnot(fit@Options$se == se)
+  invisible(fit)
+}
+
+# from the own two-step estimates (see above), and the means of the data
+fit <- int_check(shifted(simple))
+f_mean <- own[1] * mean(Data$z)
+g_mean <- own[2] * f_mean + own[3] * mean(Data$z)
+near(ints(fit)[paste(y, "~1  1")],
+     colMeans(Data[y]) - lambda[1:6, 1] * f_mean - lambda[1:6, 2] * g_mean,
+     1e-03)
+# the model reproduces the sample means
+means_check <- function(fit, data = Data) {
+  near(fitted(fit)$mean, colMeans(data[names(fitted(fit)$mean)]), 1e-06)
+}
+means_check(fit)
+for (se in two_step[1:3]) {
+  means_check(int_check(shifted(model), se = se,
+                        ratio = if (se == "twostep") 0.01 else 0.1))
+}
+# (an observed variable that depends on a latent variable: the same intercept as
+#  in a regression with the same slopes)
+fit <- quiet_sam(shifted(model), Data, meanstructure = TRUE)
+near(ints(fit)["mz ~1  1"], mean(Data$mz) - slopes(fit)[2] * slopes(fit)[1] *
+       mean(Data$z) - slopes(fit)[3] * mean(Data$z), 1e-06)
+# (std.lv: sem() has other parameters)
+int_check(shifted(simple), std.lv = TRUE, se = "twostep", ratio = 0.01,
+          cor_tol = 1)
+int_check(shifted(simple), miss, missing = "ml", ratio = 0.15)
+int_check(shifted(simple), conditional.x = TRUE)
+int_check(shifted(simple), sampling.weights = "w", ratio = 0.15)
+int_check(shifted(simple), cluster = "id", ratio = 0.15)
+means_check(quiet_sam(shifted(simple), Data, sam.method = "fsr",
+                      meanstructure = TRUE))
+int_check("f1 =~ x1 + x2 + x3 \n f2 =~ x4 + x5 + x6 \n h =~ f1 + 1*f2 \n
+           h ~ z", ratio = 0.25, cor_tol = 1)
+# equal intercepts in the groups: also the intercepts of the factors
+int_check(shifted(simple), group = "grp", ratio = 0.2,
+          group.equal = c("loadings", "intercepts"))
+int_check(shifted(simple), group = "grp", ratio = 0.2)
+# two levels: the total mean
+Two2 <- transform(Two, x1 = x1 + 3, w1 = w1 - 4)
+fit <- quiet_sam(two, Two2, cluster = "cluster", se = "twostep")
+other <- quiet_sam(two, Two2, cluster = "cluster", sam.method = "global")
+v <- paste0("y", 1:3)
+near(fitted(fit)[[1]]$mean[v] + fitted(fit)[[2]]$mean[v],
+     lavInspect(fit, "sampstat")[[2]]$mean[v], 0.01)
+i <- grep("^y", names(ints(fit)))
+near(ints(fit)[i], ints(other), 0.02)
+near(ints(fit, "se")[i] / ints(other, "se"), rep(1, 3), 0.01)
+# thresholds (conditional.x = TRUE: the residual thresholds do not depend on the
+# mean of the covariate)
+int_check(shifted(simple), ord, ordered = y, conditional.x = FALSE)
+int_check(shifted(simple), ord, ordered = y, conditional.x = TRUE, cor_tol = 1)
+# nothing changes if the measurement models identify the means
+fit <- quiet_sam(paste(factors, "x1 ~ 0*1 \n f ~ 1 + z"), Data)
+near(ints(fit)["f ~1  1"], mean(Data$x1) - slopes(fit)[1] * mean(Data$z), 1e-06)
+# Monte Carlo samples of the parameters: a valid covariance matrix
+Indirect <- paste(factors, "f ~ a*z \n g ~ b*f + z \n ab := a*b")
+for (se in c("local", "twostep")) {
+  stopifnot(message_of(fit <- sam(Indirect, Data, meanstructure = TRUE, se = se,
+                                  se.def = "monte.carlo")) == "")
+  pt <- parTable(fit)
+  a <- pt[pt$label == "a", ]
+  b <- pt[pt$label == "b", ]
+  near(pt$se[pt$op == ":="], sqrt(a$est^2 * b$se^2 + b$est^2 * a$se^2), 0.02)
+}
+# skewed data: the robust standard errors
+set.seed(2)
+skew <- function(n) (rchisq(n, 1) - 1) / sqrt(2)
+Skew <- data.frame(z = 2 + skew(n))
+factor <- 0.7 * Skew$z + skew(n)
+for (v in y[1:3]) Skew[[v]] <- factor + 0.6 * skew(n)
+skewed <- "f =~ x1 + x2 + x3 \n f ~ z"
+fit <- quiet_sam(skewed, Skew, meanstructure = TRUE)
+other <- sem(skewed, Skew, meanstructure = TRUE, estimator = "MLR")
+near(ints(fit, "se") / ints(other, "se"), rep(1, 3), 0.05)
+
 ## sam_method = "local": ordered and continuous items ------------------------
 
 # ordered items: the intercept of a continuous variable
