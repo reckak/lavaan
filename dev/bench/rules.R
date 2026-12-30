@@ -906,7 +906,7 @@ rule_clusters <- function(model, data, ..., tolerance = 1e-3) {
   b <- quiet_fit(model, d[rep(d$row, each = 2), ], cluster = "row", ...)
   n <- nrow(d)
   factor <- sqrt(n / (n - 1))
-  if (a@Model@estimator != "ML") {
+  if (a@Model@estimator %in% c("GLS", "WLS", "ULS")) {
     factor <- factor * sqrt(2 * (n - 1) / (2 * n - 1))
   }
   residual_se <- function(fit) {
@@ -918,7 +918,8 @@ rule_clusters <- function(model, data, ..., tolerance = 1e-3) {
     `standard errors` = check(apart(estimates(a, "se") * factor,
                                     estimates(b, "se")), tolerance))
   # (not available for estimator ML and missing = "robust.two.stage")
-  if (lavInspect(a, "options")$se != "robust.two.stage") {
+  if (lavInspect(a, "options")$se != "robust.two.stage" &&
+      a@Model@estimator %in% c("ML", "GLS", "WLS", "ULS")) {
     out$residuals <- check(max(abs(residual_se(b) - residual_se(a))), 0.01)
   }
   out
@@ -926,7 +927,8 @@ rule_clusters <- function(model, data, ..., tolerance = 1e-3) {
 
 # lavScores(): the columns add up to zero, also for some of the groups; the
 # rows are the cases of these groups, and those of a separate model
-rule_casewise <- function(model, data, ..., group = NULL, labels = NULL) {
+rule_casewise <- function(model, data, ..., group = NULL, labels = NULL,
+                          sandwich = FALSE) {
   d <- bench_data(data)
   fit <- quiet_fit(model, d, group = group, group.label = labels, ...)
   scores <- lavScores(fit, remove_empty_cases = FALSE)
@@ -943,7 +945,33 @@ rule_casewise <- function(model, data, ..., group = NULL, labels = NULL) {
     out$`separate model` <- check(c(anyNA(own) - anyNA(single),
                                      (own - single)[!is.na(single)]), 1e-3)
   }
+  # the scores are the meat of the robust standard errors
+  if (sandwich) {
+    scores <- lavScores(fit, ignore_constraints = TRUE)
+    influence <- scores %*% lavInspect(fit, "inverted.information")
+    out$`standard errors` <- check(
+      sqrt(colSums(influence^2) / diag(vcov(fit))) / nrow(scores) - 1, 0.01)
+  }
   out
+}
+
+# the test statistics do not depend on se =
+rule_se_none <- function(model, data, ...) {
+  d <- bench_data(data)
+  a <- quiet_fit(model, d, ...)
+  b <- quiet_fit(model, d, se = "none", ...)
+  list(tests = check(apart(all_tests(a), all_tests(b)), 1e-6))
+}
+
+# ceq.simple = TRUE: the same as with explicit equality constraints
+rule_ceq_simple <- function(model, data, ...) {
+  d <- bench_data(data)
+  a <- quiet_fit(model, d, ...)
+  b <- quiet_fit(model, d, ceq.simple = TRUE, ...)
+  list(estimates = check(apart(estimates(a), estimates(b)), 1e-3),
+       `standard errors` = check(apart(estimates(a, "se"),
+                                       estimates(b, "se")), 1e-3),
+       tests = check(apart(all_tests(a), all_tests(b)), 0.01))
 }
 
 # std.ov = TRUE: the same as standardizing the items (not the covariates)
@@ -1095,13 +1123,32 @@ rule_cases <- function() {
     add(paste0("clusters.two.stage.", e), FALSE, "rule_clusters", f4,
         "one_missing", missing = "robust.two.stage", estimator = e)
   }
+  for (e in c("IV", "MGM")) {
+    add(paste0("clusters.two.stage.", e), FALSE, "rule_clusters", f4,
+        "one_missing", missing = "robust.two.stage", estimator = e,
+        meanstructure = TRUE)
+    add(paste0("clusters.", e), FALSE, "rule_clusters", f4, "one",
+        estimator = e, se = "robust", meanstructure = TRUE, tolerance = 0.01)
+  }
+  # the tests without standard errors
+  add("se.none.MLR", TRUE, "rule_se_none", f4, "one", estimator = "MLR")
+  add("se.none.cluster", FALSE, "rule_se_none", f4, "one", cluster = "id",
+      test = "satorra.bentler")
+  add("se.none.weights", FALSE, "rule_se_none", f4, "one",
+      sampling.weights = "w")
+  add("se.none.FIML", FALSE, "rule_se_none", f4, "one_missing",
+      cluster = "id", missing = "ml")
+  # equality constraints
+  add("ceq.simple.PML", FALSE, "rule_ceq_simple", "f =~ u1 + a*u2 + a*u3 + u4",
+      "one", estimator = "PML", ordered = paste0("u", 1:4))
   # casewise scores
   add("casewise.FIML", FALSE, "rule_casewise", f4, "one_missing",
       missing = "ml", group = "g", labels = "b")
   add("casewise.ML", TRUE, "rule_casewise", f4, "one", group = "g",
       labels = c("b", "a"))
   add("casewise.WLS", FALSE, "rule_casewise", u[["cfa1"]], "one", group = "g",
-      labels = c("a", "b"), estimator = "WLS", ordered = paste0("u", 1:3))
+      labels = c("a", "b"), estimator = "WLS", ordered = paste0("u", 1:3),
+      sandwich = TRUE)
   # std.ov
   add("std.ov.ML", FALSE, "rule_std_ov", one[["mimic"]], "one",
       paste0("y", 1:9))
