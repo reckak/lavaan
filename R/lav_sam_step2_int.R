@@ -177,7 +177,7 @@ lav_sam_int_class <- function(fit = NULL, step1 = NULL) {
   }
 
   # all the solutions (the scales of the variables may be very different)
-  coef <- eq$coef
+  coef <- eq$coef / sqrt(rowSums(eq$coef^2))
   scale <- sqrt(colSums(coef^2))
   coef <- t(t(coef) / scale)
   tmp <- svd(coef, nu = 0L, nv = ncol(coef))
@@ -217,6 +217,9 @@ lav_sam_int_class <- function(fit = NULL, step1 = NULL) {
 # if several fixed intercepts depend on the same shift (a common origin in all
 # the groups; an observed variable that depends on a latent variable), only one
 # of them can be freed, and the others are restricted by a constraint
+#
+# the constraints on intercepts in the model (eg equal intercepts of an observed
+# mediator in all groups) are about the intercepts of the full model
 lav_sam_int_free <- function(pts = NULL, fit = NULL, step1 = NULL) {
   lavpta <- fit@pta
   if (!fit@Model@meanstructure) {
@@ -229,9 +232,23 @@ lav_sam_int_free <- function(pts = NULL, fit = NULL, step1 = NULL) {
     }, logical(1L))
   }
   fix_idx <- which(pts$op == "~1" & pts$user == 1L & pts$free == 0L)
-  fix_idx <- fix_idx[!vnames("ov.x", fix_idx) & !vnames("lv.composite", fix_idx) &
+  fix_idx <- fix_idx[!vnames("ov.x", fix_idx) &
+                     !vnames("lv.composite", fix_idx) &
                      !vnames("lv.interaction", fix_idx)]
-  if (length(fix_idx) == 0L) {
+  # free intercepts that are part of a constraint
+  con_ops <- c("==", "<", ">")
+  eq_idx <- integer(0L)
+  if (length(unlist(lav_sam_lv_mean_implied(fit = fit, pt_1 = step1$PT,
+                                            mm_fit = step1$MM.FIT))) > 0L) {
+    con_text <- c(pts$lhs[pts$op %in% con_ops], pts$rhs[pts$op %in% con_ops])
+    con_names <- all.vars(parse(text = con_text))
+    eq_idx <- which(pts$op == "~1" & pts$free > 0L & pts$user != 3L &
+                    (pts$free %in% pts$free[duplicated(pts$free)] |
+                     pts$plabel %in% con_names | pts$label %in% con_names))
+    eq_idx <- eq_idx[!vnames("ov.x", eq_idx) &
+                     !vnames("lv.composite", eq_idx)]
+  }
+  if (length(c(fix_idx, eq_idx)) == 0L) {
     return(pts)
   }
   class <- lav_sam_int_class(fit = fit, step1 = step1)
@@ -287,6 +304,8 @@ lav_sam_int_free <- function(pts = NULL, fit = NULL, step1 = NULL) {
            ")")
   }
 
+  idx <- attr(pts, "idx")
+
   interaction_flag <- length(unlist(lavpta$vnames$lv.interaction)) > 0L
   free_idx <- con_idx <- integer(0L)
   con_text <- character(0L)
@@ -303,15 +322,29 @@ lav_sam_int_free <- function(pts = NULL, fit = NULL, step1 = NULL) {
       }
     }
   }
+  # intercept (full model) = intercept (origin of step 1) + shift
+  eq_shift <- vapply(eq_idx, function(i) {
+    own <- shift_text(pts$lhs[i], block[i])
+    other <- sum_text(i, 0L)
+    if (!nzchar(own) && !nzchar(other)) {
+      return("")
+    }
+    paste0(if (nzchar(own)) own else "0", " - (0", other, ")")
+  }, character(1L))
   if (too_deep) { # keep the restrictions that we can not write down
     con_idx <- integer(0L)
+  }
+  if (any(nzchar(eq_shift)) && !too_deep && !interaction_flag) {
+    pts <- lav_sam_int_equal(pts = pts, int_idx = eq_idx[nzchar(eq_shift)],
+                             shift = eq_shift[nzchar(eq_shift)],
+                             con_ops = con_ops)
   }
 
   free_idx <- c(free_idx, con_idx)
   if (length(free_idx) == 0L) {
+    attr(pts, "idx") <- idx
     return(pts)
   }
-  idx <- attr(pts, "idx")
   pts$free[free_idx] <- max(pts$free) + seq_along(free_idx)
   pts$ustart[free_idx] <- as.numeric(NA)
   pts$user[free_idx] <- 3L
@@ -322,18 +355,54 @@ lav_sam_int_free <- function(pts = NULL, fit = NULL, step1 = NULL) {
     pts$upper[free_idx] <- +Inf
   }
   for (i in seq_along(con_idx)) {
-    add <- list(lhs = pts$plabel[con_idx[i]], op = "==", rhs = con_text[i],
-                user = 2L, free = 0L, block = 0L, group = 0L, exo = 0L,
-                ustart = as.numeric(NA), label = "", plabel = "")
-    if (!is.null(pts$level)) {
-      add$level <- 0L
-    }
-    if (!is.null(pts$unit_var)) {
-      add$unit_var <- 0L
-    }
-    pts <- lav_pt_add(pts, add = add)
+    pts <- lav_sam_int_add_con(pts, lhs = pts$plabel[con_idx[i]],
+                               rhs = con_text[i])
   }
 
   attr(pts, "idx") <- idx
+  pts
+}
+
+# add an equality constraint
+lav_sam_int_add_con <- function(pts = NULL, lhs = "", rhs = "") {
+  add <- list(lhs = lhs, op = "==", rhs = rhs, user = 2L, free = 0L,
+              block = 0L, group = 0L, exo = 0L, ustart = as.numeric(NA),
+              label = "", plabel = "")
+  for (nm in intersect(c("level", "unit_var"), names(pts))) {
+    add[[nm]] <- 0L
+  }
+  lav_pt_add(pts, add = add)
+}
+
+# the constraints of the structural part: replace the intercepts of the rows
+# int_idx by intercept + shift
+lav_sam_int_equal <- function(pts = NULL, int_idx = integer(0L),
+                              shift = character(0L), con_ops = "==") {
+  # parameters that share a free number: use explicit constraints
+  dup_idx <- which(pts$free > 0L & duplicated(pts$free))
+  first <- match(pts$free[dup_idx], pts$free)
+  pts$free[dup_idx] <- max(pts$free) + seq_along(dup_idx)
+  for (i in seq_along(dup_idx)) {
+    pts <- lav_sam_int_add_con(pts, lhs = pts$plabel[first[i]],
+                               rhs = pts$plabel[dup_idx[i]])
+  }
+
+  new <- lapply(paste0("(", pts$plabel[int_idx], " + ", shift, ")"),
+                function(x) parse(text = x)[[1L]])
+  label <- pts$label[int_idx]
+  # (a label may belong to several, equal, parameters)
+  ok <- nzchar(label) & !duplicated(label) & label != pts$plabel[int_idx] &
+    match(label, pts$label) == int_idx
+  new <- c(structure(new, names = pts$plabel[int_idx]),
+           structure(new[ok], names = label[ok]))
+  for (i in which(pts$op %in% con_ops)) {
+    for (side in c("lhs", "rhs")) {
+      old <- parse(text = pts[[side]][i])[[1L]]
+      if (any(all.vars(old) %in% names(new))) {
+        pts[[side]][i] <- paste(deparse(do.call(substitute, list(old, new)),
+                                        width.cutoff = 500L), collapse = " ")
+      }
+    }
+  }
   pts
 }

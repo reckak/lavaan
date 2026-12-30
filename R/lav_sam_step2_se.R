@@ -463,7 +463,7 @@ lav_sam_step2_se_free_int <- function(fit = NULL, step1 = NULL,
   con_names <- all.vars(parse(text = c(pts$lhs[con_idx], pts$rhs[con_idx])))
   con_idx <- which(pts$op == "~1" & pts$user == 3L & pts$plabel %in% con_names)
   con_idx <- match(key(pts)[con_idx], key(pt_1))
-  con_idx <- con_idx[pt_1$free[con_idx] == 0L & pt_1$user[con_idx] == 1L]
+  con_idx <- con_idx[pt_1$free[con_idx] == 0L]
   pt_idx <- union(pt_idx, con_idx)
   pts_idx <- match(key(pt_1)[pt_idx], key(pts))
   ok <- !is.na(pts_idx) & pts$free[pts_idx] > 0L
