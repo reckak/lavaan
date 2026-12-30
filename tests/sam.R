@@ -237,6 +237,12 @@ Data$m0 <- Data$m + 0.4 * 0.6 * 5 + 0.3 * 5
 fit <- restricted_check(paste(factors, "f ~ 0*1 + z \n m0 ~ 0*1 + f + z \n
                                         g ~ m0"), 0.02)
 stopifnot(fitMeasures(fit, "df") == 3)
+# constraints on the intercepts of an observed variable that depends on a latent
+# variable: these are the intercepts of the full model, not those of step 1
+near_m <- paste(factors, "f ~ z \n m0 ~ f + z \n g ~ m0 \n")
+do.call(restricted_check, c(list(near_m, 0.01, se = "twostep"), equal))
+restricted_check(paste(near_m, "m0 ~ c(a, b)*1 \n a == b + 0.1"), 0.01,
+                 se = "twostep", group = "grp")
 # an indicator with a fixed intercept identifies the mean: a restriction of the
 # structural part
 marker <- "f =~ x1 + x2 + x3 \n x1 ~ 0*1 \n f ~ 0*1 + z"
