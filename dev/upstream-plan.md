@@ -28,6 +28,22 @@ were checked there with the examples in `dev/repro/`
 Sizes are the added lines in `R/` and `man/` in the fork, rounded. The files are
 those that the fork changed.
 
+## Issues
+
+An issue for the official version is prepared as a draft, and only sent if the user
+explicitly asks.
+
+1. **Look for related issues and pull requests first**, open and closed, and at the
+   newest commits: `gh issue list --repo yrosseel/lavaan --state all --search "..."`,
+   and the same with `gh pr list`. If the problem is already reported or fixed, tell
+   the user instead of writing a new issue.
+2. **Mention them in the new issue if there is a clear connection**: for example the
+   same cause, a part that an earlier fix left open, or the opposite case. Give the
+   number, and say in one sentence what the connection is. Leave out issues that only
+   have a similar topic.
+3. Such a reference belongs only in the text for the official version, not in
+   commits, pull requests or comments of the fork.
+
 ## Overview
 
 | Unit | Title | Findings | Needs | State |
