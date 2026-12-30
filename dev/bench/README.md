@@ -39,6 +39,10 @@ standard errors, predictions, reliabilities, distances, warnings and errors.
 | `scores.*` | the factor scores as conditional expectations, one and two levels |
 | `weights.*` | integer weights = replicated rows |
 | `empty.*` | cases without any observed item = the data without these cases |
+| `zero.*` | cases with a sampling weight of zero = the data without these cases (missing patterns without any weight) |
+| `clusters.*` | clusters of two identical rows: the standard errors of the single rows, also for the residuals |
+| `casewise.*` | `lavScores()`: the columns add up to zero, some of the groups = separate models |
+| `std.ov.*` | `std.ov = TRUE` = the items standardized by hand |
 | `coverage.*` | two items that are never observed together: the saturated model by an own EM algorithm |
 | `condx.*` | ML: `conditional.x = TRUE` = `FALSE` |
 | `units.*` | other units of the variables: the same chi-square and standardized solution |

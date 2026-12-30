@@ -238,7 +238,8 @@ lav_data_update_subset <- function(lavdata = NULL, ov_names = NULL) {
     # Mp + nobs
     if (lavdata@missing != "listwise") {
       newdata@Mp[[g]] <- lav_data_mi_patterns(newdata@X[[g]],
-        sort_freq = FALSE, coverage = TRUE
+        sort_freq = FALSE, coverage = TRUE,
+        wt = if (length(newdata@weights) >= g) newdata@weights[[g]]
       )
       newdata@nobs[[g]] <-
         (nrow(newdata@X[[g]]) - length(newdata@Mp[[g]]$empty.idx))

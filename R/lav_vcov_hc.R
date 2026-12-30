@@ -499,6 +499,7 @@ lav_hc_nvcov_robust_sandwich <- function(nvar_cov = NULL, e_inv = NULL,
                                          lavoptions = NULL,
                                          lavpartable = NULL) {
   hc <- lavoptions$information.meat.hc
+  lavdata@case.idx <- lav_sc_case_idx(lavdata) # the rows of the scores
   sc <- lav_hc_model_scores(
     lavmodel = lavmodel, lavdata = lavdata, lavsamplestats = lavsamplestats,
     lavimplied = lavimplied, lavoptions = lavoptions
@@ -607,6 +608,7 @@ lav_hc_weights_all <- function(hc = "HC0", lavmodel = NULL, lavdata = NULL,
                                lavsamplestats = NULL, lavimplied = NULL,
                                lavpartable = NULL, npar = 0L,
                                free_map = NULL, ntot = 0L) {
+  lavdata@case.idx <- lav_sc_case_idx(lavdata) # the rows of the scores
   ngroups <- lavdata@ngroups
   eqs <- lav_hc_equations(lavpartable, ngroups = ngroups)
   eq_classes <- lav_hc_eq_classes(lavpartable)

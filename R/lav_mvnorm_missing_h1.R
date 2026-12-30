@@ -35,18 +35,6 @@ lav_mvn_mi_h1_est_moments <- function(y = NULL,
     yp <- lav_samp_mi_patterns(y = y, mp = mp, wt = wt)
   }
 
-  # covariances with zero coverage (perhaps planned?)
-  zero_coverage_flag <- FALSE
-  zero_coverage_idx <- which(mp$coverage == 0) # as a vector
-  if (length(zero_coverage_idx) > 0L) {
-    zero_coverage_flag <- TRUE
-    # this is a problem; the current implementation of the E-step does not
-    # take this into account; for now, we need to switch to nlminb() instead
-    lav_msg_warn(
-      gettext("some covariances have zero coverage; the current implementation
-               of the EM algorithm will ignore this!"))
-  }
-
   if (is.null(max_iter)) {
     max_iter <- 500L
   }
@@ -64,7 +52,7 @@ lav_mvn_mi_h1_est_moments <- function(y = NULL,
   }
 
   # remove empty cases
-  n_full <- n
+  n_full <- NROW(y) # (not the sum of the weights)
   if (length(mp$empty.idx) > 0L) {
     if (!is.null(wt)) {
       n <- n - sum(wt[mp$empty.idx])
@@ -82,7 +70,7 @@ lav_mvn_mi_h1_est_moments <- function(y = NULL,
   # starting values; zero covariances to guarantee a pd matrix
   if (!is.null(wt)) {
     tmp <- na.omit(cbind(wt, y))
-    if (nrow(tmp) > 2L) {
+    if (nrow(tmp) > 2L && any(tmp[, 1] > 0)) {
       y_tmp <- tmp[, -1, drop = FALSE]
       wt_tmp <- tmp[, 1]
       out <- stats::cov.wt(y_tmp, wt = wt_tmp, method = "ML")
@@ -322,7 +310,7 @@ lav_mvn_mi_h1_est_moments_chol <- function(lavdata = NULL,
     lavdata@X[[1]] <- y
     lavdata@eXo <- list(NULL)
     lavdata@weights <- list(wt)
-    lavdata@Mp[[1]] <- lav_data_mi_patterns(y, coverage = TRUE)
+    lavdata@Mp[[1]] <- lav_data_mi_patterns(y, coverage = TRUE, wt = wt)
     lavsamplestats@missing[[1]] <- lav_samp_mi_patterns(
       y = y, mp = lavdata@Mp[[1]], wt = wt
     )
