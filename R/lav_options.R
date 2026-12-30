@@ -472,6 +472,15 @@ lav_options_set <- function(opt = NULL) {
   if (opt$.clustered && !opt$.multilevel) {
     opt$meanstructure <- TRUE
 
+    # noniterative estimators: they have their own standard errors and tests,
+    # based on the (cluster-robust) covariance matrix of the sample statistics
+    noniter <- any(opt$estimator == c(
+      "iv", "js", "jsa", "mgm", "fabin2", "fabin3", "bentler1982"
+    ))
+    if (noniter && any(opt$se == c("robust.cluster", "robust.cluster.sem"))) {
+      opt$se <- "robust"
+    }
+
     # single-level clustered continuous ML: the pairwise / available.cases
     # missing-data methods are not supported (they were silently fed into the
     # cluster-robust machinery, producing nonsense estimates and a failing
@@ -494,13 +503,16 @@ lav_options_set <- function(opt = NULL) {
       opt$estimator <- "ml"
       opt$test <- "satorra.bentler"
       opt$se <- "robust.cluster.sem"
-    } else if (opt$.categorical && !any(opt$estimator == c("pml", "mml"))) {
+    } else if (opt$.categorical && !noniter &&
+               !any(opt$estimator == c("pml", "mml"))) {
       opt$test <- "satorra.bentler"
       opt$se <- "robust.cluster.sem"
     }
 
     # test ####
-    if (length(opt$test) == 1L && opt$test == "default") {
+    if (noniter) {
+      # nothing to do: see lav_options_est_iv() and friends
+    } else if (length(opt$test) == 1L && opt$test == "default") {
       # (MML: there is no test statistic)
       opt$test <- if (opt$estimator == "mml") "none" else "yuan.bentler.mplus"
     } else if (all(opt$test %in% c(
@@ -524,7 +536,9 @@ lav_options_set <- function(opt = NULL) {
     }
 
     # se ####
-    if (opt$se == "default") {
+    if (noniter) {
+      # nothing to do
+    } else if (opt$se == "default") {
       opt$se <- "robust.cluster"
     } else if (any(opt$se == c(
       "none", "robust.cluster",
@@ -1147,7 +1161,8 @@ lav_options_set <- function(opt = NULL) {
     # cases; only the sandwich uses the clusters
     if (opt$missing == "two.stage" && opt$.clustered && !opt$.multilevel &&
         (ls_two_stage ||
-           lav_options_estimatorgroup(opt$estimator) == "ML") &&
+           lav_options_estimatorgroup(opt$estimator) %in%
+             c("ML", "IV", "JS", "JSA", "MGM")) &&
         !(opt$se == "none" && opt$test[1] == "none")) {
       lav_msg_warn(gettextf(
         "the standard errors and test statistics ignore the clusters if

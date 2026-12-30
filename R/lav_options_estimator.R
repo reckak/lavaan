@@ -729,10 +729,19 @@ lav_options_browne_two_stage <- function(opt) {
   }
 }
 
+# clusters, but the user asks for the normal-theory covariance matrix of the
+# sample statistics (noniterative estimators)
+lav_options_nt_clusters <- function(arg = "iv_gamma") {
+  lav_msg_warn(gettextf(
+    "estimator_args$%s = \"nt\": the standard errors (and the test statistic)
+     ignore the clusters.", arg))
+}
+
 lav_options_est_fabin <- function(opt) {
   # FABIN, MULTIPLE-GROUP-METHOD (MGM), BENTLER1982, ...           ####
   # experimental, for cfa or sam only
   mgm_flag <- lav_options_estimatorgroup(opt$estimator) == "MGM"
+  clustered <- isTRUE(opt$.clustered) && !isTRUE(opt$.multilevel)
 
   # missing data (MGM only)
   # - two.stage / robust.two.stage: use the (saturated) EM moments of the
@@ -794,10 +803,10 @@ lav_options_est_fabin <- function(opt) {
          any(opt$test == c("default", "standard"))) || two_stage) {
       opt$test <- if (two_stage) {
         lav_options_browne_two_stage(opt)
-      } else if (isTRUE(opt$.sampling.weights) &&
+      } else if ((isTRUE(opt$.sampling.weights) || clustered) &&
                  !identical(tolower(opt$estimator.args[["mgm_gamma"]]),
                             "nt")) {
-        # sampling weights: the normal-theory version ignores the weights
+        # the normal-theory version ignores the weights and the clusters
         "browne.residual.adf"
       } else {
         "browne.residual.nt" # sample-based (also for the baseline)
@@ -916,13 +925,14 @@ lav_options_est_fabin <- function(opt) {
     # moment covariance (Gamma) flavor for the delta-method standard
     # errors: "nt" (normal-theory, default) or "adf" (distribution-free;
     # equals the infinitesimal-jackknife covariance of the estimator)
-    # with sampling weights, "adf" (the weighted version) is the default:
-    # the normal-theory version ignores the sampling weights (the standard
-    # errors are too small)
+    # with sampling weights or clusters, "adf" (the weighted, or the
+    # cluster-robust version) is the default: the normal-theory version
+    # ignores them (the standard errors are too small)
     mgm_gamma_user <- !is.null(opt$estimator.args[["mgm_gamma"]])
     if (!mgm_gamma_user) {
       opt$estimator.args$mgm_gamma <-
-        if (isTRUE(opt$.sampling.weights) && !two_stage) "adf" else "nt"
+        if ((isTRUE(opt$.sampling.weights) || clustered) &&
+            !two_stage) "adf" else "nt"
     }
     opt$estimator.args$mgm_gamma <-
       tolower(opt$estimator.args[["mgm_gamma"]])
@@ -949,6 +959,10 @@ lav_options_est_fabin <- function(opt) {
         "[MGM] estimator_args$mgm_gamma = \"nt\" in combination with
          sampling weights: the standard errors (and the test statistic)
          ignore the sampling weights."))
+    }
+    if (clustered && !two_stage &&
+        opt$estimator.args[["mgm_gamma"]] == "nt") {
+      lav_options_nt_clusters("mgm_gamma")
     }
     # Jacobian of the estimation map for the delta-method standard
     # errors: "analytic" (default; classic branch, with an automatic
@@ -978,6 +992,7 @@ lav_options_est_js <- function(opt) {
   # James-Stein (JS) and aggregated James-Stein (JSA)                ####
   # Burghgraeve, De Neve & Rosseel (2021)
   label <- lav_options_estimatorgroup(opt$estimator)
+  clustered <- isTRUE(opt$.clustered) # (no multilevel data)
 
   if (isTRUE(opt$.categorical)) {
     lav_msg_stop(gettextf(
@@ -1058,6 +1073,9 @@ lav_options_est_js <- function(opt) {
        any(opt$test == c("default", "standard"))) || two_stage) {
     opt$test <- if (two_stage) {
       lav_options_browne_two_stage(opt)
+    } else if (clustered &&
+               !identical(tolower(opt$estimator.args[["js_gamma"]]), "nt")) {
+      "browne.residual.adf" # cluster-robust
     } else {
       "browne.residual.nt" # sample-based (also for the baseline)
     }
@@ -1138,7 +1156,8 @@ lav_options_est_js <- function(opt) {
   }
   js_gamma_user <- !is.null(ea[["js_gamma"]])
   if (is.null(ea[["js_gamma"]])) {
-    ea$js_gamma <- "nt"
+    # clusters: only the "adf" version is cluster-robust
+    ea$js_gamma <- if (clustered && !two_stage) "adf" else "nt"
   } else {
     ea$js_gamma <- tolower(ea[["js_gamma"]])
     if (!ea[["js_gamma"]] %in% c("nt", "adf")) {
@@ -1157,6 +1176,9 @@ lav_options_est_js <- function(opt) {
          using the ADF moment covariance."))
     }
     ea$js_gamma <- "adf"
+  }
+  if (clustered && !two_stage && ea[["js_gamma"]] == "nt") {
+    lav_options_nt_clusters("js_gamma")
   }
   if (is.null(ea[["js_vcov_gamma_modelbased"]])) {
     ea$js_vcov_gamma_modelbased <- TRUE
@@ -1206,6 +1228,7 @@ lav_options_est_js <- function(opt) {
 
 lav_options_est_iv <- function(opt) {
   # (MI)IV-2SLS and friends                                          ####
+  clustered <- isTRUE(opt$.clustered) && !isTRUE(opt$.multilevel)
 
   # the IV estimator.args use snake_case names (dot.case spellings were
   # mapped to them by lav_args_canonical() in lavOptions())
@@ -1256,7 +1279,7 @@ lav_options_est_iv <- function(opt) {
   # version):
   # - "nt": normal-theory (the default)
   # - "adf": distribution-free; this is the default if sampling weights
-  #   are used (the normal-theory version ignores the sampling design:
+  #   or clusters are used (the normal-theory version ignores them:
   #   the standard errors are too small), or if se = "robust"
   iv_gamma <- opt$estimator.args[["iv_gamma"]]
   iv_gamma_user <- !is.null(iv_gamma)
@@ -1267,7 +1290,8 @@ lav_options_est_iv <- function(opt) {
         "iv_gamma value in estimator_args must be either %s.",
         lav_msg_view(c("nt", "adf"), log_sep = "or")))
     }
-  } else if (isTRUE(opt$.sampling.weights) || isTRUE(opt$.categorical)) {
+  } else if (isTRUE(opt$.sampling.weights) || isTRUE(opt$.categorical) ||
+             clustered) {
     iv_gamma <- "adf"
   } else {
     iv_gamma <- "nt"
@@ -1286,6 +1310,10 @@ lav_options_est_iv <- function(opt) {
       "[IV] estimator_args$iv_gamma = \"nt\" in combination with sampling
        weights: the standard errors (and the test statistic) ignore the
        sampling design."))
+  }
+  if (clustered && !isTRUE(opt$.categorical) &&
+      !two_stage && iv_gamma == "nt") {
+    lav_options_nt_clusters("iv_gamma")
   }
   iv_adf <- iv_gamma == "adf" && !isTRUE(opt$.categorical) && !two_stage
   # bounds
@@ -1486,7 +1514,8 @@ lav_options_est_iv <- function(opt) {
     if (!isTRUE(opt$estimator.args$iv_samplestats)) {
       lav_msg_stop(gettext(
         "[IV] the ADF moment covariance (iv_gamma = \"adf\", sampling
-         weights, or se = \"robust\") requires iv_samplestats = TRUE."))
+         weights, clusters, or se = \"robust\") requires
+         iv_samplestats = TRUE."))
     }
     if (tolower(opt$estimator.args$iv_vcov_stage1) %in%
           c("lm.vcov", "lm.vcov.dfres")) {
