@@ -1567,13 +1567,13 @@ lav_data_full <- function(data = NULL, # data.frame
         # get missing patterns
         mp[[g]] <- lav_data_mi_patterns(x[[g]],
           sort_freq = TRUE, coverage = TRUE,
-          lp = lp[[g]]
+          lp = lp[[g]], wt = weights[[g]]
         )
       } else {
         # get missing patterns
         mp[[g]] <- lav_data_mi_patterns(x[[g]],
           sort_freq = TRUE, coverage = TRUE,
-          lp = NULL
+          lp = NULL, wt = weights[[g]]
         )
       }
 

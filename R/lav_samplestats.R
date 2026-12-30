@@ -2706,7 +2706,9 @@ lav_samp_mi_patterns <- function(
 
     # more than one case
     if (mp$freq[p] > 1L) {
-      if (!is.null(wt)) {
+      # (if all the weights are zero, freq is zero, and the moments do not
+      # matter; but they must be finite)
+      if (!is.null(wt) && any(wt[mp$case.idx[[p]]] > 0)) {
         out <- stats::cov.wt(raw_1,
           wt = wt[mp$case.idx[[p]]],
           method = "ML"
