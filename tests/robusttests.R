@@ -266,21 +266,20 @@ near(lavInspect(fit, "ufromugamma") %*% lavInspect(fit, "gamma"),
 scaling <- function(...) {
   cfa(model1, ..., estimator = "MLR")@test$yuan.bentler.mplus$scaling.factor
 }
-# the matrices of the two likelihoods differ by a factor (n - 1) / n, and the
-# scaling factor by its square
-c_n <- ((n - 1) / n)^2
+# the scaling factor does not depend on the scale of the data (n or n - 1)
 near(scaling(Data, sampling.weights = "w", likelihood = "wishart") /
-       scaling(Data, sampling.weights = "w"), c_n, 1e-3)
+       scaling(Data, sampling.weights = "w"), 1, 1e-4)
 near(scaling(Data, sampling.weights = "w", cluster = "cl",
              likelihood = "wishart") /
-       scaling(Data, sampling.weights = "w", cluster = "cl"), c_n, 1e-3)
+       scaling(Data, sampling.weights = "w", cluster = "cl"), 1, 1e-4)
 # weights that are all one
 Data$one <- 1
 fits <- lapply(list(NULL, "one"), function(weights) {
   sem("f =~ y1 + y2 + y3 + y4 + y5 \n f ~ z", Data, estimator = "ML",
       likelihood = "wishart", se = "robust.huber.white",
       test = c("yuan.bentler", "yuan.bentler.mplus", "satorra.bentler"),
-      information = "observed", sampling.weights = weights)
+      information = "observed", sampling.weights = weights,
+      meanstructure = TRUE) # (the default if there are weights)
 })
 for (test in names(fits[[1]]@test)[-1]) {
   near(fits[[1]]@test[[test]]$scaling.factor,
