@@ -77,9 +77,21 @@ those that the fork changed.
 | [U43](#u43-several-groups-with-fixed-covariates-a-group-without-covariates) | several groups with fixed covariates: a group without covariates | N104 | U09 | ready to be prepared |
 | [U44](#u44-h1missingmethod--fiml-with-several-groups) | h1.missing.method = "fiml" with several groups | N107 | none | ready to be prepared |
 | [U45](#u45-messages-with-a-missing-number) | messages with a missing number | N108 | none | ready to be prepared |
+| [U46](#u46-lavtestlrtamethod--exact-two-levels-and-constraints) | lavTestLRT(A.method = "exact"): two levels and constraints | N122 | none | ready to be prepared |
+| [U47](#u47-lavinspect-ugamma-u-and-vcov-without-a-test-or-standard-errors) | lavInspect(): UGamma, U and vcov without a test or standard errors | N124 | none | ready to be prepared |
+| [U48](#u48-pml-the-difference-test-does-not-depend-on-the-parameterization) | PML: the difference test does not depend on the parameterization | N125 | none | ready to be prepared |
+| [U49](#u49-fmg-tests-p-values) | FMG tests: p values | N128 | none | ready to be prepared |
+| [U50](#u50-two-stage-missing-data-clusters-and-zero-coverage) | two-stage missing data: clusters and zero coverage | N123, N145 | none | ready to be prepared |
+| [U51](#u51-stdov--true-and-fixed-covariates) | std.ov = TRUE and fixed covariates | N141 | none | ready to be prepared |
+| [U52](#u52-lavscores-several-groups) | lavScores(): several groups | N142, N143 | none | ready to be prepared |
+| [U53](#u53-missing--ml-sampling-weights-of-zero) | missing = "ml": sampling weights of zero | N144 | U41 | ready to be prepared |
+| [U54](#u54-missing--ml-sampling-weights-and-clusters-the-observed-information) | missing = "ml", sampling weights and clusters: the observed information | N148 | none | ready to be prepared |
+| [U55](#u55-local-sam-latent-means-and-intercepts) | local sam(): latent means and intercepts | N126, N127, N132 | U34 | ready to be prepared |
+| [U56](#u56-two-levels-with-ordered-items-implied-between-moments) | two levels with ordered items: implied between moments | N147 | U40 | ready to be prepared |
+| [U57](#u57-manlavoptionsrd-non_pd_action) | man/lavOptions.Rd: non_pd_action | N149 | none | ready to be prepared |
 
-The findings N109, N110, N112, N119, N122 to N129 and N141 to N149 are still open in
-the fork and have no unit yet.
+The findings N109, N110, N112, N119, N129, N131, N133 to N139, N146 and N151 to
+N166 are still open in the fork and have no unit yet.
 
 ## Units
 
@@ -1145,6 +1157,255 @@ Some messages do not show the number that they announce, or stop themselves.
 Draft:
 
 > Some calls of gettextf() had arguments, but no placeholders.
+
+### U46 lavTestLRT(A.method = "exact"): two levels and constraints
+
+The parameters of the two models are matched by group only, so that the test
+stops for two levels. For one level, a constraint of H0 can be dropped, and
+constraints with `ceq.simple` are ignored.
+
+- **Findings:** N122
+- **Example:** `dev/repro/N122.R`
+- **Commits:** one
+- **Files:** R/lav_test_diff.R, man/lavTestLRT.Rd
+- **Size:** about 270 lines
+- **Needs:** none
+- **Source in the fork:** pull request 56
+- **State:** ready to be prepared
+
+Draft:
+
+> The function that describes the restrictions of H0 matches the parameters
+> by block now. If a fixed parameter of H1 is free in H0, "delta" is used,
+> with a warning.
+
+### U47 lavInspect(): UGamma, U and vcov without a test or standard errors
+
+`lavInspect(fit, "ugamma")` stops with test = "none", and the `vcov` keywords
+stop with an obscure message with se = "none".
+
+- **Findings:** N124
+- **Example:** `dev/repro/N124.R`
+- **Commits:** one
+- **Files:** R/lav_object_inspect.R
+- **Size:** about 30 lines
+- **Needs:** none
+- **Source in the fork:** pull request 56
+- **State:** ready to be prepared
+
+Draft:
+
+> These matrices do not depend on a test statistic, so that they are now
+> computed without one.
+
+### U48 PML: the difference test does not depend on the parameterization
+
+The test depends on how the larger model is written (which loading is fixed, a
+fixed variance, the order of the variables), and it can be negative.
+
+- **Findings:** N125
+- **Example:** `dev/repro/N125.R`
+- **Commits:** 1. H1 at the implied statistics of H0, order of the variables;
+  2. the Hessian with respect to the implied statistics
+- **Files:** R/lav_pml_test_plrt.R, R/lav_test_diff.R, R/lav_partable_merge.R,
+  R/lav_model_gradient.R
+- **Size:** about 170 lines
+- **Needs:** none
+- **Source in the fork:** pull request 56, 58
+- **State:** ready to be prepared
+- **Note:** Changes all the PML difference tests: ask first. They change a
+  little if H0 fits, more if it does not. The formula itself (N119) is the
+  same.
+
+Draft:
+
+> lavTestLRT() for PML evaluates the matrices of H1 at the estimates of H0.
+> The gradient is not zero there, so that the Hessian of the parameters
+> depends on the parameterization of H1. With the Hessian of the implied
+> statistics (and both Jacobians at the same point), all the ways to write H1
+> give the same test.
+
+### U49 FMG tests: p values
+
+The p values are computed with `integrate()`, which stops or is wrong if there
+are few eigenvalues.
+
+- **Findings:** N128
+- **Example:** `dev/repro/N128.R`
+- **Commits:** one
+- **Files:** R/lav_test_fmg.R
+- **Size:** about 150 lines
+- **Needs:** none
+- **Source in the fork:** pull request 56
+- **State:** ready to be prepared
+- **Note:** The function `lav_test_fmg_imhof()` has another name and arguments.
+
+Draft:
+
+> The p value of a weighted sum of chi-squares is now computed with a plain
+> sum over a path through the saddle point. The error is at most 4e-13 in the
+> cases with an exact formula.
+
+### U50 two-stage missing data: clusters and zero coverage
+
+`missing = "robust.two.stage"` ignores the clusters for the least-squares
+estimators. If two variables are never observed together, an arbitrary
+covariance is used as data.
+
+- **Findings:** N123, N145
+- **Example:** `dev/repro/N123.R`
+- **Commits:** 1. clusters; 2. the warning about zero coverage
+- **Files:** R/lav_options.R, R/lav_samplestats.R, R/lav_mvnorm_missing_h1.R,
+  man/lavOptions.Rd
+- **Size:** about 50 lines
+- **Needs:** none
+- **Source in the fork:** pull request 55
+- **State:** ready to be prepared
+
+Draft:
+
+> The two-stage covariance matrix of the EM moments now uses the clusters for
+> all the estimators. missing = "two.stage" ignores them, now with a warning.
+
+### U51 std.ov = TRUE and fixed covariates
+
+Only one of the two copies of the covariates is standardized, so that logLik,
+AIC and BIC are wrong.
+
+- **Findings:** N141
+- **Example:** `dev/repro/N141.R`
+- **Commits:** one
+- **Files:** R/lav_data.R, man/lavOptions.Rd
+- **Size:** about 10 lines
+- **Needs:** none
+- **Source in the fork:** pull request 55
+- **State:** ready to be prepared
+
+Draft:
+
+> The covariates have the same units in both copies of the data now.
+
+### U52 lavScores(): several groups
+
+`lavScores()` stops, or gives wrong rows, for some of the groups, and for
+ordered data with several groups or deleted cases.
+
+- **Findings:** N142, N143
+- **Example:** `dev/repro/N142.R`
+- **Commits:** 1. some of the groups; 2. ordered data
+- **Files:** R/lav_scores.R, R/lav_data.R, R/lav_vcov_hc.R,
+  R/lav_bootstrap_ij.R, man/lav_scores.Rd
+- **Size:** about 35 lines
+- **Needs:** none
+- **Source in the fork:** pull request 55
+- **State:** ready to be prepared
+- **Note:** N137 (sign and scale of the WLS scores) is not part of it.
+
+Draft:
+
+> The rows of the scores are now the cases of the selected groups, in the
+> order of the data.
+
+### U53 missing = "ml": sampling weights of zero
+
+The estimation stops if all the cases of a missing pattern have a weight of
+zero.
+
+- **Findings:** N144
+- **Example:** `dev/repro/N144.R`
+- **Commits:** one
+- **Files:** R/lav_data.R, R/lav_data_patterns.R, R/lav_data_update.R,
+  R/lav_mvnorm_missing_h1.R, R/lav_mvreg_missing.R, R/lav_samplestats.R
+- **Size:** about 40 lines
+- **Needs:** U41
+- **Source in the fork:** pull request 55
+- **State:** ready to be prepared
+
+Draft:
+
+> Cases with a weight of zero now give the same results as deleted cases.
+
+### U54 missing = "ml", sampling weights and clusters: the observed information
+
+With both, the default is the expected information. The residuals of the means
+have a standard error of zero.
+
+- **Findings:** N148
+- **Example:** `dev/repro/N148.R`
+- **Commits:** 1. the default information; 2. residuals of zero in large units
+- **Files:** R/lav_options.R, R/lav_residuals.R
+- **Size:** about 90 lines
+- **Needs:** none
+- **Source in the fork:** pull request 55
+- **State:** ready to be prepared
+- **Note:** Changes default standard errors: mention it first. N158 is the same
+  question for complete data.
+
+Draft:
+
+> The manual says that the default is the observed information with sampling
+> weights. This was not the case with weights and clusters together.
+
+### U55 local sam(): latent means and intercepts
+
+With `f ~ 0*1` in the model, the slopes of covariates with a mean are wrong.
+The intercepts of the indicators are those of step 1, so that the model does
+not reproduce the sample means.
+
+- **Findings:** N126, N127, N132
+- **Example:** `dev/repro/N127.R`
+- **Commits:** 1. fixed intercepts of the factors; 2. constraints on the
+  intercepts of observed variables; 3. ordered and continuous variables; 4.
+  intercepts of the indicators
+- **Files:** R/lav_sam_step2_int.R (new), R/lav_sam_step1_local.R,
+  R/lav_sam_step2.R, R/lav_sam_step2_se.R, R/xxx_sam.R, man/sam.Rd
+- **Size:** about 960 lines
+- **Needs:** U34
+- **Source in the fork:** pull request 57
+- **State:** ready to be prepared
+- **Note:** Large; ask first which intercepts local sam() should report.
+
+Draft:
+
+> If the measurement model does not identify the mean of a factor, a fixed
+> intercept is only a choice of the origin. It is no longer a restriction in
+> the second step, and the intercepts of the indicators are computed after
+> the second step.
+
+### U56 two levels with ordered items: implied between moments
+
+The implied moments of the between level have another scale than the sample
+statistics.
+
+- **Findings:** N147
+- **Example:** `dev/repro/N147.R`
+- **Commits:** one
+- **Files:** R/lav_model_utils.R, R/lav_model_wls_2l_cat.R
+- **Size:** about 25 lines
+- **Needs:** U40
+- **Source in the fork:** pull request 57
+- **State:** ready to be prepared
+
+Draft:
+
+> The scaling factors of the within level are now used for both levels. The
+> estimates and tests do not change.
+
+### U57 man/lavOptions.Rd: non_pd_action
+
+The manual gives another default than the code.
+
+- **Findings:** N149
+- **Commits:** one
+- **Files:** man/lavOptions.Rd
+- **Size:** about 6 lines
+- **Needs:** none
+- **Source in the fork:** pull request 55
+- **State:** ready to be prepared
+
+Draft:
+
+> The default of non_pd_action is "warn".
 
 ## Fixed in both versions
 

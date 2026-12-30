@@ -2429,10 +2429,14 @@ Area: two levels
 Functions: lav_test_diff_a
 Impact: "the condition has length > 1"
 Trigger: two levels, A.method = "exact"
+Test: tests/difftests.R
 Repro: dev/repro/N122.R
-Fork: open
+Fork: fixed
+Fork-PR: 56
+Fork-Commit: f04b3ca7
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U46
 
 ID: N123
 Title: missing = "two.stage" or "robust.two.stage" with GLS, WLS or ULS ignores the
@@ -2442,10 +2446,14 @@ Area: missing data
 Functions: lav_model_vcov
 Impact: standard errors that ignore the clusters, without a message
 Trigger: cluster, estimator GLS, WLS or ULS; missing = "robust.two.stage" with ML is right
+Test: tests/missing.R
 Repro: dev/repro/N123.R
-Fork: open
+Fork: fixed
+Fork-PR: 55
+Fork-Commit: 27f316b5
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U50
 
 ID: N124
 Title: lavInspect(, "ugamma") stops with an obscure message if test = "none"
@@ -2454,10 +2462,14 @@ Area: lavInspect
 Functions: lav_test_sb
 Impact: "missing value where TRUE/FALSE needed"
 Trigger: test = "none"
+Test: tests/difftests.R
 Repro: dev/repro/N124.R
-Fork: open
+Fork: fixed
+Fork-PR: 56
+Fork-Commit: 7477c61f
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U47
 
 ID: N125
 Title: PML: lavTestLRT() depends on how the larger model is written
@@ -2468,10 +2480,14 @@ Impact: a test of -0.43 instead of 0.40, without a message; an obscure error if 
   larger model has no factors
 Trigger: the free parameters of the larger model are not those of the smaller one, for
   example with a fixed loading instead of a fixed variance
+Test: tests/difftests.R
 Repro: dev/repro/N125.R
-Fork: open
+Fork: fixed
+Fork-PR: 56, 58
+Fork-Commit: d813a1ce, 4689c907
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U48
 
 ID: N126
 Title: local sam(): the intercepts of the items are those for latent means of zero
@@ -2481,10 +2497,14 @@ Functions: lav_sam_step2, lav_sam_step3_joint
 Impact: the implied means are not the sample means (they differ by 0.2)
 Trigger: meanstructure = TRUE, covariates with a nonzero mean; not for
   sam.method = "global"
+Test: tests/sam.R
 Repro: dev/repro/N126.R
-Fork: open
+Fork: fixed
+Fork-PR: 57
+Fork-Commit: 0cfcf7c4
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U55
 Note: the standard errors of the right intercepts need the covariance of the two steps
 
 ID: N127
@@ -2496,10 +2516,14 @@ Functions: lav_sam_step1_local, lav_sam_step2
 Impact: a slope of 0.003 instead of 0.042, without a message
 Trigger: an intercept of a factor that is fixed to zero in the model, as sem() does
   by default
+Test: tests/sam.R
 Repro: dev/repro/N127.R
-Fork: open
+Fork: fixed
+Fork-PR: 57
+Fork-Commit: e69f7781, cf4ead74, 984a1928
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U55
 
 ID: N128
 Title: tests of Foldnes, Moss and Gronneberg: a failing numerical integration stops the
@@ -2509,10 +2533,14 @@ Area: fit measures
 Functions: lav_test_fmg
 Impact: "roundoff error was detected"
 Trigger: test = "peba4", two degrees of freedom, some data sets
+Test: tests/difftests.R
 Repro: dev/repro/N128.R
-Fork: open
+Fork: fixed
+Fork-PR: 56
+Fork-Commit: 3301c6e4
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U49
 
 ID: N129
 Title: sampling.weights.type = "frequency" is ignored by the robust standard errors and
@@ -2585,6 +2613,116 @@ Upstream-Checked: d9384df1 (2026-12-28), example
 Note: the right score of this case is a matter of definition (NA, or without the
   covariate): ask the user first
 
+ID: N132
+Title: local sam() with ordered and continuous variables: the standard error of the
+  intercept of an observed variable is missing or almost zero
+Type: wrong inference
+Area: sam
+Functions: lav_sam_jacb_cat_g
+Impact: NA or 1e-8 instead of 0.70; the other parameters are right
+Trigger: ordered indicators, a continuous outcome in the structural part,
+  conditional.x = TRUE
+Test: tests/sam.R
+Repro: dev/repro/N132.R
+Fork: fixed
+Fork-PR: 57
+Fork-Commit: d754fdd3
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-30), example
+Upstream-PR: U55
+
+ID: N133
+Title: lavTestLRT(method = "satorra.bentler.2010") depends on how the larger model is
+  written
+Type: wrong inference
+Area: other
+Functions: lav_test_diff_sb2010, lav_test_diff_m10
+Impact: the test can be negative (-45.8 instead of 7.3)
+Trigger: the larger model has other parameters than the smaller one, for example a
+  fixed loading instead of a fixed variance
+Repro: dev/repro/N133.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-30), example
+Note: the same cause as N125, which is fixed for PML only
+
+ID: N134
+Title: lavTestLRT(method = "satorra.2000") is wrong if the order of the observed variables
+  differs between the models
+Type: wrong inference
+Area: other
+Functions: lav_test_diff_a
+Impact: 4.9 instead of 7.7, without a message; also the nested FMG tests
+Trigger: another order of the indicators in the two models
+Repro: dev/repro/N134.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-30), example
+Note: PML already uses the argument stat_idx for this
+
+ID: N135
+Title: estimator = "PML" with ceq.simple = TRUE can not be estimated
+Type: crash
+Area: PML
+Functions: lav_model_grad
+Impact: "longer object length is not a multiple of shorter object length"
+Trigger: equal parameters, ceq.simple = TRUE
+Repro: dev/repro/N135.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-30), example
+
+ID: N136
+Title: lavTestWald() with se = "none" stops with an obscure message
+Type: unclear message
+Area: other
+Functions: lavTestWald
+Impact: "non-conformable arguments"
+Trigger: se = "none"
+Repro: dev/repro/N136.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-30), example
+
+ID: N137
+Title: lavScores() for ordered data and WLS: the thresholds have the wrong sign and all
+  the scores have the wrong scale
+Type: wrong result
+Area: other
+Functions: lav_sc_wls
+Impact: a correlation of -0.9 to -1 with the influence of a case, instead of 1
+Trigger: estimator = "WLS", ordered items
+Repro: dev/repro/N137.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-30), example
+
+ID: N138
+Title: the SRMR and the correlation residuals are zero for variables in small units
+Type: wrong result
+Area: fit measures
+Functions: lav_residuals_rescale
+Impact: an SRMR of 6e-8 instead of 0.045
+Trigger: variances below about 1e-5
+Repro: dev/repro/N138.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-30), example
+
+ID: N139
+Title: the z values of lavResiduals() are wrong or infinite for variables in very large
+  units
+Type: wrong inference
+Area: fit measures
+Functions: lav_model_h1_acov
+Impact: 22.7 or infinite instead of -2.96
+Trigger: standard deviations of about 1e4, with a mean structure (1e3 with
+  rescale.data = FALSE)
+Repro: dev/repro/N139.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-30), example
+
 ID: N140
 Title: missing = "ml", two strongly related items that are never observed together: the
   saturated model does not reach its maximum
@@ -2609,10 +2747,14 @@ Area: other
 Functions: lav_data_full, lav_samp_from_data
 Impact: logLik, AIC and BIC (24282.8 instead of -1224.2); the chi-square is right
 Trigger: std.ov = TRUE, fixed.x = TRUE
+Test: tests/missing.R
 Repro: dev/repro/N141.R
-Fork: open
+Fork: fixed
+Fork-PR: 55
+Fork-Commit: 67fc81e0
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U51
 
 ID: N142
 Title: lavScores() stops if group.label selects only a later group
@@ -2621,10 +2763,14 @@ Area: groups
 Functions: lav_sc
 Impact: "subscript out of bounds"
 Trigger: group.label without the first group of the data
+Test: tests/scores.R
 Repro: dev/repro/N142.R
-Fork: open
+Fork: fixed
+Fork-PR: 55
+Fork-Commit: c3848a26
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U52
 
 ID: N143
 Title: lavScores() stops for ordered data and several groups
@@ -2633,10 +2779,14 @@ Area: groups
 Functions: lav_sc_wls
 Impact: "number of items to replace is not a multiple of replacement length"
 Trigger: estimator = "WLS", ordered items, several groups or cases that were deleted
+Test: tests/scores.R
 Repro: dev/repro/N143.R
-Fork: open
+Fork: fixed
+Fork-PR: 55
+Fork-Commit: 98b1300b
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U52
 
 ID: N144
 Title: missing = "ml" stops if all the cases with one missing pattern have a sampling
@@ -2646,10 +2796,14 @@ Area: weights and clusters
 Functions: lav_samp_mi_patterns
 Impact: "weights must be non-negative and not all zero"
 Trigger: sampling weights of zero
+Test: tests/missing.R
 Repro: dev/repro/N144.R
-Fork: open
+Fork: fixed
+Fork-PR: 55
+Fork-Commit: dc8a5270
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U53
 
 ID: N145
 Title: missing = "two.stage", two items that are never observed together: their
@@ -2657,12 +2811,17 @@ Title: missing = "two.stage", two items that are never observed together: their
 Type: wrong inference
 Area: missing data
 Functions: lav_samp_from_data
-Impact: a much too large chi-square, wrong estimates, without a message
+Impact: a much too large chi-square and wrong estimates; the warnings did not say that
+  the results can not be trusted (they do now)
 Trigger: missing = "two.stage" or "robust.two.stage", zero coverage
+Test: tests/missing.R
 Repro: dev/repro/N145.R
-Fork: open
+Fork: fixed
+Fork-PR: 55
+Fork-Commit: fac42a32
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U50
 
 ID: N146
 Title: missing = "ml", two items that are never observed together: the degrees of
@@ -2679,31 +2838,42 @@ Upstream-Checked: d9384df1 (2026-12-28), example
 Note: the right definition should be discussed: subtract the pairs, or a warning
 
 ID: N147
-Title: two levels and ordered items: the implied covariance matrix of the between level
-  is scaled to variances of 1
+Title: two levels and ordered items: the implied moments of the between level have
+  another scale than the data
 Type: wrong result
 Area: lavInspect
 Functions: lav_model_implied
-Impact: "implied", "cov.ov", "th" and "cov.all" do not agree with "sampstat" and with
-  the estimates (0.44 or 0.58 instead of 1)
+Impact: "implied", "cov.ov", "th" and "cov.all" do not agree with "sampstat"
+  (differences up to 0.72); the within variances of the latent responses are 1, not the
+  between variances
 Trigger: two levels, ordered items; the estimates and the tests are right
+Test: tests/twolevel.R
 Repro: dev/repro/N147.R
-Fork: open
+Fork: fixed
+Fork-PR: 57
+Fork-Commit: dd8121e4
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U56
 
 ID: N148
-Title: lavResiduals() with sampling weights, clusters and missing = "ml": a huge z value
-  for a mean without a residual
+Title: missing = "ml" with sampling weights and clusters: the default is the expected
+  information, and the residuals have wrong standard errors
 Type: wrong inference
 Area: missing data
 Functions: lav_residuals_acov
-Impact: 5e13 instead of 0 or NA
-Trigger: sampling.weights and cluster, missing = "ml", saturated means
+Impact: z values of 5e13 for the residuals of the means; the standard errors of the
+  parameters and the scaled tests change too. Residuals of zero had z values up to 27
+  in large units
+Trigger: sampling.weights and cluster together, missing = "ml"
+Test: tests/missing.R
 Repro: dev/repro/N148.R
-Fork: open
+Fork: fixed
+Fork-PR: 55
+Fork-Commit: c8f0ea3a, 473d6f27
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+Upstream-PR: U54
 
 ID: N149
 Title: man/lavOptions.Rd: the default of non_pd_action (em.h1.args) is "warn", not "stop"
@@ -2712,9 +2882,12 @@ Area: other
 Functions: lav_options_default
 Impact: documentation only
 Trigger: em.h1.args
-Fork: open
+Fork: fixed
+Fork-PR: 55
+Fork-Commit: 20abd879
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), code
+Upstream-PR: U57
 Note: no example, because only the documentation is wrong
 
 ID: N150
@@ -2770,6 +2943,189 @@ Repro: dev/repro/N152.R
 Fork: open
 Upstream: present
 Upstream-Checked: d9384df1 (2026-12-28), example
+
+ID: N153
+Title: lavPredict(assemble = TRUE) stops if not all the groups are selected
+Type: crash
+Area: groups
+Functions: lav_predict_internal
+Impact: "subscript out of bounds"
+Trigger: group.label without one of the groups
+Repro: dev/repro/N153.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-30), example
+
+ID: N154
+Title: estimator = "IV" ignores the clusters with two-stage missing data
+Type: wrong inference
+Area: weights and clusters
+Functions: lav_options_set, lav_samp_from_data
+Impact: too small standard errors, without a message
+Trigger: missing = "robust.two.stage", cluster; also the estimators JS and MGM (not
+  verified separately)
+Repro: dev/repro/N154.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-30), example
+
+ID: N155
+Title: lavResiduals() stops for ML with two-stage missing data
+Type: crash
+Area: missing data
+Functions: lav_model_h1_acov
+Impact: "h1 ACOV not available"; the residuals are not shown either
+Trigger: missing = "two.stage" or "robust.two.stage", estimator = "ML"
+Repro: dev/repro/N155.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-30), example
+
+ID: N156
+Title: lavScores() for ordered data and ULSMV stops with an internal message
+Type: unclear message
+Area: other
+Functions: lav_sc
+Impact: "FIXME: this should not happen"
+Trigger: ordered items, unweighted least squares
+Repro: dev/repro/N156.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-30), example
+
+ID: N157
+Title: missing = "ml" with clusters: the scaled test depends on se = "none"
+Type: wrong inference
+Area: weights and clusters
+Functions: lav_options_set
+Impact: 69.4 instead of 65.7
+Trigger: missing = "ml", cluster, se = "none", a scaled test
+Repro: dev/repro/N157.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-30), example
+Note: the default information is "expected" with se = "none", and "observed" otherwise
+
+ID: N158
+Title: sampling weights and clusters, complete data: the expected information is the
+  default
+Type: wrong inference
+Area: weights and clusters
+Functions: lav_options_set
+Impact: a standard error of 0.138; with the observed information it is 0.323. The
+  manual says that the default is "observed" with sampling weights
+Trigger: sampling.weights and cluster together, estimator = "ML"
+Repro: dev/repro/N158.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-30), example
+Note: for missing = "ml" this is solved in N148. For complete data it changes the
+  default standard errors of all such models: ask the user first
+
+ID: N159
+Title: local sam() with conditional.x = TRUE: a factor that does not depend on the
+  covariate is treated as unrelated to it
+Type: wrong inference
+Area: sam
+Functions: lav_pt_subset_sm
+Impact: one degree of freedom too many, and wrong tests and standard errors
+Trigger: an observed variable that depends on a factor and on a covariate
+Repro: dev/repro/N159.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-30), example
+
+ID: N160
+Title: local sam(): group.equal = "means" is ignored
+Type: wrong result
+Area: sam
+Functions: lav_sam_step2
+Impact: the equal means are not tested (no degrees of freedom), and the slopes differ
+  from those of the global method
+Trigger: sam.method = "local", group.equal with "means"
+Repro: dev/repro/N160.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-30), example
+
+ID: N161
+Title: two levels and ordered items: the implied thresholds ignore the mean of a random
+  covariate
+Type: wrong result
+Area: two levels
+Functions: lav_model_implied
+Impact: -0.87 instead of -0.07
+Trigger: conditional.x = FALSE, fixed.x = FALSE, a covariate with a mean
+Repro: dev/repro/N161.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-30), example
+
+ID: N162
+Title: sam(): the covariances of the estimates of the two steps are zero in vcov()
+Type: inaccuracy
+Area: sam
+Functions: lav_sam_step2_se
+Impact: a correlation of 0 instead of 0.38: tests of a function of loadings and
+  regression coefficients are wrong, for example lavTestWald()
+Trigger: all the methods of sam(); the standard errors of single parameters are right
+Repro: dev/repro/N162.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-30), example
+
+ID: N163
+Title: sam() with two levels stops for several groups
+Type: crash
+Area: sam
+Functions: lav_sam_step2
+Impact: "length(sample_nobs) = 2 but sample_cov implies ngroups = 4"
+Trigger: cluster and group
+Repro: dev/repro/N163.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-30), example
+
+ID: N164
+Title: sam() with two levels stops for missing = "ml"
+Type: crash
+Area: sam
+Functions: lav_samp_mi_patterns
+Impact: "incorrect length for 'group'"
+Trigger: cluster and missing = "ml"
+Repro: dev/repro/N164.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-30), example
+
+ID: N165
+Title: lavResiduals(): the z values depend on the units of the variables if these differ
+  by a factor of about 100
+Type: wrong inference
+Area: fit measures
+Functions: lav_residuals_acov, lav_model_info
+Impact: -3.84 instead of -3.24; with a factor of 1e6, 9.9 instead of 4.2
+Trigger: variables with very different standard deviations; the residuals, the
+  estimates and the tests are right
+Repro: dev/repro/N165.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-30), example
+Note: the generalized inverse of the information matrix drops eigenvalues that are
+  small compared to the largest one
+
+ID: N166
+Title: lavTestLRT() stops if the models are given as long expressions or with do.call()
+Type: crash
+Area: other
+Functions: lavTestLRT
+Impact: "'names' attribute [4] must be the same length as the vector [2]"
+Trigger: the text of the arguments has several lines
+Repro: dev/repro/N166.R
+Fork: open
+Upstream: present
+Upstream-Checked: d9384df1 (2026-12-30), example
+Note: model_names = avoids it
 
 ID: E1
 Title: observed information of the saturated model with many missing patterns
