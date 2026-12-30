@@ -34,6 +34,7 @@ change the rules here. Local paths, and other notes about one computer, are in
   GitHub would show in `yrosseel/lavaan` (its name with `#` and a number, URLs of its
   issues, pull requests or commits). Plain hashes and "the official version"
   are fine.
+- New issue for the official version: [look for related ones, and mention them](dev/upstream-plan.md#issues).
 - The fork is public: no local paths, names or e-mail addresses in files.
 - **Do ask** if the right definition of a result is debatable, if results
   outside the described problem would change, or if a check fails and the
