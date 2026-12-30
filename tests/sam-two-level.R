@@ -51,3 +51,31 @@ for (method in c("local", "global")) {
   near(slopes(fit), slopes(fit_sem), 0.02)
   near(slopes(fit)[c(1, 2)], slopes(fit)[c(3, 4)], 1e-06)
 }
+
+## missing data (missing = "ml") ---------------------------------------------
+
+# nearly the same results as sem(); some cases and one cluster have no data in
+# one of the measurement blocks
+set.seed(3)
+miss <- Data
+for (v in c("y1", "y2", "y3")) miss[[v]][sample(nrow(miss), 150)] <- NA
+miss[sample(nrow(miss), 100), c("y1", "y2", "y3")] <- NA
+miss[miss$cluster == 11, c("y4", "y5", "y6")] <- NA
+model <- "level: 1
+            fw =~ y1 + y2 + y3
+            gw =~ y4 + y5 + y6
+            fw ~ x1
+            gw ~ x1
+            fw ~~ 0*gw
+          level: 2
+            fb =~ y1 + y2 + y3
+            gb =~ y4 + y5 + y6
+            fb ~ w1
+            gb ~ w1
+            fb ~~ 0*gb"
+fit_sem <- quiet(sem(model, miss, cluster = "cluster", missing = "ml"))
+for (method in c("local", "global")) {
+  fit <- quiet(sam(model, miss, cluster = "cluster", missing = "ml",
+                   sam.method = method))
+  near(slopes(fit), slopes(fit_sem), 0.02)
+}
