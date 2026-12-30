@@ -1316,8 +1316,8 @@ lav_residuals <- function(object, type = "raw", h1 = TRUE,
 # from rounding, can have a standard error of zero too, and stays zero; both are
 # compared to the units of the residual
 lav_residuals_z <- function(res, se, units = 1, tol = 1e-04) {
-  zero_idx <- which(abs(res) < tol * pmin(units, 1) |
-                      (abs(res) < tol * units & se < 1e-06 * units))
+  zero_idx <- which(abs(res) < tol * units &
+                      (is.na(se) | se < 1e-06 * units))
   if (length(zero_idx) > 0L) {
     se[] <- replace(se, zero_idx, (res * 0 + units)[zero_idx])
   }
