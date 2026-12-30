@@ -801,7 +801,7 @@ lav_model_grad <- function(lavmodel = NULL,
     estimator == "MML") {
     if (type != "free") {
       lav_msg_fixme("type != free in lav_model_grad for estimator PML")
-    } else {
+    } else if (is.null(delta)) {
       delta <- lav_model_delta(lavmodel = lavmodel, glist = glist)
     }
 
