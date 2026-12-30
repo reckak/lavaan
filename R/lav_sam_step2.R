@@ -244,9 +244,9 @@ lav_sam_step2 <- function(step1 = NULL, fit = NULL,
       pts$level <- NULL
       pts$group <- NULL
       pts$group <- pts$block
-      # the 'groups' of the structural part are the levels
+      # the 'groups' of the structural part are the levels (of all groups)
       lavoptions_pa$group.label <- NULL
-      nobs_1 <- fit@Data@Lp[[1]]$nclusters
+      nobs_1 <- unlist(lapply(fit@Data@Lp, function(x) x$nclusters))
     } else {
       # (with sampling weights: the sum of the weights; the sample sizes of
       #  a fit without raw data are integers, see lav_sam_gamma_eta_nobs())
