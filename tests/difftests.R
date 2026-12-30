@@ -134,3 +134,130 @@ for (seed in 1:12) {
   near(fit@test$pall$pvalue, two(stat, (l + mean(l)) / 2), 1e-8)
   near(fit@test$peba4$pvalue, two(stat, (l + mean(l)) / 2), 1e-8)
 }
+
+## A.method = "exact" (N122) ------------------------------------------------
+
+# the test of Satorra (2000), where the matrix A of the restrictions is given;
+# K is a basis of the parameter space of H1 if this has equality constraints
+hand <- function(fit1, fit0, A, K = diag(ncol(A))) {
+  info <- lavInspect(fit1, "information")
+  P <- K %*% solve(t(K) %*% info %*% K) %*% t(K)
+  as_list <- function(x) if (is.list(x)) x else list(x)
+  D <- as_list(lavInspect(fit1, "delta"))
+  V <- as_list(lavInspect(fit1, "wls.v"))
+  Gamma <- as_list(lavInspect(fit1, "gamma"))
+  nobs <- fit1@SampleStats@nobs
+  # two levels: per cluster
+  if (lavInspect(fit1, "nlevels") > 1L) {
+    nclusters <- lavInspect(fit1, "nclusters")
+    Gamma <- lapply(Gamma, function(x) x * nclusters / nobs[[1]])
+  }
+  B <- 0
+  for (g in seq_along(D)) {
+    VD <- V[[g]] %*% D[[g]]
+    B <- B + nobs[[g]] / sum(unlist(nobs)) * t(VD) %*% Gamma[[g]] %*% VD
+  }
+  AP <- A %*% P
+  scaling <- sum(diag(solve(AP %*% t(A)) %*% AP %*% B %*% t(AP))) / nrow(A)
+  (fit0@test[[1]]$stat - fit1@test[[1]]$stat) / scaling
+}
+exact <- function(fit1, fit0, a_method = "exact") {
+  lavTestLRT(fit1, fit0, method = "satorra.2000", scaled_shifted = FALSE,
+             A.method = a_method)[2, "Chisq diff"]
+}
+# rows of A: the names of two equal parameters, or of one fixed parameter; the
+# parameters are those of a model without labels
+restrict <- function(fit, ...) {
+  par <- par_names(fit)
+  t(sapply(list(...), function(x) {
+    (par == x[1]) - (if (length(x) > 1L) (par == x[2]) else 0)
+  }))
+}
+par_names <- function(fit) {
+  pt <- parTable(fit)
+  pt <- pt[pt$free > 0, ]
+  level <- ifelse(pt$block > 1, paste0(".b", pt$block), "")
+  paste0(pt$lhs, pt$op, pt$rhs, level)
+}
+basis <- function(A) qr.Q(qr(t(A)), complete = TRUE)[, -seq_len(nrow(A))]
+
+mlm <- function(model, ...) cfa(model, HS, estimator = "MLM", ...)
+v <- c("x1 + x2 + x3", "x1 + a*x2 + a*x3", "x1 + 0.5*x2 + 0.7*x3")
+t_ <- c("x4 + x5 + x6", "x4 + b*x5 + b*x6")
+s <- c("x7 + x8 + x9", "x7 + c*x8 + c*x9")
+three <- function(i, j, k) {
+  paste("v =~", v[i], "\n t =~", t_[j], "\n s =~", s[k])
+}
+h1 <- mlm(three(1, 1, 1))
+# equal loadings, fixed loadings, no covariances
+A <- restrict(h1, c("v=~x2", "v=~x3"))
+near(exact(h1, mlm(three(2, 1, 1))), hand(h1, mlm(three(2, 1, 1)), A), 1e-4)
+near(exact(h1, mlm(three(2, 1, 1), ceq.simple = TRUE)),
+     hand(h1, mlm(three(2, 1, 1)), A), 1e-3)
+h0 <- mlm(three(1, 1, 1), orthogonal = TRUE)
+near(exact(h1, h0), hand(h1, h0, restrict(h1, "v~~t", "v~~s", "t~~s")), 1e-3)
+# the factors and the variables in another order
+h0 <- mlm("s =~ x7 + x9 + x8 \n t =~ x4 + x5 + x6 \n v =~ x1 + a*x3 + a*x2")
+near(exact(h1, h0), hand(h1, h0, A), 1e-3)
+# H1 has a constraint that also holds in H0
+Ab <- restrict(h1, c("t=~x5", "t=~x6"))
+Ac <- restrict(h1, c("s=~x8", "s=~x9"))
+for (simple in c(FALSE, TRUE)) {
+  h1b <- mlm(three(1, 2, 1), ceq.simple = simple)
+  h0 <- mlm(three(2, 2, 1), ceq.simple = simple)
+  near(exact(h1b, h0), hand(mlm(three(1, 2, 1)), h0, A, basis(Ab)), 1e-3)
+  # two loadings of H1 are fixed: the numbers of the free parameters differ
+  h0 <- mlm(three(3, 2, 2), ceq.simple = simple)
+  near(exact(h1b, h0),
+       hand(mlm(three(1, 2, 1)), h0,
+            rbind(restrict(h1, "v=~x2", "v=~x3"), Ac), basis(Ab)), 1e-3)
+}
+# groups: with a constraint in H1; the intercepts and the latent means
+g1 <- mlm(three(1, 1, 1), group = "school")
+gl <- mlm(three(1, 1, 1), group = "school", group.equal = "loadings")
+gp <- mlm(three(1, 1, 1), group = "school", group.equal = "loadings",
+          group.partial = "v=~x2")
+load <- paste0(rep(c("v", "t", "s"), each = 2), "=~x", c(2, 3, 5, 6, 8, 9))
+Al <- do.call(restrict, c(list(g1), lapply(load, function(x) {
+  c(x, paste0(x, ".b2"))
+})))
+near(exact(g1, gl), hand(g1, gl, Al), 1e-3)
+near(exact(gp, gl), hand(gp, gl, Al[1, , drop = FALSE], basis(Al[-1, ])), 1e-3)
+gi <- mlm(three(1, 1, 1), group = "school",
+          group.equal = c("loadings", "intercepts"))
+msg <- character(0L)
+x <- withCallingHandlers(exact(gl, gi), warning = function(w) {
+  msg <<- c(msg, conditionMessage(w))
+  invokeRestart("muffleWarning")
+})
+stopifnot(length(msg) == 1L, grepl("is free in H0", msg))
+near(x, exact(gl, gi, "delta"), 1e-8)
+
+# two levels: a parameter with the same name in both levels
+two <- function(w, b, extra = "") {
+  paste("level: 1 \n f =~", w, "\n f ~ x1 \n",
+        "level: 2 \n f =~", b, "\n f ~", extra, "w1 + w2")
+}
+mlr2 <- function(model) {
+  sem(model, Demo.twolevel, cluster = "cluster", estimator = "MLR")
+}
+free <- "y1 + y2 + y3 + y4"
+within <- "y1 + a*y2 + a*y3 + y4"
+between <- "y1 + b*y2 + b*y3 + y4"
+h1 <- mlr2(two(free, free))
+Aw <- restrict(h1, c("f=~y2", "f=~y3"))
+Ab <- restrict(h1, c("f=~y2.b2", "f=~y3.b2"))
+h0 <- mlr2(two(within, free))
+near(exact(h1, h0), hand(h1, h0, Aw), 1e-3)
+h0 <- mlr2(two(free, between))
+near(exact(h1, h0), hand(h1, h0, Ab), 1e-3)
+h0 <- mlr2(two(free, free, "0*"))
+near(exact(h1, h0), hand(h1, h0, restrict(h1, "f~w1.b2")), 1e-3)
+h0 <- mlr2(two(within, between))
+near(exact(h1, h0), hand(h1, h0, rbind(Aw, Ab)), 1e-3)
+near(exact(mlr2(two(within, free)), h0),
+     hand(mlr2(two(within, free)), h0, Ab, basis(Aw)), 1e-3)
+# across the levels
+h0 <- mlr2(two(within, within))
+near(exact(h1, h0),
+     hand(h1, h0, rbind(Aw, Ab, restrict(h1, c("f=~y2", "f=~y2.b2")))), 1e-3)
