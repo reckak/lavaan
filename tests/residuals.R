@@ -183,3 +183,55 @@ for (x in c("x2", "x4")) {
 }
 same_z(model, cats, c("x1", "x3", "x5", "x6"), "mixed",
        ordered = c("x2", "x4"), estimator = "WLSMV")
+
+## missing = "two.stage" and "robust.two.stage" (N155) ----------------------
+
+model4 <- "f =~ x1 + x2 + x3 + x4"
+d <- HS[paste0("x", 1:4)]
+d$x1[1:60] <- NA
+d$x4[40:120] <- NA
+low <- lower.tri(diag(4), diag = TRUE)
+# the log-likelihood of every row, as a function of the means and vech(cov)
+row_loglik <- function(par) {
+  S <- matrix(0, 4, 4)
+  S[low] <- par[-(1:4)]
+  S <- S + t(S) - diag(diag(S))
+  apply(as.matrix(d), 1, function(y) {
+    o <- !is.na(y)
+    e <- y[o] - par[1:4][o]
+    -0.5 * (c(determinant(S[o, o, drop = FALSE])$modulus) +
+              sum(e * solve(S[o, o, drop = FALSE], e)))
+  })
+}
+for (missing in c("two.stage", "robust.two.stage")) {
+  fit <- cfa(model4, d, missing = missing)
+  h1 <- lavInspect(fit, "sampstat")
+  par <- c(h1$mean, h1$cov[low])
+  # the covariance matrix of the estimates of stage 1
+  A <- solve(-numDeriv::hessian(function(x) sum(row_loglik(x)), par))
+  if (missing == "robust.two.stage") {
+    A <- A %*% crossprod(numDeriv::jacobian(row_loglik, par)) %*% A
+  }
+  # stage 2: the discrepancy function of ML, as with complete data
+  W <- solve(gamma_nt(h1$cov))
+  D <- unclass(lavInspect(fit, "delta"))[-(1:4), ]
+  D <- D[, colSums(abs(D)) > 0]
+  Q <- diag(10) - D %*% solve(t(D) %*% W %*% D, t(D) %*% W)
+  se <- sqrt(diag(Q %*% A[-(1:4), -(1:4)] %*% t(Q)))
+  out <- lavResiduals(fit, type = "raw", se = TRUE)
+  near(out$cov.se[low], se, 1e-4)
+  near(out$cov.z[low], (h1$cov - fitted(fit)$cov)[low] / se, 0.005)
+}
+# the other types of residuals, covariates, groups, and auxiliary variables
+d <- HS
+d$x1[1:60] <- NA
+d$x4[40:120] <- NA
+for (condx in c(FALSE, TRUE)) {
+  z <- all_z(sem(paste(model4, "\n f ~ age"), d, missing = "two.stage",
+                 conditional.x = condx))
+  stopifnot(any(abs(z) > 0.1, na.rm = TRUE), !any(is.infinite(z)))
+}
+z <- all_z(cfa(model4, d, missing = "two.stage", group = "school"))
+stopifnot(all(is.finite(z)))
+z <- all_z(cfa(model4, d, missing = "two.stage", aux = c("x5", "x6")))
+stopifnot(all(is.finite(z)))
