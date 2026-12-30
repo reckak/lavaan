@@ -461,6 +461,54 @@ for (missing in c("two.stage", "robust.two.stage")) {
 stopifnot(n_warnings(only_a, "can not be trusted|will ignore this",
                      missing = "ml") == 0)
 
+# clusters: every row twice, with the same cluster, is the same as the data
+# without clusters, apart from the factor G / (G - 1) of the clusters, and the
+# N - 1 of the least-squares estimators (all the estimators use the same Gamma)
+Twice <- Used[rep(seq_len(nrow(Used)), each = 2), ]
+Twice$row <- rep(seq_len(nrow(Used)), each = 2)
+n_used <- nrow(Used)
+for (estimator in c("ML", "GLS", "ULS", "WLS")) {
+  for (args in list(list(), list(sampling.weights = "w"), list(group = "g"))) {
+    fits <- lapply(list(list(Used), list(Twice, cluster = "row")), function(x) {
+      quiet(do.call("cfa", c(list(model, estimator = estimator,
+                                  missing = "robust.two.stage"), x, args)))
+    })
+    n_g <- if (is.null(args$group)) n_used else c(table(Used$g))
+    ls <- estimator != "ML"
+    # (groups: G / (G - 1) differs, but only by 0.3%)
+    factor <- sqrt(mean(n_g / (n_g - 1)) *
+                     if (ls) 2 * (n_used - length(n_g)) /
+                       (2 * n_used - length(n_g)) else 1)
+    near(sqrt(diag(vcov(fits[[2]]))) / sqrt(diag(vcov(fits[[1]]))),
+         rep(factor, length(coef(fits[[1]]))),
+         if (length(n_g) == 1) 2e-4 else 4e-3)
+    # the scaled test: twice the statistic, and (nearly) twice the factor
+    scaled <- sapply(fits, fitMeasures, "chisq.scaled")
+    stopifnot(abs(scaled[2] / scaled[1] - 1) < 0.02)
+  }
+}
+# clusters with a random effect: about the standard errors of ML
+Clustered <- Used
+set.seed(4)
+u <- rnorm(40)
+for (v in items) Clustered[[v]] <- Clustered[[v]] + u[Clustered$cl]
+se <- sapply(c("ML", "GLS", "ULS", "WLS"), function(estimator) {
+  sqrt(diag(vcov(quiet(cfa(model, Clustered, missing = "robust.two.stage",
+                           cluster = "cl", estimator = estimator)))))
+})
+stopifnot(all(abs(se[, c("GLS", "ULS")] / se[, "ML"] - 1) < 0.15))
+# missing = "two.stage": normal theory, without the clusters, with a warning
+for (estimator in c("ML", "GLS", "ULS")) {
+  stopifnot(
+    n_warnings(Clustered, "ignore the clusters", missing = "two.stage",
+               cluster = "cl", estimator = estimator) == 1,
+    n_warnings(Clustered, "ignore the clusters", missing = "robust.two.stage",
+               cluster = "cl", estimator = estimator) == 0,
+    n_warnings(Clustered, "ignore the clusters", missing = "two.stage",
+               estimator = estimator) == 0
+  )
+}
+
 ## messages: all the parts are shown ---------------------------------------
 
 message_of <- function(expr) {
