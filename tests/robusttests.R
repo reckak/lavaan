@@ -542,3 +542,50 @@ near(unlist(pml(model, 0, 3)@test[[2]][c("stat", "df")]),
 est <- parameterEstimates(fit)
 est <- setNames(est$est, paste0(est$lhs, est$op, est$rhs))
 check_mean(fit, est[c(free_names, th_names[-3])], c(5, 6, 5, 7:9))
+
+## se = "none": the test statistics do not depend on se= --------------------
+
+local({
+  model <- "f =~ y1 + y2 + y3 + y4 + y5"
+  incomplete <- Data
+  incomplete$y2[Data$y1 > 2] <- NA
+  test_stats <- function(...) {
+    fit <- suppressWarnings(cfa(model, ...))
+    unlist(lapply(fit@test, `[`, c("stat", "df", "scaling.factor")))
+  }
+  scaled <- c("satorra.bentler", "yuan.bentler", "yuan.bentler.mplus")
+  cl <- list(cluster = "cl")
+  w <- list(sampling.weights = "w")
+  cases <- c(
+    # complete data
+    lapply(scaled, function(test) c(cl, test = test)),
+    lapply(scaled, function(test) c(w, test = test)),
+    lapply(scaled[-1], function(test) c(cl, w, test = test)),
+    # missing data
+    lapply(scaled[-1], function(test) c(cl, test = test, missing = "ml")),
+    lapply(scaled[-1], function(test) c(cl, w, test = test, missing = "ml")),
+    list(c(cl, missing = "robust.two.stage"),
+         c(cl, w, missing = "robust.two.stage"),
+         # the default test
+         list(estimator = "MLR"), list(estimator = "MLM"), cl, w,
+         c(cl, w), c(w, estimator = "ULS"), c(w, missing = "ml"))
+  )
+  for (args in cases) {
+    data <- if (is.null(args$missing)) Data else incomplete
+    args <- c(list(data = data), args)
+    x <- do.call(test_stats, args)
+    y <- do.call(test_stats, c(args, se = "none"))
+    stopifnot(identical(names(x), names(y)), identical(is.na(x), is.na(y)))
+    near(y[!is.na(y)], x[!is.na(x)], 1e-8)
+  }
+  # the observed information, also if it is set by the user
+  args <- list(data = Data, cluster = "cl", se = "none")
+  near(do.call(test_stats, args),
+       do.call(test_stats, c(args, information = "observed")), 1e-8)
+  # the information that the user sets is not changed
+  expected <- c(args, information = "expected", test = "yuan.bentler")
+  x <- do.call(test_stats, expected)
+  near(x, do.call(test_stats, modifyList(expected, list(se = "default"))), 1e-8)
+  y <- do.call(test_stats, c(args, test = "yuan.bentler"))
+  stopifnot(any(abs(x - y) > 0.1))
+})
