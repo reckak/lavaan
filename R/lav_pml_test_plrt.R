@@ -39,7 +39,9 @@ lav_pml_test_plrt <- function(fit_obj_h0, fit_obj_h1) {
   #             this should allow us to test models that are
   #             nested in the covariance matrix sense, but not
   #             in the parameter (table) sense
-  eq_mat <- lav_test_diff_a(m1 = fit_obj_h1, m0 = fit_obj_h0,
+  # both models must be evaluated at the same point (H0): only then, the
+  # result does not depend on the parameterization of H1
+  eq_mat <- lav_test_diff_a(m1 = obj_h1_h0, m0 = fit_obj_h0,
                             stat_idx = stat_idx)
   # same basis as used inside lav_test_diff_a (also covers ceq.simple.only
   # and equality constraints coexisting with inequality constraints/bounds)
@@ -72,7 +74,7 @@ lav_pml_test_plrt <- function(fit_obj_h0, fit_obj_h1) {
   # }
 
   # Observed information (= for PML, this is Hessian / N)
-  hes_theta0 <- lavTech(obj_h1_h0, "information.observed")
+  hes_theta0 <- lav_pml_test_information(obj_h1_h0)
 
   # handle possible constraints in H1 (and therefore also in objH1_h0)
   inv_hes_theta0 <-
@@ -104,13 +106,51 @@ lav_pml_test_plrt <- function(fit_obj_h0, fit_obj_h1) {
   list(FSMA.PLRT = fsma_plrt, adj.df = adj_df, pvalue = pvalue)
 }
 
+# the observed information of H1, evaluated at H0: t(Delta) %*% H %*% Delta,
+# where H is the information with respect to the model-implied statistics
+#
+# As the gradient is not zero at this point, the second derivatives of the
+# log-likelihood with respect to the parameters have another term (the gradient
+# times the second derivatives of the model-implied statistics), which depends
+# on the parameterization of H1. The numerical derivatives of the gradient do
+# not contain this term if Delta is kept constant.
+lav_pml_test_information <- function(object, h = 1e-04) {
+  lavmodel <- object@Model
+  delta <- lav_model_delta(lavmodel)
+  if (lavmodel@ceq.simple.only) {
+    # one column for each free parameter
+    k_mat <- lavmodel@ceq.simple.K
+    delta <- lapply(delta, function(x) x %*% k_mat)
+  }
+  gradient <- function(x) {
+    lav_model_grad(
+      lavmodel = lav_model_set_parameters(lavmodel, x = x),
+      lavsamplestats = object@SampleStats, lavdata = object@Data,
+      lavcache = object@Cache, type = "free", delta = delta
+    )
+  }
+  x <- lav_model_get_parameters(lavmodel)
+  out <- vapply(seq_along(x), function(j) {
+    step <- replace(numeric(length(x)), j, h)
+    (8 * (gradient(x + step) - gradient(x - step)) -
+       gradient(x + 2 * step) + gradient(x - 2 * step)) / (12 * h)
+  }, numeric(length(x)))
+  out <- (out + t(out)) / 2
+  if (lavmodel@ceq.simple.only) {
+    # one row and column for each parameter, as the other matrices
+    k_inv <- k_mat %*% diag(1 / colSums(k_mat), ncol(k_mat))
+    out <- k_inv %*% out %*% t(k_inv)
+  }
+  out / object@SampleStats@ntotal
+}
+
 # the object 'H1', but with the parameter values that give the model-implied
 # statistics of 'H0'
 #
 # If the parameters of H0 are also those of H1, these are simply the estimates
 # of H0. Otherwise (for example a fixed loading instead of a fixed variance),
 # find the values with the method of Gauss-Newton. As the models are nested, the
-# solution is exact.
+# solution is exact. (All the matrices of the test are evaluated at this point.)
 lav_pml_test_h1_h0 <- function(fit_obj_h0, fit_obj_h1, stat_idx = NULL) {
   lavmodel <- fit_obj_h1@Model
   target <- unlist(lav_model_wls_est(fit_obj_h0@Model))[stat_idx]

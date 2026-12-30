@@ -3887,10 +3887,15 @@ lav_pml_test_h1_h0,lav_model_set_parameters,call,lav_pml_test_plrt.R,lav_model_u
 lav_pml_test_h1_h0,lav_model_wls_est,call,lav_pml_test_plrt.R,lav_model_wls.R
 lav_pml_test_h1_h0,lav_msg_warn,call,lav_pml_test_plrt.R,lav_msg.R
 lav_pml_test_h1_h0,lav_test_diff_m10,call,lav_pml_test_plrt.R,lav_test_diff.R
+lav_pml_test_information,lav_model_delta,call,lav_pml_test_plrt.R,lav_model_gradient.R
+lav_pml_test_information,lav_model_get_parameters,call,lav_pml_test_plrt.R,lav_model_utils.R
+lav_pml_test_information,lav_model_grad,call,lav_pml_test_plrt.R,lav_model_gradient.R
+lav_pml_test_information,lav_model_set_parameters,call,lav_pml_test_plrt.R,lav_model_utils.R
 lav_pml_test_plrt,lavTech,call,lav_pml_test_plrt.R,00generic.R
 lav_pml_test_plrt,lav_con_eq_basis,call,lav_pml_test_plrt.R,lav_constraints.R
 lav_pml_test_plrt,lav_model_info_augment_invert,call,lav_pml_test_plrt.R,lav_model_information.R
 lav_pml_test_plrt,lav_pml_test_h1_h0,call,lav_pml_test_plrt.R,lav_pml_test_plrt.R
+lav_pml_test_plrt,lav_pml_test_information,call,lav_pml_test_plrt.R,lav_pml_test_plrt.R
 lav_pml_test_plrt,lav_test_diff_a,call,lav_pml_test_plrt.R,lav_test_diff.R
 lav_pml_test_plrt,lav_test_diff_stat_idx,call,lav_pml_test_plrt.R,lav_test_diff.R
 lav_pml_test_plrt2,lav_pml_inspect_hessian,call,lav_pml_test_plrt.R,lav_pml_test_plrt.R
