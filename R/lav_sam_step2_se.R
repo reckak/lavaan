@@ -682,8 +682,8 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
 
   # V2
   if (nlevels > 1L) {
-    # FIXME: not ok for multigroup multilevel
-    n <- fit@Data@Lp[[1]]$nclusters[[2]] # first group only
+    # (the information matrix is the one of a single cluster)
+    n <- sum(vapply(fit@Data@Lp, function(x) x$nclusters[[2L]], numeric(1L)))
   } else {
     n <- nobs(fit)
   }
