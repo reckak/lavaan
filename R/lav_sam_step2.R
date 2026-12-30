@@ -221,6 +221,10 @@ lav_sam_step2 <- function(step1 = NULL, fit = NULL,
       lv_struc_only = step1$lv_split$struc_only
     )
 
+    # f ~ 0*1 is not a restriction if the measurement model does not
+    # identify the mean of f
+    pts <- lav_sam_int_free(pts = pts, fit = fit, step1 = step1)
+
     # any 'extra' parameters: not (free) in PT, but free in PTS (user == 3)
     #  - fixed.x in PT, but fixed.x = FALSE is PTS
     #  - fixed-to-zero intercepts in PT, but free in PTS

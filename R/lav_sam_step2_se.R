@@ -458,6 +458,13 @@ lav_sam_step2_se_free_int <- function(fit = NULL, step1 = NULL,
       pt_1$free == 0L & pt_1$lhs %in% intersect(lv_mean[[b]], lv_names))
   }))
   key <- function(pt) paste(pt$lhs, pt$op, pt$block)
+  # (and those in the constraints that were added by lav_sam_int_free())
+  con_idx <- which(pts$op == "==")
+  con_names <- all.vars(parse(text = c(pts$lhs[con_idx], pts$rhs[con_idx])))
+  con_idx <- which(pts$op == "~1" & pts$user == 3L & pts$plabel %in% con_names)
+  con_idx <- match(key(pts)[con_idx], key(pt_1))
+  con_idx <- con_idx[pt_1$free[con_idx] == 0L & pt_1$user[con_idx] == 1L]
+  pt_idx <- union(pt_idx, con_idx)
   pts_idx <- match(key(pt_1)[pt_idx], key(pts))
   ok <- !is.na(pts_idx) & pts$free[pts_idx] > 0L
   list(pt.idx = pt_idx[ok], pts.idx = pts_idx[ok], est = pts$est[pts_idx[ok]])
