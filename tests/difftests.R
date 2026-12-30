@@ -262,6 +262,86 @@ h0 <- mlr2(two(within, within))
 near(exact(h1, h0),
      hand(h1, h0, rbind(Aw, Ab, restrict(h1, c("f=~y2", "f=~y2.b2")))), 1e-3)
 
+## the observed variables of the two models have another order (N134) -------
+
+delta <- function(fit1, fit0) exact(fit1, fit0, "delta")
+# the derivatives of the moments with names (the group, the two variables, and
+# the level); one column for the parameters with the same label
+named_delta <- function(fit) {
+  D <- lavInspect(fit, "delta")
+  if (!is.list(D)) D <- list(D)
+  D <- do.call(rbind, lapply(seq_along(D), function(g) {
+    x <- unclass(D[[g]])
+    name <- sapply(strsplit(rownames(x), "~~"), function(y) {
+      paste(sort(y), collapse = "~~")
+    })
+    rownames(x) <- paste(g, name, duplicated(name))
+    x
+  }))
+  M <- sapply(unique(colnames(D)), function(x) as.numeric(colnames(D) == x))
+  list(D = D %*% M, M = M)
+}
+# hand(), but the restrictions follow from these derivatives
+hand2 <- function(fit1, fit0) {
+  D1 <- named_delta(fit1)
+  D0 <- named_delta(fit0)$D
+  stopifnot(setequal(rownames(D1$D), rownames(D0)))
+  D0 <- D0[rownames(D1$D), ]
+  H <- solve(crossprod(D1$D), crossprod(D1$D, D0))
+  A <- t(qr.Q(qr(H), complete = TRUE)[, -seq_len(ncol(H)), drop = FALSE])
+  M <- D1$M
+  hand(fit1, fit0, A %*% solve(crossprod(M), t(M)), M)
+}
+# (another order of the factors: also another order of the variables)
+turned <- function(i, j, k) {
+  paste("s =~", s[k], "\n t =~", t_[j], "\n v =~", v[i])
+}
+h1 <- mlm(turned(1, 1, 1))
+h0 <- mlm(three(2, 1, 1))
+near(delta(h1, h0), hand2(h1, h0), 1e-4)
+near(delta(h1, h0), delta(mlm(three(1, 1, 1)), h0), 1e-3)
+h1 <- mlm(turned(1, 2, 1))
+h0 <- mlm(three(2, 2, 1))
+near(delta(h1, h0), hand2(h1, h0), 1e-4)
+h1 <- mlm(turned(1, 1, 1), group = "school")
+near(delta(h1, gl), hand2(h1, gl), 1e-3)
+# thresholds, and thresholds with means and variances
+cats <- HS
+for (x in paste0("x", 1:5)) {
+  cats[[x]] <- findInterval(HS[[x]], quantile(HS[[x]], c(0.3, 0.7)))
+}
+for (ordered in list(paste0("x", 1:5), c("x1", "x4"))) {
+  for (condx in c(FALSE, TRUE)) {
+    dwls <- function(model) {
+      sem(model, cats, ordered = ordered, estimator = "WLSM",
+          conditional.x = condx)
+    }
+    h1 <- dwls("f =~ x1 + x5 + x4 + x3 + x2 \n f ~ agemo + ageyr")
+    h0 <- dwls("f =~ x1 + a*x2 + a*x3 + x4 + x5 \n f ~ ageyr + agemo")
+    near(delta(h1, h0), hand2(h1, h0), 1e-3)
+  }
+}
+# two levels: another order in each level; the covariates also have another one
+turn <- paste("level: 1 \n f =~ y1 + y4 + y3 + y2 \n f ~ x2 + x1 \n",
+              "level: 2 \n f =~ y1 + y3 + y2 + y4 \n f ~ w2 + w1")
+for (condx in c(FALSE, TRUE)) {
+  mlrx <- function(model) {
+    sem(model, Demo.twolevel, cluster = "cluster", estimator = "MLR",
+        conditional.x = condx)
+  }
+  h1 <- mlrx(turn)
+  h0 <- mlrx(sub("f ~ x1", "f ~ x1 + x2", two(within, between)))
+  # (conditional.x = TRUE uses the same, unconditional, moments)
+  if (!condx) expected <- hand2(h1, h0)
+  near(delta(h1, h0), expected, 1e-3)
+}
+# the FMG tests: the same model, the variables in two orders
+fmg <- function(fit1, fit0) {
+  lavTestLRT(fit1, fit0, test = "pall_ug_ml")[2, "Chisq diff"]
+}
+h0 <- mlm(three(2, 1, 1))
+near(fmg(mlm(turned(1, 1, 1)), h0), fmg(mlm(three(1, 1, 1)), h0), 1e-3)
+
 ## PML: the larger model is written in another way (N125) -------------------
 
 # two data sets: with and without two equal loadings (of u1 and u2)
