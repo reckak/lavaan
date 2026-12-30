@@ -235,16 +235,6 @@ lav_data_update_subset <- function(lavdata = NULL, ov_names = NULL) {
         ov_names[[g]], drop = FALSE]
     }
 
-    # Mp + nobs
-    if (lavdata@missing != "listwise") {
-      newdata@Mp[[g]] <- lav_data_mi_patterns(newdata@X[[g]],
-        sort_freq = FALSE, coverage = TRUE,
-        wt = if (length(newdata@weights) >= g) newdata@weights[[g]]
-      )
-      newdata@nobs[[g]] <-
-        (nrow(newdata@X[[g]]) - length(newdata@Mp[[g]]$empty.idx))
-    }
-
     # Rp
     if (length(newdata@ordered) == 0L) {
       # nothing to do
@@ -289,6 +279,17 @@ lav_data_update_subset <- function(lavdata = NULL, ov_names = NULL) {
           newdata@Lp[[g]][[el]] <- lavdata@Lp[[g]][[el]]
         }
       }
+    }
+
+    # Mp + nobs (two-level data: the patterns contain the cluster structure)
+    if (lavdata@missing != "listwise") {
+      newdata@Mp[[g]] <- lav_data_mi_patterns(newdata@X[[g]],
+        sort_freq = FALSE, coverage = TRUE,
+        lp = if (newdata@nlevels > 1L) newdata@Lp[[g]],
+        wt = if (length(newdata@weights) >= g) newdata@weights[[g]]
+      )
+      newdata@nobs[[g]] <-
+        (nrow(newdata@X[[g]]) - length(newdata@Mp[[g]]$empty.idx))
     }
   } # g
 
