@@ -735,7 +735,6 @@ rule_sam_se <- function(model, data, ..., method = "local") {
          check(log(sam_paths(a, "se") / sam_paths(b, "se")), 0.15))
 }
 
-# two levels: conditional.x = TRUE and FALSE have the same regressions
 # the intercepts and thresholds of the items: local as global, and the same
 # slopes with fixed intercepts of the factors
 rule_sam_means <- function(model, data, zero, ...) {
@@ -759,6 +758,16 @@ rule_sam_means <- function(model, data, zero, ...) {
          check(apart(sam_paths(fit(paste(model, zero, sep = "\n"), ...)),
                      sam_paths(a)), 1e-4))
 }
+
+# an exogenous factor with a fixed intercept: the same as without this line
+rule_sam_zero <- function(model, data, zero, ...) {
+  model <- c(model, paste(model, zero, sep = "\n"))
+  fits <- lapply(model, quiet_fit, bench_data(data), fun = "sam",
+                 meanstructure = TRUE, ...)
+  sam_same(fits[[1]], fits[[2]], 1e-5)
+}
+
+# two levels: conditional.x = TRUE and FALSE have the same regressions
 rule_sam_condx <- function(model, data, ...) {
   sam_same(quiet_fit(model, bench_data(data), fun = "sam",
                      conditional.x = TRUE, ...),
@@ -1092,6 +1101,14 @@ rule_cases <- function() {
       ordered = paste0("u", 1:6), conditional.x = FALSE)
   add("sam.means.two", FALSE, "rule_sam_means", two[["two_x"]], "two",
       "fb ~ 0*1", cluster = "id")
+  zero <- "f1 ~ 0*1\nf2 ~ 0*1"
+  add("sam.zero.condx", TRUE, "rule_sam_zero", one[["outcome"]], "one", zero,
+      conditional.x = TRUE)
+  add("sam.zero.condx.WLSMV", FALSE, "rule_sam_zero", u[["outcome"]], "one",
+      zero, ordered = paste0("u", 1:6), conditional.x = TRUE)
+  add("sam.zero.condx.groups", FALSE, "rule_sam_zero", one[["outcome"]],
+      "one", "f1 ~ c(0, NA)*1\nf2 ~ c(0, NA)*1", conditional.x = TRUE,
+      group = "g", group.equal = c("loadings", "intercepts"))
   add("sam.weights", TRUE, "rule_sam_weights", one[["mimic"]])
   add("sam.weights.global", FALSE, "rule_sam_weights", one[["mimic"]],
       sam.method = "global", se = "twostep.robust")
