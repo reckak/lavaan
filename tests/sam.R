@@ -250,6 +250,19 @@ fit <- quiet_sam(marker, Data, se = "none")
 stopifnot(fitMeasures(fit, "df") == 1)
 near(slopes(fit), mean(Data$x1) / mean(Data$z), 0.05)
 
+## sam_method = "local": ordered and continuous items ------------------------
+
+# ordered items: the intercept of a continuous variable
+for (cond in c(TRUE, FALSE)) {
+  fits <- lapply(list(quiet_sam, function(...) suppressWarnings(sem(...))),
+                 function(fun) fun(model, ord, conditional.x = cond))
+  se <- sapply(fits, function(fit) {
+    pt <- parTable(fit)
+    pt$se[pt$lhs == "m" & pt$op == "~1"]
+  })
+  near(se[1] / se[2], 1, 0.1)
+}
+
 ## the Yuan-Chan test with equality constraints ------------------------------
 
 # the same model: a constraint, or a fixed parameter
