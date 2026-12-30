@@ -382,6 +382,51 @@ near(unlist(fiml$implied$cov), unlist(em$implied$cov), 0.02)
 near(fiml$logl$loglik.group[2],
      two_h1(two, Two[Two$g == "b", ], "em")$logl$loglik, 0.01)
 
+## std.ov = TRUE and fixed covariates --------------------------------------
+
+# the loglikelihood of the items (standardized within the groups) given the
+# covariates, from the raw data and the implied moments
+set.seed(3)
+Std <- Data
+Std$x2 <- 100 + 20 * (Std$x + rnorm(nrow(Std)))
+covariates <- paste(model, "\n f ~ x + x2 \n y4 ~ x2")
+std_logl <- function(data, fit) {
+  given_x <- function(data, m) {
+    x <- c("x", "x2")
+    slopes <- m$cov[items, x] %*% solve(m$cov[x, x])
+    centered <- t(t(as.matrix(data[x])) - m$mean[x])
+    resid <- data[items] - t(m$mean[items] + slopes %*% t(centered))
+    sum(ref_logl(resid, numeric(4),
+                 m$cov[items, items] - slopes %*% m$cov[x, items]))
+  }
+  m <- lavInspect(fit, "implied")
+  if (!is.null(m$cov)) return(given_x(data, m))
+  sum(mapply(function(g, m) given_x(data[data$g == g, ], m), names(m), m))
+}
+for (missing in c("listwise", "ml")) {
+  used <- missing == "ml" | complete.cases(Std[items])
+  # (the items are standardized after the deletion of cases)
+  hand <- Std[used, ]
+  hand[items] <- scale(hand[items])
+  fit <- quiet(sem(covariates, Std, std.ov = TRUE, missing = missing,
+                   meanstructure = TRUE))
+  near(logLik(fit), std_logl(hand, fit), 0.001)
+  same(fit, quiet(sem(covariates, hand, missing = missing,
+                       meanstructure = TRUE)))
+  # conditional.x = TRUE: the same (the covariates are standardized too)
+  near(logLik(quiet(sem(covariates, Std, std.ov = TRUE, missing = missing,
+                        conditional.x = TRUE))), logLik(fit), 0.001)
+  # groups
+  hand <- Std[used, ]
+  for (g in c("a", "b")) {
+    hand[hand$g == g, items] <- scale(hand[hand$g == g, items])
+  }
+  fit <- quiet(sem(covariates, Std, std.ov = TRUE, missing = missing,
+                   group = "g"))
+  near(logLik(fit), std_logl(hand, fit), 0.001)
+  same(fit, quiet(sem(covariates, hand, missing = missing, group = "g")))
+}
+
 ## messages: all the parts are shown ---------------------------------------
 
 message_of <- function(expr) {
