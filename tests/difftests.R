@@ -551,3 +551,95 @@ stopifnot(nrow(long) == 2L, all(nchar(model_names(long)) < 100L),
 near(long[, "Chisq"], lavTestLRT(fit1, fit0)[, "Chisq"], 1e-3)
 net <- do.call(lavTestNET, fits)
 stopifnot(identical(colnames(net$nested), c("Model 1", "Model 2")))
+
+## satorra.bentler.2010: the larger model is written in another way (N133) --
+
+bdiag <- function(x) {
+  Reduce(function(a, b) {
+    rbind(cbind(a, matrix(0, nrow(a), ncol(b))),
+          cbind(matrix(0, nrow(b), ncol(a)), b))
+  }, x)
+}
+sb2010 <- function(fit1, fit0) {
+  lavTestLRT(fit1, fit0, method = "satorra.bentler.2010")[2, "Chisq diff"]
+}
+# the formula of Satorra and Bentler (2010): both scaling factors are computed
+# with the matrices of the smaller model. The columns of M are the derivatives
+# of the moments of the larger model with respect to its parameters
+sb_hand <- function(fit1, fit0, M1) {
+  M0 <- named_delta(fit0)$D
+  as_list <- function(x) if (is.list(x)) x else list(x)
+  V <- as_list(lavInspect(fit0, "wls.v"))
+  Gamma <- as_list(lavInspect(fit0, "gamma"))
+  nobs <- unlist(fit0@SampleStats@nobs)
+  W <- bdiag(Map("*", V, nobs / sum(nobs)))
+  G <- bdiag(Map("/", Gamma, nobs / sum(nobs)))
+  trace <- function(D) {
+    WD <- W %*% D
+    sum((W - WD %*% solve(t(D) %*% WD, t(WD))) * G)
+  }
+  m <- fitMeasures(fit0, "df") - fitMeasures(fit1, "df")
+  scaling <- (trace(M0) - trace(M1)) / m
+  (fit0@test[[1]]$stat - fit1@test[[1]]$stat) / scaling
+}
+# one factor with loadings l, variances e of the residuals (and means): the
+# derivatives in the order (means,) vech(covariance matrix)
+one_factor <- function(l, means = FALSE) {
+  p <- length(l)
+  ij <- which(lower.tri(diag(p), diag = TRUE), arr.ind = TRUE)
+  out <- cbind(sapply(1:p, function(k) {
+    (ij[, 1] == k) * l[ij[, 2]] + (ij[, 2] == k) * l[ij[, 1]]
+  }), sapply(1:p, function(k) as.numeric(ij[, 1] == k & ij[, 2] == k)))
+  if (means) bdiag(list(diag(p), out)) else out
+}
+small <- "f =~ NA*x1 + a*x1 + a*x2 + x3 + x4 + x5 \n f ~~ 1*f"
+large <- c("f =~ NA*x1 + x2 + x3 + x4 + x5 \n f ~~ 1*f",
+           "f =~ x1 + x2 + x3 + x4 + x5",
+           "f =~ x4 + x5 + x3 + x1 + x2",
+           "f =~ NA*x1 + l1*x1 + l2*x2 + l3*x3 + x4 + x5 \n l1 + l2 + l3 == 3")
+h0 <- mlm(small)
+l <- coef(h0)[1:5]
+expected <- sb_hand(mlm(large[1]), h0, one_factor(l))
+for (model in large) near(sb2010(mlm(model), h0), expected, 1e-3)
+# groups, with intercepts
+h0 <- mlm(small, group = "school")
+l2 <- lavInspect(h0, "est")[[2]]$lambda[, 1]
+l1 <- lavInspect(h0, "est")[[1]]$lambda[, 1]
+M1 <- bdiag(list(one_factor(l1, TRUE), one_factor(l2, TRUE)))
+expected <- sb_hand(mlm(large[1], group = "school"), h0, M1)
+for (model in large[1:3]) {
+  near(sb2010(mlm(model, group = "school"), h0), expected, 1e-3)
+}
+# other units
+units <- HS
+units[paste0("x", 1:5)] <- t(t(HS[paste0("x", 1:5)]) * 10^c(4, 4, 0, -4, 2))
+h0 <- cfa(small, units, estimator = "MLM")
+expected <- sb2010(mlm(large[1]), mlm(small))
+for (model in large[1:3]) {
+  near(sb2010(cfa(model, units, estimator = "MLM"), h0), expected, 0.01)
+}
+# missing values, categorical data, covariates, two levels
+same <- function(large, small, ...) {
+  h0 <- sem(small, ...)
+  test <- sapply(large, function(model) sb2010(sem(model, ...), h0))
+  stopifnot(test > 0)
+  near(test, rep(test[1], length(test)), 1e-3 * max(1, test))
+}
+miss <- HS
+miss$x1[1:40] <- NA
+miss$x4[30:60] <- NA
+same(large[1:3], small, miss, missing = "ml", estimator = "MLR",
+     information = "expected")
+same(large[1:3], small, cats, ordered = paste0("x", 1:5), estimator = "WLSM")
+x <- "\n f ~ ageyr + agemo"
+same(paste(large[1:3], x), paste(small, x), HS, estimator = "MLM",
+     conditional.x = TRUE)
+# (the Hessian of MLR: if the parameters of H0 are not those of H1, it does not
+# depend on the parameters of H1)
+same(large[2:4], small, HS, estimator = "MLR")
+same(large[2:3], small, HS, estimator = "MLR", group = "school")
+same(large[2:3], small, miss, missing = "ml", estimator = "MLR")
+h0 <- two("NA*y1 + a*y1 + a*y2 + y3 + y4 \n f ~~ 1*f", free)
+x2 <- function(model) sub("f ~ x1", "f ~ x1 + x2", model)
+same(c(x2(two(free, free)), turn), x2(h0), Demo.twolevel, cluster = "cluster",
+     estimator = "MLR")
