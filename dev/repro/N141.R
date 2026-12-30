@@ -4,6 +4,6 @@
 fit <- quiet(sem("f =~ x1 + x2 + x3 \n f ~ ageyr", HolzingerSwineford1939,
                  std.ov = TRUE))
 z <- HolzingerSwineford1939[c("x1", "x2", "x3", "ageyr")]
-z <- as.data.frame(scale(z) * sqrt(301 / 300))
+z <- as.data.frame(scale(z))
 own <- quiet(sem("f =~ x1 + x2 + x3 \n f ~ ageyr", z))
 differs(as.numeric(logLik(fit)), as.numeric(logLik(own)), tol = 0.1)
