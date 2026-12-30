@@ -380,6 +380,9 @@ Data options:
       standard errors do not account for the variability of the weights,
       \code{missing = "two.stage"} is then silently treated as
       \code{missing = "robust.two.stage"}.
+      If the data are clustered (\code{cluster}), only
+      \code{missing = "robust.two.stage"} takes the clusters into account;
+      with \code{missing = "two.stage"} they are ignored, with a warning.
       If (part of) the data is categorical, and the estimator is
       from the (W)LS family, the only option (besides listwise deletion)
       is \code{"pairwise"}. In this three-step approach, missingness is

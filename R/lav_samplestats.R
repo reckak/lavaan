@@ -1245,6 +1245,9 @@ lav_samp_from_data <- function(lavdata = NULL,        # nolint start
           nacov[[g]] <- lav_mvn_mi_h1_omega_sw(
             y = x[[g]], mp = mp[[g]],
             yp = missing_1[[g]], wt = wt[[g]],
+            cluster_idx = if (length(lavdata@cluster) > 0L) {
+              lavdata@Lp[[g]]$cluster.idx[[2]]
+            },
             mu = mu_g, sigma_1 = sigma_g, x_idx = x_idx_g,
             information = "observed"
           )
