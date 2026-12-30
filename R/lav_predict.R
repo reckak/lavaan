@@ -861,13 +861,15 @@ lav_predict_internal <- function(lavmodel = NULL,
             x_idx = lavmodel@ov.x.dummy.ov.idx[[g]]
           ))
         }
-        la <- mm_lambda[[g]]
+        endo <- lav_predict_endo(lavmodel = lavmodel, b = g)
         if (type == "resid") {
           return(lav_predict_mdist_resid(
-            resid = out[[g]], sigma = sigma, lambda = la,
-            x_idx = lavmodel@ov.x.dummy.ov.idx[[g]]
+            resid = out[[g]], sigma = sigma, lambda = mm_lambda[[g]],
+            x_idx = lavmodel@ov.x.dummy.ov.idx[[g]],
+            endo = endo, y = data_obs[[g]]
           ))
         }
+        la <- lav_predict_endo_lambda(lambda = mm_lambda[[g]], endo = endo)
         # (the dummies have their observed values)
         fsm_g <- fsm_1[[g]]
         lv_idx <- c(lavmodel@ov.y.dummy.lv.idx[[g]],
@@ -3665,6 +3667,32 @@ lav_predict_yhat <- function(lavobject = NULL, # for convience
     nobs = lapply(data_obs, NROW),
     eta = eta, duplicate = duplicate, delta = delta
   )
+  # observed dependent variables that depend on each other: use the observed
+  # values of the predictors
+  for (g in seq_len(lavdata@ngroups)) {
+    endo <- lav_predict_endo(lavmodel = lavmodel, b = g)
+    if (is.null(endo)) next
+    n <- nrow(data_obs[[g]])
+    eta_g <- matrix(0, n, endo$nlv)
+    eta_g[, endo$reg_idx] <- eta[[g]][rep_len(seq_len(nrow(eta[[g]])), n),
+                                      endo$reg_idx]
+    eta_g[, lavmodel@ov.x.dummy.lv.idx[[g]]] <-
+      data_obs[[g]][, lavmodel@ov.x.dummy.ov.idx[[g]]]
+    eta_g[, endo$lv_idx] <- data_obs[[g]][, endo$ov_idx]
+    if (nrow(yhat[[g]]) != n) {
+      yhat[[g]] <- yhat[[g]][rep_len(seq_len(nrow(yhat[[g]])), n), ,
+                             drop = FALSE]
+    }
+    pred <- lav_predict_endo_values(
+      endo = endo, eta = eta_g, exo = exo[[g]],
+      known = lav_predict_endo_known(endo = endo, y = data_obs[[g]]),
+      sample_mean = lavsamplestats@mean[[g]]
+    )
+    if (delta) {
+      pred <- pred * rep(endo$delta, each = n)
+    }
+    yhat[[g]][, endo$ov_idx] <- pred
+  }
   # the contributions of infinite scores may not have the same sign: Inf - Inf
   yhat <- lapply(yhat, function(x) {
     x[is.nan(x)] <- as.numeric(NA)
@@ -3733,6 +3761,147 @@ lav_predict_exo_dummies <- function(lavmodel = NULL, lavpta = NULL) {
   lavmodel
 }
 
+# observed dependent variables that depend on each other (y ~ f + w; w ~ x):
+# the predicted value of y is based on the observed value of w. If the value of
+# w is unknown (it is missing, or w is an ordered variable), it is replaced by
+# its own predicted value
+#
+# returns what is needed for the block 'b' of a model without covariates among
+# the dummy ov.y's (see lav_predict_exo_dummies()), or NULL if there are no such
+# effects
+# - lv_idx, ov_idx: the dependent variables (dummy ov.y's)
+# - reg_idx: the regular latent variables; nlv: the number of columns of lambda
+# - beta: the effects of the dependent variables on each other
+# - slopes: the effects of the other (latent) variables on them
+lav_predict_endo <- function(lavmodel = NULL, b = 1L) {
+  mlist <- lavmodel@GLIST[lav_model_group_mm_indices(lavmodel@nmat)[[b]]]
+  lv_idx <- lavmodel@ov.y.dummy.lv.idx[[b]]
+  ov_idx <- lavmodel@ov.y.dummy.ov.idx[[b]]
+  if (length(lv_idx) == 0L || is.null(mlist$beta) ||
+        all(mlist$beta[lv_idx, lv_idx] == 0)) {
+    return(NULL)
+  }
+  nlv <- ncol(mlist$lambda)
+  reg_idx <- setdiff(seq_len(nlv),
+                     c(lv_idx, lavmodel@ov.x.dummy.lv.idx[[b]]))
+  # no latent variables: the predicted values are the observed values
+  # (single-level models with conditional.x = FALSE)
+  if (length(reg_idx) == 0L && !lavmodel@conditional.x &&
+        lavmodel@nblocks == lavmodel@ngroups) {
+    return(NULL)
+  }
+
+  slopes <- unname(mlist$beta[lv_idx, , drop = FALSE])
+  slopes[, lv_idx] <- 0
+  list(
+    mlist = mlist, nlv = nlv, reg_idx = reg_idx,
+    lv_idx = lv_idx, ov_idx = ov_idx,
+    x_lv_idx = lavmodel@ov.x.dummy.lv.idx[[b]],
+    x_ov_idx = lavmodel@ov.x.dummy.ov.idx[[b]],
+    beta = unname(mlist$beta[lv_idx, lv_idx, drop = FALSE]),
+    slopes = slopes,
+    delta = if (is.null(mlist$delta)) {
+      rep(1, length(ov_idx))
+    } else {
+      mlist$delta[ov_idx, 1L]
+    },
+    numeric = !lavmodel@categorical | ov_idx %in% lavmodel@num.idx[[b]]
+  )
+}
+
+# for every row of the data 'y': which values of the dependent variables are
+# known?
+lav_predict_endo_known <- function(endo = NULL, y = NULL) {
+  known <- !is.na(unname(y[, endo$ov_idx, drop = FALSE]))
+  known[, !endo$numeric] <- FALSE
+  known
+}
+
+# the dependent variables, given the values of the known ones (a logical
+# vector): y = inv (c + beta_k y_k + e), where c contains the effects of the
+# other variables, and e the residuals
+lav_predict_endo_reduce <- function(endo = NULL, known = NULL) {
+  ny <- length(endo$lv_idx)
+  beta_k <- endo$beta
+  beta_k[, !known] <- 0
+  inv <- diag(ny)
+  if (!all(known)) {
+    inv <- solve(inv - (endo$beta - beta_k))
+  }
+  list(inv = inv, beta = inv %*% beta_k)
+}
+
+# the predicted values (without the delta scaling)
+# eta: the values of all the latent variables; for the dummies: the observed
+# values
+lav_predict_endo_values <- function(endo = NULL, eta = NULL, exo = NULL,
+                                    known = NULL, sample_mean = NULL) {
+  eta <- unname(eta)
+  y <- eta[, endo$lv_idx, drop = FALSE]
+  y[!known] <- 0
+  eta[, endo$lv_idx] <- 0
+  alpha <- lav_lisrel_alpha0(
+    mlist = endo$mlist, sample_mean = sample_mean,
+    ov_y_dummy_ov_idx = endo$ov_idx, ov_x_dummy_ov_idx = endo$x_ov_idx,
+    ov_y_dummy_lv_idx = endo$lv_idx, ov_x_dummy_lv_idx = endo$x_lv_idx
+  )
+  pred <- lav_lisrel_eta_slopes(eta, endo$slopes) +
+    rep(alpha[endo$lv_idx], each = nrow(eta))
+  if (!is.null(endo$mlist$gamma) && !is.null(exo)) {
+    pred <- pred + lav_lisrel_eta_slopes(
+      unname(exo), unname(endo$mlist$gamma[endo$lv_idx, , drop = FALSE])
+    )
+  }
+  id <- lav_predict_row_id(known + 0)
+  for (rows in split(seq_along(id), match(id, unique(id)))) {
+    reduced <- lav_predict_endo_reduce(endo, known[rows[1L], ])
+    pred[rows, ] <-
+      lav_lisrel_eta_slopes(pred[rows, , drop = FALSE], reduced$inv) +
+      tcrossprod(y[rows, , drop = FALSE], reduced$beta)
+  }
+  pred
+}
+
+# the variances of the dependent variables, given the predictors: they include
+# the residual variances of the predictors with an unknown value. A matrix with
+# the same dimensions as 'known'
+lav_predict_endo_var <- function(endo = NULL, known = NULL) {
+  psi_y <- unname(endo$mlist$psi[endo$lv_idx, endo$lv_idx, drop = FALSE])
+  out <- matrix(0, nrow(known), ncol(known))
+  id <- lav_predict_row_id(known + 0)
+  for (rows in split(seq_along(id), match(id, unique(id)))) {
+    inv <- lav_predict_endo_reduce(endo, known[rows[1L], ])$inv
+    out[rows, ] <- rep(diag(inv %*% psi_y %*% t(inv)), each = length(rows))
+  }
+  out
+}
+
+# two-level models: at the between level, there is a row for every cluster; the
+# value of a cluster is known if there is at least one observed value
+lav_predict_endo_known_2l <- function(endo = NULL, y = NULL, lp = NULL,
+                                      level = 1L) {
+  known <- !is.na(unname(y[, lp$ov.idx[[level]][endo$ov_idx], drop = FALSE]))
+  if (level == 2L) {
+    known <- rowsum.default(known + 0, group = lp$cluster.idx[[2]],
+                            reorder = FALSE) > 0
+  }
+  unname(known)
+}
+
+# the slopes of the predicted values on the latent variables, see
+# lav_predict_yhat_slopes(), if the values of the (numeric) dependent variables
+# are known: change the rows of these variables
+lav_predict_endo_lambda <- function(lambda = NULL, endo = NULL) {
+  if (is.null(endo)) {
+    return(lambda)
+  }
+  reduced <- lav_predict_endo_reduce(endo, endo$numeric)
+  slopes <- reduced$inv %*% endo$slopes
+  slopes[, endo$lv_idx] <- reduced$beta
+  lambda[endo$ov_idx, ] <- slopes * endo$delta
+  lambda
+}
+
 # two-level models: the predicted values (or the residuals) of the observed
 # variables, on the scale of the data. A block (a level of a group) only
 # contains the variables of that level:
@@ -3795,6 +3964,15 @@ lav_predict_yhat_2l <- function(lavmodel = NULL, lavdata = NULL,
           ov_x_dummy_lv_idx = lavmodel@ov.x.dummy.lv.idx[[b]],
           direct_x = TRUE, use_wmat = TRUE
         )
+        # dependent variables that depend on each other: use the values (of
+        # this level) of the predictors
+        endo <- lav_predict_endo(lavmodel = lavmodel, b = b)
+        if (!is.null(endo)) {
+          yhat_l[, endo$ov_idx] <- lav_predict_endo_values(
+            endo = endo, eta = eta[[l]][[g]],
+            known = lav_predict_endo_known_2l(endo, y, lp, level = l)
+          )
+        }
         if (l == 2L) {
           yhat_l <- yhat_l[rows, , drop = FALSE]
         }
@@ -3989,10 +4167,6 @@ lav_predict_fy <- function(lavobject = NULL, # for convience
   # (the indicators of a composite: their variances given the composite)
   mm_theta <- lav_model_theta(lavmodel = lavmodel, use_wmat = TRUE)
 
-  # observed dependent variables that depend on each other (y1 ~ f; y2 ~ y1):
-  # yhat contains their expected values given the latent variables and the
-  # covariates only, so the variances must include the residuals of the other
-  # observed dependent variables
   mm_idx <- lav_model_group_mm_indices(lavmodel@nmat)
   zero_idx <- vector("list", length(mm_theta))
   for (b in seq_along(mm_theta)) {
@@ -4003,31 +4177,45 @@ lav_predict_fy <- function(lavobject = NULL, # for convience
         diag(mm_theta[[b]]) < 1e-10 * diag(mlist$theta))
       diag(mm_theta[[b]])[zero_idx[[b]]] <- 0
     }
-    y_lv_idx <- lavmodel@ov.y.dummy.lv.idx[[b]]
-    y_ov_idx <- lavmodel@ov.y.dummy.ov.idx[[b]]
-    if (is.null(mlist$beta) || all(mlist$beta[y_lv_idx, y_lv_idx] == 0)) next
-    ib_inv <- solve(
-      diag(length(y_lv_idx)) - mlist$beta[y_lv_idx, y_lv_idx, drop = FALSE]
-    )
-    psi_y <- mlist$psi[y_lv_idx, y_lv_idx, drop = FALSE]
-    diag(mm_theta[[b]])[y_ov_idx] <- diag(ib_inv %*% psi_y %*% t(ib_inv))
   }
+  # observed dependent variables that depend on each other (y1 ~ f; y2 ~ y1):
+  # the variances depend on the values of the predictors that are unknown, see
+  # lav_predict_endo_var()
+  endo <- lapply(seq_along(mm_theta), function(b) {
+    lav_predict_endo(lavmodel = lavmodel, b = b)
+  })
 
   # two-level models: the residuals of both levels are not conditioned on
   if (lavdata@nlevels > 1L) {
     return(lapply(seq_len(lavdata@ngroups), function(g) {
+      lp <- lavdata@Lp[[g]]
       theta_var <- numeric(ncol(data_obs[[g]]))
+      endo_var <- matrix(0, nrow(data_obs[[g]]), ncol(data_obs[[g]]))
       comp_idx <- integer(0L)
       for (l in 1:2) {
         b <- lav_predict_block_idx(lavdata, g, l)
-        ov_idx <- lavdata@Lp[[g]]$ov.idx[[l]]
-        theta_var[ov_idx] <- theta_var[ov_idx] + diag(mm_theta[[b]])
+        ov_idx <- lp$ov.idx[[l]]
+        theta_l <- diag(mm_theta[[b]])
+        if (!is.null(endo[[b]])) {
+          theta_l[endo[[b]]$ov_idx] <- 0
+          var_l <- lav_predict_endo_var(
+            endo = endo[[b]],
+            known = lav_predict_endo_known_2l(endo[[b]], data_obs[[g]], lp,
+                                              level = l)
+          )
+          if (l == 2L) {
+            var_l <- var_l[lp$cluster.idx[[2]], , drop = FALSE]
+          }
+          idx <- ov_idx[endo[[b]]$ov_idx]
+          endo_var[, idx] <- endo_var[, idx, drop = FALSE] + var_l
+        }
+        theta_var[ov_idx] <- theta_var[ov_idx] + theta_l
         comp_idx <- c(comp_idx, ov_idx[zero_idx[[b]]])
       }
       theta_var[comp_idx[theta_var[comp_idx] == 0]] <- as.numeric(NA)
       lav_predict_fy_internal(
         x = data_obs[[g]], yhat = yhat[[g]],
-        mm_theta = diag(theta_var, nrow = length(theta_var)),
+        theta_var = endo_var + rep(theta_var, each = nrow(endo_var)),
         num_idx = seq_along(theta_var), log_1 = log_1
       )
     }))
@@ -4062,9 +4250,17 @@ lav_predict_fy <- function(lavobject = NULL, # for convience
     # numeric variables without residual variance do not have a density
     comp_idx <- intersect(zero_idx[[g]], lavmodel@num.idx[[g]])
     diag(mm_theta[[g]])[comp_idx] <- as.numeric(NA)
+    theta_var <- matrix(diag(mm_theta[[g]]), nrow = 1L)
+    if (!is.null(endo[[g]])) {
+      theta_var <- theta_var[rep(1L, nrow(data_obs[[g]])), , drop = FALSE]
+      theta_var[, endo[[g]]$ov_idx] <- lav_predict_endo_var(
+        endo = endo[[g]],
+        known = lav_predict_endo_known(endo[[g]], y = data_obs[[g]])
+      )
+    }
     fy[[g]] <- lav_predict_fy_internal(
       x = data_obs[[g]], yhat = yhat[[g]],
-      th = th[[g]], mm_theta = mm_theta[[g]],
+      th = th[[g]], theta_var = theta_var,
       num_idx = lavmodel@num.idx[[g]],
       th_idx = lavmodel@th.idx[[g]],
       link = link, log_1 = log_1
@@ -4088,11 +4284,11 @@ lav_predict_fy <- function(lavobject = NULL, # for convience
 
 # single group, internal function
 lav_predict_fy_internal <- function(x = NULL, yhat = NULL,
-                                    th = NULL, mm_theta = NULL,
+                                    th = NULL, theta_var = NULL,
                                     num_idx = NULL, th_idx = NULL,
                                     link = NULL, log_1 = FALSE) {
-  # shortcuts
-  theta_var <- diag(mm_theta)
+  # theta_var: the (residual) variances: a matrix with a single row, or with a
+  # row for every case
 
   # check size yhat (either 1L or Nobs rows)
   if (!(nrow(yhat) == 1L || nrow(yhat) == nrow(x))) {
@@ -4125,7 +4321,7 @@ lav_predict_fy_internal <- function(x = NULL, yhat = NULL,
       fy_group[, v] <- dnorm(x[, v],
         # yhat may change or not per case
         mean = yhat[, v],
-        sd   = sqrt(theta_var[v]),
+        sd   = sqrt(theta_var[, v]),
         log  = log_1
       )
     }
@@ -4137,8 +4333,8 @@ lav_predict_fy_internal <- function(x = NULL, yhat = NULL,
     th_y_1 <- c(-Inf, th_y, Inf)
     ncat <- length(th_y) + 1L
     fy <- numeric(ncat)
-    theta_v <- sqrt(theta_var[v])
     yhat_v <- yhat[, v]
+    theta_v <- rep_len(sqrt(theta_var[, v]), length(yhat_v))
 
     # two cases: yhat.v is a scalar, or has length = nobs
     fy <- matrix(0, nrow = length(yhat_v), ncol = ncat)
@@ -4173,8 +4369,8 @@ lav_predict_fy_internal <- function(x = NULL, yhat = NULL,
       # difference has lost its accuracy; use the upper tail probabilities
       cdf <- if (link == "probit") pnorm else plogis
       idx <- which(fy < sqrt(.Machine$double.eps), arr.ind = TRUE)
-      zl <- (th_y_1[idx[, 2L]] - yhat_v[idx[, 1L]]) / theta_v
-      zu <- (th_y_1[idx[, 2L] + 1L] - yhat_v[idx[, 1L]]) / theta_v
+      zl <- (th_y_1[idx[, 2L]] - yhat_v[idx[, 1L]]) / theta_v[idx[, 1L]]
+      zu <- (th_y_1[idx[, 2L] + 1L] - yhat_v[idx[, 1L]]) / theta_v[idx[, 1L]]
       up <- which(zl > 0)
       fy[idx[up, , drop = FALSE]] <- cdf(zl[up], lower.tail = FALSE) -
         cdf(zu[up], lower.tail = FALSE)
@@ -4646,15 +4842,33 @@ lav_predict_mdist_root <- function(sigma = NULL) {
 #
 # If some residuals are missing, only the available ones are used. NA if there
 # are none (the covariates 'x_idx', that do not have a residual, do not count)
+#
+# endo, y: if some dependent variables depend on each other (see
+# lav_predict_endo()), their residuals are a linear function of the known values
+# in the data 'y'
 lav_predict_mdist_resid <- function(resid = NULL, sigma = NULL, lambda = NULL,
-                                    x_idx = integer(0L)) {
+                                    x_idx = integer(0L), endo = NULL,
+                                    y = NULL) {
   resid <- unname(unclass(resid))
   not_x <- setdiff(seq_len(ncol(resid)), x_idx)
   d2 <- rep(as.numeric(NA), nrow(resid))
+  sigma_y <- sigma
   id <- lav_predict_row_id(is.na(resid) + 0)
+  if (!is.null(endo)) {
+    known <- lav_predict_endo_known(endo = endo, y = y)
+    id <- lav_predict_row_id(cbind(id, known))
+  }
   for (rows in split(seq_along(id), match(id, unique(id)))) {
     ok <- which(!is.na(resid[rows[1L], ]))
     if (!any(ok %in% not_x)) next
+    if (!is.null(endo)) {
+      reduced <- lav_predict_endo_reduce(endo, known[rows[1L], ])
+      tmat <- diag(ncol(resid))
+      tmat[endo$ov_idx, endo$ov_idx] <-
+        tmat[endo$ov_idx, endo$ov_idx] - reduced$beta
+      sigma <- tmat %*% sigma_y %*% t(tmat)
+      lambda[endo$ov_idx, ] <- reduced$inv %*% endo$slopes
+    }
     basis <- lav_predict_mdist_null(
       lambda = lambda[ok, , drop = FALSE], sd1 = sqrt(diag(sigma)[ok])
     )
