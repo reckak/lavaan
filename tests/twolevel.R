@@ -265,6 +265,46 @@ fit <- fit_ord(two_level(within, between))
 ord_check(fit, list(y_w, y_b))
 stat <- lavInspect(fit, "sampstat")
 
+# the implied moments, in the scale of the statistics (within variances of 1),
+# from the estimates (theta parameterization)
+implied_check <- function(fit, tol = 1e-10) {
+  est <- lavInspect(fit, "est", drop.list.single.group = FALSE)
+  est <- lapply(est, function(m) {
+    total <- if (is.null(m$beta)) diag(ncol(m$psi)) else
+      solve(diag(ncol(m$psi)) - m$beta)
+    list(m = m, sigma = m$lambda %*% total %*% m$psi %*% t(total) %*%
+           t(m$lambda) + m$theta)
+  })
+  implied <- fitted(fit)
+  cov_ov <- lavInspect(fit, "cov.ov")
+  cov_all <- lavInspect(fit, "cov.all")
+  th <- lavInspect(fit, "th")
+  for (b in seq_along(est)) {
+    w <- est[[b - (b + 1) %% 2]]$sigma
+    scale <- ifelse(grepl("^o", rownames(w)), 1 / sqrt(diag(w)), 1)
+    v <- rownames(est[[b]]$sigma)
+    scale <- scale[match(v, rownames(w))]
+    own <- est[[b]]$sigma * outer(scale, scale)
+    near(implied[[b]]$cov[v, v], own, tol)
+    near(cov_ov[[b]][v, v], own, tol)
+    f <- colnames(est[[b]]$m$psi)
+    near(cov_all[[b]][v, f], scale * est[[b]]$m$lambda %*%
+           lavInspect(fit, "cov.lv")[[b]][f, f], tol)
+    if (b %% 2 == 0) {
+      tau <- est[[b]]$m$tau
+      tau <- tau * scale[match(sub("[|].*", "", rownames(tau)), v)]
+      near(implied[[b]]$th, tau, tol)
+      near(th[[b]], tau, tol)
+    }
+  }
+}
+implied_check(fit)
+# saturated at both levels: the sample statistics
+both <- fit_ord(two_level("fw =~ o1 + o2 + y3", between))
+for (l in 1:2) for (i in c("cov", "mean", "th")) {
+  near(fitted(both)[[l]][[i]], lavInspect(both, "sampstat")[[l]][[i]], 1e-05)
+}
+
 # the first stage for o1: the (univariate) loglikelihood by numerical
 # integration has its maximum at these values
 x_grid <- seq(-6, 6, 0.1)
@@ -342,6 +382,7 @@ model <- two_level("fw =~ o1 + o2 + y3", between)
 fit <- fit_ord(paste("group: a \n", model, "group: b \n", model), group = "g",
                integration.ngh = 7)
 ord_check(fit, rep(list(c("o1", "o2", "y3")), 2))
+implied_check(fit)
 stopifnot(length(lavInspect(fit, "h1.information")) == 2L,
           length(lavResiduals(fit)) == 4L)
 

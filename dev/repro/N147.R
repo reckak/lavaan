@@ -1,6 +1,6 @@
-# N147: two levels and ordered items: the implied covariance matrix of the
-# between level is scaled to variances of 1; this is not the scale of the
-# estimates.
+# N147: two levels and ordered items: the implied moments of the between level
+# are scaled to variances of 1. The scale of the statistics is another one: the
+# WITHIN variances of the latent responses are 1.
 
 d <- Demo.twolevel[Demo.twolevel$cluster <= 60, ]
 d$o1 <- as.integer(d$y1 > 0)
@@ -13,9 +13,17 @@ model <- "
 "
 fit <- quiet(sem(model, d, cluster = "cluster", ordered = c("o1", "o2"),
                  estimator = "WLSMV"))
-est <- lavInspect(fit, "est")$cluster
-sigma <- est$lambda %*% est$psi %*% t(est$lambda) + est$theta
+# from the estimates (theta parameterization)
+sigma <- lapply(lavInspect(fit, "est"), function(m) {
+  m$lambda %*% m$psi %*% t(m$lambda) + m$theta
+})
+scale <- 1 / sqrt(diag(sigma$within))
+scale["y3"] <- 1
+own <- sigma$cluster * outer(scale, scale)
 implied <- lavInspect(fit, "implied")$cluster$cov
-cat("variances, from the estimates:", diag(sigma), "\nimplied:",
-    diag(implied), "\n")
-differs(diag(implied)[1:2], diag(sigma)[1:2], tol = 0.01)
+# the model is just identified: these are the sample statistics
+sample <- lavInspect(fit, "sampstat")$cluster$cov
+cat("variances, from the estimates:", diag(own), "\nsample:", diag(sample),
+    "\nimplied:", diag(implied), "\n")
+stopifnot(!differs(own, sample, tol = 1e-04))
+differs(implied, own, tol = 1e-04)
