@@ -414,6 +414,11 @@ lav_model_test <- function(lavobject = NULL,
         thresholds_structured <- TRUE
       }
     }
+    # equal parameters without '==' (ceq.simple): the same free number
+    eq_free <- lavpartable$free[duplicated(lavpartable$free)]
+    if (any(lavpartable$free[th_idx] %in% eq_free[eq_free > 0L])) {
+      thresholds_structured <- TRUE
+    }
 
     # switch between lav_pml_plrt() and lav_pml_plrt2()
     if (thresholds_structured) {

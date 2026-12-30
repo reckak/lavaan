@@ -894,6 +894,10 @@ lav_model_grad <- function(lavmodel = NULL,
         dx <- dx + group_dx
       }
     } # g
+    # simple equality constraints (MML: see lav_model_grad_mml())
+    if (estimator != "MML" && lavmodel@ceq.simple.only && ceq_simple) {
+      dx <- drop(crossprod(lavmodel@ceq.simple.K, dx))
+    }
   } else {
     lav_msg_stop(gettext(
       "no analytical gradient available for estimator"), estimator)
