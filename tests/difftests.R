@@ -264,24 +264,33 @@ near(exact(h1, h0),
 
 ## PML: the larger model is written in another way (N125) -------------------
 
-set.seed(11)
+# two data sets: with and without two equal loadings (of u1 and u2)
 n <- 400
-f <- rnorm(n)
 u <- paste0("u", 1:4)
-d <- as.data.frame(sapply(c(0.9, 1.2, 0.9, 0.9), function(l) {
-  findInterval(l * f + rnorm(n), c(-0.5, 0.6)) + 1
-}))
-names(d) <- u
-pml <- function(model, ...) {
-  cfa(model, d, ordered = u, estimator = "PML", ...)
+pml_data <- function(loading) {
+  set.seed(1)
+  z <- rnorm(n)
+  f <- 0.4 * z + rnorm(n)
+  item <- function(l) l * f + rnorm(n)
+  d <- as.data.frame(sapply(c(u1 = 0.9, u2 = loading, u3 = 0.9, u4 = 0.9),
+                            function(l) findInterval(item(l), c(-0.5, 0.6))))
+  data.frame(d + 1, y1 = 1 + item(0.9), y2 = 2 + item(loading), z = z,
+             g = rep(1:2, n / 2))
+}
+pml <- function(model, d, ..., ordered = u) {
+  # (no standard errors, and no baseline model: only to save time)
+  sem(model, d, ordered = ordered, estimator = "PML", se = "none",
+      baseline = FALSE, ...)
 }
 plrt <- function(fit1, fit0) {
-  unlist(lavTestLRT(fit1, fit0)[2, c("Chisq diff", "Df diff")])
+  unlist(lavTestLRT(fit1, fit0, check_nested = FALSE)[2, c("Chisq diff",
+                                                           "Df diff")])
 }
-# an own computation: the pairwise log-likelihood of every person, as a
-# function of the 8 thresholds and the 6 correlations
+
+# an own computation: the pairwise log-likelihood of every row of d, as a
+# function of the 8 thresholds and the 6 correlations ("moments")
 pair <- t(combn(4, 2))
-loglik <- function(mom) {
+loglik <- function(mom, d) {
   th <- rbind(-10, matrix(mom[1:8], 2), 10)
   out <- 0
   for (p in 1:6) {
@@ -289,63 +298,143 @@ loglik <- function(mom) {
     j <- pair[p, 2]
     P <- function(a, b) {
       pbivnorm::pbivnorm(th[cbind(d[[i]] + a, i)], th[cbind(d[[j]] + b, j)],
-                         rep(mom[8 + p], n))
+                         rep(mom[8 + p], nrow(d)))
     }
     out <- out + log(P(1, 1) - P(0, 1) - P(1, 0) + P(0, 0))
   }
   out
 }
-# the moments of the models as a function of their parameters
-rho <- function(l, psi = 1) l[pair[, 1]] * l[pair[, 2]] * psi
-moments <- list(
-  std = function(x) c(x[5:12], rho(x[1:4])),
-  marker = function(x) c(x[4:11], rho(c(1, x[1:3]), x[12])),
-  saturated = function(x) c(x[7:14], x[1:6])
-)
-own <- function(type, fit1, fit0, x1_h0) {
-  mom <- moments[[type]]
-  mom0 <- function(x) c(x[4:11], rho(x[c(1, 1:3)]))
-  x0 <- coef(fit0)[!duplicated(names(coef(fit0)))]
-  near(mom(x1_h0), mom0(x0), 1e-6)
-  # the restrictions
-  D1 <- numDeriv::jacobian(mom, coef(fit1))
-  D0 <- numDeriv::jacobian(mom0, x0)
-  H <- qr.solve(D1, D0)
-  A <- t(qr.Q(qr(H), complete = TRUE)[, -seq_len(ncol(H)), drop = FALSE])
-  # the information matrices of the larger model at the smaller model
-  Hinv <- solve(-numDeriv::hessian(function(x) sum(loglik(mom(x))), x1_h0) / n)
-  J <- crossprod(numDeriv::jacobian(function(x) loglik(mom(x)), x1_h0)) / n
-  M <- A %*% Hinv %*% J %*% Hinv %*% t(A) %*% solve(A %*% Hinv %*% t(A))
+rho <- function(l) l[pair[, 1]] * l[pair[, 2]]
+# x1, x0: the estimates of the larger and the smaller model; mom1, mom0: the
+# moments as a function of these parameters (for groups: a list, with one
+# function per group); x1_h0: the larger model with the moments of the smaller.
+# All the derivatives are numerical, and taken at x1_h0
+own <- function(data, mom1, x1, x1_h0, mom0, x0) {
+  as_list <- function(x) if (is.list(x)) x else list(x)
+  data <- if (is.data.frame(data)) list(data) else data
+  mom1 <- as_list(mom1)
+  mom0 <- as_list(mom0)
+  n <- sum(sapply(data, nrow))
+  stat <- H <- J <- 0
+  D1 <- D0 <- NULL
+  for (g in seq_along(data)) {
+    # the different answers, and the number of persons who gave them
+    id <- do.call(paste, data[[g]][u])
+    d <- data[[g]][!duplicated(id), ]
+    w <- as.numeric(table(factor(id, unique(id))))
+    ll <- function(m) loglik(m, d)
+    m <- mom0[[g]](x0)
+    near(mom1[[g]](x1_h0), m, 1e-6)
+    D <- numDeriv::jacobian(mom1[[g]], x1_h0)
+    D1 <- rbind(D1, D)
+    D0 <- rbind(D0, numDeriv::jacobian(mom0[[g]], x0))
+    # with respect to the moments
+    H2 <- numDeriv::hessian(function(m) sum(w * ll(m)), m)
+    H <- H - t(D) %*% H2 %*% D / n
+    J <- J + crossprod(sqrt(w) * numDeriv::jacobian(ll, m) %*% D) / n
+    stat <- stat + 2 * sum(w * (ll(mom1[[g]](x1)) - ll(m)))
+  }
+  # the restrictions: the directions of the smaller model, as parameters of the
+  # larger one, and their orthogonal complement
+  R <- qr.solve(D1, D0)
+  A <- t(qr.Q(qr(R), complete = TRUE)[, -seq_len(ncol(R)), drop = FALSE])
+  M <- A %*% solve(H) %*% J %*% solve(H) %*% t(A) %*%
+    solve(A %*% solve(H) %*% t(A))
   s1 <- sum(diag(M))
   s2 <- sum(diag(M %*% M))
-  stat <- 2 * (sum(loglik(mom(coef(fit1)))) - sum(loglik(mom0(x0))))
   c(s1 / s2 * stat, s1^2 / s2)
 }
-# the smaller model (two equal loadings) with a fixed variance or loading
-fit0 <- pml("f =~ NA*u1 + a*u1 + a*u2 + u3 + u4 \n f ~~ 1*f")
-fit0b <- pml("f =~ 1*u1 + 1*u2 + u3 + u4")
-fit0c <- pml("f =~ u3 + a*u1 + a*u2 + u4")
-x0 <- unname(coef(fit0)[!duplicated(names(coef(fit0)))])
-l0 <- x0[c(1, 1:3)]
-larger <- list(
-  std = pml("f =~ NA*u1 + u2 + u3 + u4 \n f ~~ 1*f"),
-  marker = pml("f =~ u1 + u2 + u3 + u4"),
-  saturated = pml("u1 ~~ u2 + u3 + u4 \n u2 ~~ u3 + u4 \n u3 ~~ u4")
-)
-values <- list(std = c(l0, x0[4:11]),
-               marker = c(l0[-1] / l0[1], x0[4:11], l0[1]^2),
-               saturated = c(rho(l0), x0[4:11]))
-for (type in names(larger)) {
-  test <- own(type, larger[[type]], fit0, values[[type]])
-  for (fit in list(fit0, fit0b, fit0c)) {
-    near(plrt(larger[[type]], fit), test, 2e-3)
-  }
+first <- function(fit) {
+  x <- coef(fit)
+  unname(x[!duplicated(names(x))])
 }
-# another order of the variables
-near(plrt(pml("u4 ~~ u2 + u1 + u3 \n u3 ~~ u1 + u2 \n u1 ~~ u2"), fit0),
-     plrt(larger$saturated, fit0), 1e-4)
-near(plrt(pml("f =~ NA*u4 + u2 + u1 + u3 \n f ~~ 1*f"), fit0),
-     plrt(larger$std, fit0), 1e-4)
-# equality constraints in the larger model: they do not change the test
-near(plrt(pml("f =~ NA*u1 + a*u1 + u2 + u3 + b*u4 \n f ~~ v*f \n v == 1"),
-          fit0), plrt(larger$std, fit0), 1e-3)
+
+smaller <- c("f =~ NA*u1 + a*u1 + a*u2 + u3 + u4 \n f ~~ 1*f",
+             "f =~ 1*u1 + 1*u2 + u3 + u4", "f =~ u3 + a*u1 + a*u2 + u4")
+larger <- c(
+  std = "f =~ NA*u1 + u2 + u3 + u4 \n f ~~ 1*f",
+  marker = "f =~ u1 + u2 + u3 + u4",
+  marker3 = "f =~ NA*u1 + u2 + 1*u3 + u4",
+  order = "f =~ u4 + u3 + u2 + u1",
+  effect = paste("f =~ NA*u1 + a*u1 + b*u2 + c*u3 + d*u4",
+                 "\n a + b + c + d == 4"),
+  nonlinear = "f =~ NA*u1 + a*u1 + b*u2 + c*u3 + u4 \n a * b * c == 1",
+  bounds = "f =~ u1 + lower(-3)*u2 + upper(9)*u3 + u4"
+)
+saturated <- c("u1 ~~ u2 + u3 + u4 \n u2 ~~ u3 + u4 \n u3 ~~ u4",
+               "u4 ~~ u2 + u1 + u3 \n u3 ~~ u1 + u2 \n u1 ~~ u2")
+mom_std <- function(x) c(x[5:12], rho(x[1:4]))
+mom_equal <- function(x) c(x[4:11], rho(x[c(1, 1:3)]))
+mom_saturated <- function(x) c(x[7:14], x[1:6])
+tol <- 2e-5
+for (loading in c(0.9, 1.5)) {
+  d <- pml_data(loading)
+  small <- lapply(smaller, pml, d)
+  x0 <- first(small[[1]])
+  # compared with the own computation: all the ways to write the two models
+  fit1 <- pml(larger["std"], d)
+  test <- own(d, mom_std, coef(fit1), x0[c(1, 1:11)], mom_equal, x0)
+  for (fit in small) near(plrt(fit1, fit), test, tol)
+  for (type in names(larger)[-1]) {
+    near(plrt(pml(larger[type], d), small[[1]]), test, tol)
+  }
+  for (type in c("std", "marker")) {
+    near(plrt(pml(larger[type], d, parameterization = "theta"), small[[1]]),
+         test, tol)
+    near(plrt(pml(larger[type], d, parameterization = "theta"),
+              pml(smaller[2], d, parameterization = "theta")), test, tol)
+  }
+  # no factors
+  fits <- lapply(saturated, pml, d)
+  test <- own(d, mom_saturated, coef(fits[[1]]),
+              c(rho(x0[c(1, 1:3)]), x0[4:11]), mom_equal, x0)
+  for (fit in fits) near(plrt(fit, small[[1]]), test, tol)
+
+  # a constraint that is in both models: with a fixed loading, as a constraint,
+  # and as a single parameter (which can not be estimated: use the estimates)
+  equal <- "f =~ NA*u1 + a*u1 + a*u2 + b*u3 + b*u4 \n f ~~ 1*f"
+  fit0 <- pml(equal, d)
+  text <- "f =~ NA*u1 + u2 + b*u3 + b*u4 \n f ~~ 1*f"
+  fit1 <- pml(text, d)
+  x0 <- first(fit0)
+  test <- own(d, function(x) c(x[4:11], rho(x[c(1:3, 3)])), first(fit1),
+              x0[c(1, 1:10)], function(x) c(x[3:10], rho(x[c(1, 1, 2, 2)])), x0)
+  near(plrt(fit1, fit0), test, tol)
+  near(plrt(pml("f =~ NA*u1 + u2 + 1*u3 + 1*u4", d), fit0), test, tol)
+  near(plrt(pml("f =~ u1 + u2 + b*u3 + c*u4 \n b == c", d), fit0), test, tol)
+  simple <- pml(text, d, ceq.simple = TRUE, start = parameterEstimates(fit1),
+                optim.method = "none", optim.force.converged = TRUE)
+  stopifnot(simple@Model@ceq.simple.only)
+  near(plrt(simple, fit0), test, tol)
+
+  # groups with equal loadings
+  fit0 <- pml(larger["marker"], d, group = "g", group.equal = "loadings")
+  fit1 <- pml(larger["std"], d, group = "g")
+  x0 <- first(fit0) # 3 loadings, 8 thresholds, variance, thresholds, variance
+  mom0 <- list(function(x) c(x[4:11], x[12] * rho(c(1, x[1:3]))),
+               function(x) c(x[13:20], x[21] * rho(c(1, x[1:3]))))
+  mom1 <- list(mom_std, function(x) mom_std(x[13:24]))
+  l0 <- c(1, x0[1:3])
+  test <- own(split(d, d$g), mom1, coef(fit1),
+              c(l0 * sqrt(x0[12]), x0[4:11], l0 * sqrt(x0[21]), x0[13:20]),
+              mom0, x0)
+  near(plrt(fit1, fit0), test, 1e-4)
+  for (type in c("marker", "order")) {
+    near(plrt(pml(larger[type], d, group = "g"), fit0), test, 1e-4)
+  }
+
+  # covariates, and continuous items: the same test for every way to write it
+  # (half of the persons: this is slow)
+  d <- d[seq(1, n, 2), ]
+  same <- function(change, ...) {
+    fit0 <- pml(change(smaller[1]), d, ...)
+    test <- plrt(pml(change(larger["std"]), d, ...), fit0)
+    for (type in c("marker", "order")) {
+      near(plrt(pml(change(larger[type]), d, ...), fit0), test, 1e-4)
+    }
+  }
+  covariate <- function(x) paste(x, "\n f ~ z")
+  same(covariate, conditional.x = TRUE)
+  same(covariate, conditional.x = FALSE)
+  same(function(x) gsub("u([12])", "y\\1", x), ordered = c("u3", "u4"))
+}
