@@ -4657,15 +4657,20 @@ lav_sam_int_cov_influence,lav_sam_int_solve,call,lav_sam_step2_int.R,lav_sam_ste
 lav_sam_int_cov_influence,lav_sam_step2_bread,call,lav_sam_step2_int.R,lav_sam_step2_se.R
 lav_sam_int_cov_info,lavInspect,call,lav_sam_step2_int.R,00generic.R
 lav_sam_int_cov_info,lav_mat_ortho_complement,call,lav_sam_step2_int.R,lav_matrix.R
+lav_sam_int_default,lav_pt_block_values,call,lav_sam_step2_int.R,lav_partable_utils.R
+lav_sam_int_default,lav_sam_int_class,call,lav_sam_step2_int.R,lav_sam_step2_int.R
+lav_sam_int_default,lav_sam_int_ref,call,lav_sam_step2_int.R,lav_sam_step2_int.R
 lav_sam_int_equal,lav_sam_int_add_con,call,lav_sam_step2_int.R,lav_sam_step2_int.R
 lav_sam_int_equations,lav_pt_block_values,call,lav_sam_step2_int.R,lav_partable_utils.R
 lav_sam_int_free,lav_pt_block_values,call,lav_sam_step2_int.R,lav_partable_utils.R
 lav_sam_int_free,lav_sam_int_add_con,call,lav_sam_step2_int.R,lav_sam_step2_int.R
 lav_sam_int_free,lav_sam_int_class,call,lav_sam_step2_int.R,lav_sam_step2_int.R
 lav_sam_int_free,lav_sam_int_equal,call,lav_sam_step2_int.R,lav_sam_step2_int.R
+lav_sam_int_free,lav_sam_int_ref,call,lav_sam_step2_int.R,lav_sam_step2_int.R
 lav_sam_int_free,lav_sam_lv_mean_implied,call,lav_sam_step2_int.R,lav_sam_step2.R
 lav_sam_int_mm,lav_model_group_mm_indices,call,lav_sam_step2_int.R,lav_model_compute.R
 lav_sam_int_mm,lav_model_x2glist,call,lav_sam_step2_int.R,lav_model_utils.R
+lav_sam_int_ref,lav_pt_block_values,call,lav_sam_step2_int.R,lav_partable_utils.R
 lav_sam_int_setup,lav_pt_block_values,call,lav_sam_step2_int.R,lav_partable_utils.R
 lav_sam_int_setup,lav_sam_int_class,call,lav_sam_step2_int.R,lav_sam_step2_int.R
 lav_sam_int_setup,lav_sam_int_con_jac,call,lav_sam_step2_int.R,lav_sam_step2_int.R
@@ -4823,6 +4828,7 @@ lav_sam_step2,lav_pt_map_id_p1_in_p2,call,lav_sam_step2.R,lav_partable_utils.R
 lav_sam_step2,lav_pt_subset_sm,call,lav_sam_step2.R,lav_partable_subset.R
 lav_sam_step2,lav_pt_vnames,call,lav_sam_step2.R,lav_partable_vnames.R
 lav_sam_step2,lav_sam_global_int_idx,call,lav_sam_step2.R,lav_sam_step2.R
+lav_sam_step2,lav_sam_int_default,call,lav_sam_step2.R,lav_sam_step2_int.R
 lav_sam_step2,lav_sam_int_free,call,lav_sam_step2.R,lav_sam_step2_int.R
 lav_sam_step2,lav_sam_int_setup,call,lav_sam_step2.R,lav_sam_step2_int.R
 lav_sam_step2,lav_sam_step2_corrected_test,call,lav_sam_step2.R,lav_sam_step2.R
@@ -6349,6 +6355,7 @@ sam,lav_sam_gamma_eta_nobs,call,xxx_sam.R,lav_sam_step2.R
 sam,lav_sam_gamma_eta_pml,call,xxx_sam.R,lav_sam_step1_local.R
 sam,lav_sam_get_cov_ybar,call,xxx_sam.R,lav_sam_utils.R
 sam,lav_sam_global_test,call,xxx_sam.R,lav_sam_utils.R
+sam,lav_sam_int_default,call,xxx_sam.R,lav_sam_step2_int.R
 sam,lav_sam_int_vcov,call,xxx_sam.R,lav_sam_step2_int.R
 sam,lav_sam_int_vcov_mc,call,xxx_sam.R,lav_sam_step2_int.R
 sam,lav_sam_noniter_flag,call,xxx_sam.R,lav_sam_step1_local.R

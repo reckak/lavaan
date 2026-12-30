@@ -200,7 +200,10 @@ lav_sam_step2 <- function(step1 = NULL, fit = NULL,
   # construct PTS
   if (sam_method %in% c("local", "fsr", "cfsr")) {
     # extract structural part
-    pts <- lav_pt_subset_sm(pt_1,
+    pts <- lav_pt_subset_sm(
+      # f ~ 0*1 is not a restriction if the measurement model does not
+      # identify the mean of f
+      lav_sam_int_default(pt_1 = pt_1, fit = fit, step1 = step1),
       add_idx = TRUE,
       add_exo_cov = TRUE,
       # latent product terms with an endogenous component: free the
@@ -221,8 +224,8 @@ lav_sam_step2 <- function(step1 = NULL, fit = NULL,
       lv_struc_only = step1$lv_split$struc_only
     )
 
-    # f ~ 0*1 is not a restriction if the measurement model does not
-    # identify the mean of f
+    # the other intercepts that are fixed (or restricted) in the syntax: these
+    # are the intercepts of the full model, not those of step 1
     pts <- lav_sam_int_free(pts = pts, fit = fit, step1 = step1)
 
     # any 'extra' parameters: not (free) in PT, but free in PTS (user == 3)

@@ -858,7 +858,9 @@ sam <- function(model = NULL,
       !is.null(step1$VETA) && !is.null(colnames(step1$VETA[[1]])) &&
       !isTRUE(step1$caseB)) {
     keep <- tryCatch({
-      struc_pt <- lav_pt_subset_sm(step1$PT, add_exo_cov = TRUE,
+      struc_pt <- lav_pt_subset_sm(
+                    lav_sam_int_default(fit = fit, step1 = step1),
+                    add_exo_cov = TRUE,
                     fixed_x = FALSE,
                     conditional_x = fit@Options$conditional.x,
                     free_fixed_var = TRUE,
@@ -927,7 +929,9 @@ sam <- function(model = NULL,
       sam_method %in% c("local", "fsr", "cfsr") &&
       !is.null(step1$Gamma.eta) && !is.null(step1$Gamma.eta[[1]])) {
     perm_ok <- tryCatch({
-      struc_pt <- lav_pt_subset_sm(step1$PT, add_exo_cov = TRUE,
+      struc_pt <- lav_pt_subset_sm(
+                    lav_sam_int_default(fit = fit, step1 = step1),
+                    add_exo_cov = TRUE,
                     fixed_x = fit@Options$fixed.x,
                     conditional_x = TRUE,
                     free_fixed_var = TRUE,
