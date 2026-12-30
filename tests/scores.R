@@ -194,3 +194,24 @@ fit <- wls(one_f, sampling.weights = "k", sampling.weights.type = "frequency",
            sampling.weights.normalization = "none")
 rows <- rep(seq_len(n), Sim$k)
 near((lavScores(fit) / Sim$k)[rows, ], lavScores(wls(one_f, Sim[rows, ])), 1e-3)
+
+# no scores for the other estimators: a clear warning, and an empty matrix
+messages <- function(expr) {
+  out <- character(0)
+  withCallingHandlers(expr, warning = function(w) {
+    out <<- c(out, gsub("[[:space:]]+", " ", conditionMessage(w)))
+    invokeRestart("muffleWarning")
+  })
+  out
+}
+for (estimator in c("DWLS", "WLSMV", "ULS", "ULSMV", "MML", "DLS", "IV")) {
+  ordered <- if (estimator != "DLS") items
+  fit <- quiet(cfa(one_f, Sim, ordered = ordered, estimator = estimator))
+  stopifnot(length(quiet(lavScores(fit))) == 0L,
+            grepl("scores are not available for estimator",
+                  messages(lavScores(fit)), fixed = TRUE))
+}
+for (estimator in c("ML", "MLR", "GLS", "ULS", "WLS")) {
+  fit <- quiet(cfa(one_f, Sim, estimator = estimator, meanstructure = TRUE))
+  near(colSums(lavScores(fit)), numeric(12), 0.02)
+}
