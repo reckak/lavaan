@@ -200,6 +200,7 @@ lav_model_set_parameters <- function(lavmodel = NULL, x = NULL) {
     } else {
       cat("FIXME: deal with theta elements in the categorical case (RAM)")
     }
+    tmp <- lav_m07_set_delta(lavmodel = lavmodel, glist = tmp)
   }
 
   lavmodel@GLIST <- tmp
@@ -310,6 +311,7 @@ lav_model_x2glist <- function(lavmodel = NULL, x = NULL,
     } else {
       cat("FIXME: deal with theta elements in the categorical case (RAM)")
     }
+    glist <- lav_m07_set_delta(lavmodel = lavmodel, glist = glist)
   }
 
   glist

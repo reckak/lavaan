@@ -57,6 +57,27 @@ lav_m07_model_nocat <- function(lavmodel = NULL) {
   lavmodel2
 }
 
+# the scaling factors of the between block (theta parameterization): those of
+# the same variables in the within block, because the statistics of both levels
+# are in the scale where the within variances are 1 (see above). Without this,
+# the implied between moments would be scaled to variances of 1
+lav_m07_set_delta <- function(lavmodel = NULL, glist = NULL) {
+  if (!lavmodel@multilevel || !lavmodel@categorical ||
+      lavmodel@parameterization != "theta") {
+    return(glist)
+  }
+  delta_mm <- which(names(glist) == "delta")
+  for (g in seq_len(lavmodel@nblocks %/% 2L)) {
+    mm_w <- delta_mm[(g - 1L) * 2L + 1L]
+    mm_b <- delta_mm[(g - 1L) * 2L + 2L]
+    w2b <- match(lavmodel@dimNames[[mm_b]][[1L]],
+                 lavmodel@dimNames[[mm_w]][[1L]])
+    both <- which(!is.na(w2b))
+    glist[[mm_b]][both, 1L] <- glist[[mm_w]][w2b[both], 1L]
+  }
+  glist
+}
+
 # raw thresholds per block: the tau parameters themselves, without any
 # scaling (lav_model_th applies the delta/theta standardization);
 # entries for numeric variables (th.idx == 0) are set to zero
