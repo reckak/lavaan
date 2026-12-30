@@ -445,3 +445,29 @@ model <- "f =~ x1 + a*x2 + b*x3 + x4"
 fails(lavTestWald(cfa(model, HS, se = "none"), "a == b"), "vcov not available")
 fails(lavTestWald(cfa(model, HS, do.fit = FALSE), "a == b"),
       "vcov not available")
+
+## the names of the models (N166) -------------------------------------------
+
+fit1 <- cfa("f =~ x1 + x2 + x3 + x4", HS)
+fit0 <- cfa("f =~ x1 + a*x2 + a*x3 + x4", HS)
+fits <- list(fit1, fit0)
+model_names <- function(x) rownames(x)
+stopifnot(
+  identical(model_names(lavTestLRT(fit1, fit0)), c("fit1", "fit0")),
+  identical(model_names(lavTestLRT(fits[[1]], fits[[2]])),
+            c("fits[[1]]", "fits[[2]]")),
+  identical(model_names(do.call(lavTestLRT, fits)), c("Model 1", "Model 2")),
+  identical(model_names(do.call(anova, fits)), c("Model 1", "Model 2"))
+)
+# expressions with two lines, that start in the same way
+long <- lavTestLRT(
+  cfa(data = HS, estimator = "ML", meanstructure = TRUE, std.lv = FALSE,
+      model = "f =~ x1 + x2 + x3 + x4"),
+  cfa(data = HS, estimator = "ML", meanstructure = TRUE, std.lv = FALSE,
+      model = "f =~ x1 + a*x2 + a*x3 + x4")
+)
+stopifnot(nrow(long) == 2L, all(nchar(model_names(long)) < 100L),
+          !anyDuplicated(model_names(long)))
+near(long[, "Chisq"], lavTestLRT(fit1, fit0)[, "Chisq"], 1e-3)
+net <- do.call(lavTestNET, fits)
+stopifnot(identical(colnames(net$nested), c("Model 1", "Model 2")))
