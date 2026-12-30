@@ -1778,6 +1778,7 @@ lav_sam_step1_local_jac <- function(step1 = NULL, fit = NULL, p_only = FALSE,
     return(jaca)
   }
   jaca <- jaca[keep_idx, , drop = FALSE]
+  attr(jaca, "pt.idx") <- keep_idx
 
   # JACb: jacobian of the function vech(VETA) = f(vech(S), theta.mm)
   #       (treating theta.mm as fixed)
@@ -1876,6 +1877,8 @@ lav_sam_step1_local_jac <- function(step1 = NULL, fit = NULL, p_only = FALSE,
   # plug-in bias correction: the latent moments are VETA * F
   jac <- lav_sam_plugin_jac_scale(jac, step1, g)
 
+  # eventually, this will be a list per group/block
+  jac <- list(jac)
   if (return_jac) {
     attr(jac, "JACa") <- jaca
     attr(jac, "JACb") <- jacb
@@ -1883,8 +1886,7 @@ lav_sam_step1_local_jac <- function(step1 = NULL, fit = NULL, p_only = FALSE,
     attr(jac, "JACpsi") <- jacpsi
   }
 
-  # eventually, this will be a list per group/block
-  list(jac)
+  jac
 }
 
 # PML structural-space Gamma.eta (se = "local" for estimator = "PML").
@@ -2190,6 +2192,7 @@ lav_sam_gamma_eta_2l <- function(step1 = NULL, fit = NULL) {
     meanstructure,
     lv_struc_only = as.character(unlist(step1$lv_split$struc_only)))
   jaca <- jaca[keep_idx, , drop = FALSE]
+  attr(jaca, "pt.idx") <- keep_idx
 
   # per level: JAC_b = (JACc_b %*% JACa) + JACb_b
   jac <- vector("list", 2L)
@@ -2212,7 +2215,8 @@ lav_sam_gamma_eta_2l <- function(step1 = NULL, fit = NULL) {
   jac_full <- rbind(jac[[1]], jac[[2]])
   gamma_eta_full <- jac_full %*% (gamma_s / nobs) %*% t(jac_full)
 
-  list(Gamma.eta = gamma_eta, Gamma.eta.full = gamma_eta_full, JAC = jac)
+  list(Gamma.eta = gamma_eta, Gamma.eta.full = gamma_eta_full, JAC = jac,
+       JACa = jaca, gamma = gamma_s)
 }
 
 # multigroup version of lav_sam_step1_local_jac() (single level, no latent
@@ -2555,6 +2559,7 @@ lav_sam_step1_local_jac_mg <- function(step1 = NULL, fit = NULL,
   }
 
   jaca <- jaca[keep_idx, , drop = FALSE]
+  attr(jaca, "pt.idx") <- keep_idx
 
   # per-group size of c(EETA_g, vech(VETA_g)) (needed for the JACb/JACc
   # stacking below; relies on step1$VETA, only computed for local/fsr/cfsr)

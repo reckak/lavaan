@@ -492,10 +492,25 @@ lav_sam_step2 <- function(step1 = NULL, fit = NULL,
     pt_1$step[struc_extra_idx[pt_1$free[struc_extra_idx] == 0L]] <- 2L
   }
 
+  # local: the intercepts and thresholds of the indicators are based on the
+  # latent means of step 1; the full model may imply other latent means
+  int_setup <- NULL
+  if (sam_method %in% c("local", "fsr", "cfsr")) {
+    int_setup <- lav_sam_int_setup(
+      fit = fit, step1 = step1, pt_1 = pt_1, fit_pa = fit_pa
+    )
+  }
+  pt_step1 <- pt_1
+  if (!is.null(int_setup)) {
+    pt_1$est <- int_setup$new
+  }
+
   step2 <- list(
     FIT.PA = fit_pa, PT = pt_1, reg.idx = reg_idx,
     step2.free.idx = step2_free_idx, extra.id = extra_id,
-    pt.idx = pt_idx, pts.idx = pts_idx
+    pt.idx = pt_idx, pts.idx = pts_idx,
+    # the same as PT, but with the intercepts of step 1
+    PT.step1 = pt_step1, int = int_setup
   )
 
   step2

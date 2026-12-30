@@ -714,6 +714,8 @@ sam <- function(model = NULL,
         tmp_2l <- lav_sam_gamma_eta_2l(step1 = step1, fit = fit)
         gamma_eta <- tmp_2l$Gamma.eta
         step1$JAC <- tmp_2l$JAC
+        step1$JACa <- tmp_2l$JACa
+        step1$stat_gamma <- list(tmp_2l$gamma)
         step1$Gamma.eta.full <- tmp_2l$Gamma.eta.full
         step1$caseB <- TRUE
       } else if (identical(fit@Options$estimator.orig, "PML")) {
@@ -723,7 +725,8 @@ sam <- function(model = NULL,
         # joint-influence Gamma.eta instead (see lav_sam_gamma_eta_pml())
         gamma_eta <- lav_sam_gamma_eta_pml(step1 = step1, fit = fit)
       } else {
-        jac <- lav_sam_step1_local_jac(step1 = step1, fit = fit)
+        jac <- lav_sam_step1_local_jac(step1 = step1, fit = fit,
+                                       return_jac = TRUE)
 
         # build Gamma.eta = JAC %*% Gamma %*% t(JAC) in a memory-lean form that
         # never materializes the p* x p* observed Gamma (see
@@ -782,6 +785,10 @@ sam <- function(model = NULL,
           }
         }
         step1$JAC <- jac
+        # for the intercepts, see lav_sam_int_vcov() (no gamma: the
+        # memory-lean form)
+        step1$JACa <- attr(jac, "JACa")
+        step1$stat_gamma <- gamma
 
         # Case B (across-group constraints in the measurement model): the
         # per-group Gamma.eta blocks above are incomplete, because vech(VETA_g)
@@ -896,6 +903,9 @@ sam <- function(model = NULL,
           step1$Gamma.eta[[g]] <-
             step1$Gamma.eta[[g]][ge_keep, ge_keep, drop = FALSE]
         }
+        if (g <= length(step1$JAC)) {
+          step1$JAC[[g]] <- step1$JAC[[g]][ge_keep, , drop = FALSE]
+        }
         if (g <= length(step1$Gamma.eta.rows) &&
             !is.null(step1$Gamma.eta.rows[[g]])) {
           step1$Gamma.eta.rows[[g]] <-
@@ -930,6 +940,9 @@ sam <- function(model = NULL,
         target_x   = unique(unlist(lav_pt_vnames(struc_pt, type = "ov.x"))))
       for (g in seq_along(step1$Gamma.eta)) {
         step1$Gamma.eta[[g]] <- step1$Gamma.eta[[g]][perm, perm, drop = FALSE]
+        if (g <= length(step1$JAC)) {
+          step1$JAC[[g]] <- step1$JAC[[g]][perm, , drop = FALSE]
+        }
         if (g <= length(step1$Gamma.eta.rows) &&
             !is.null(step1$Gamma.eta.rows[[g]])) {
           step1$Gamma.eta.rows[[g]] <-
@@ -1131,12 +1144,28 @@ sam <- function(model = NULL,
       joint@vcov$vcov[step2$step2.free.idx, step2$step2.free.idx] <- vcov_1$VCOV
     }
 
+    # local: the intercepts and thresholds of the indicators, if they are not
+    # those of step 1 (bootstrap: already done)
+    if (!is.null(step2$int) && lavoptions$se != "bootstrap") {
+      joint@vcov$vcov <- lav_sam_int_vcov(
+        vcov = joint@vcov$vcov, fit = fit, joint = joint, step1 = step1,
+        step2 = step2, se = vcov_1$se, cov_21 = vcov_1$cov_21
+      )
+    }
+    step1$JACa <- step1$stat_gamma <- NULL # not needed anymore
+
     # Monte Carlo samples for defined parameter CIs (Preacher & Selig 2012)
     mc_coef <- NULL
     if (sum(pt_1$op == ":=") > 0L && lavoptions$se != "bootstrap" &&
       lav_model_vcov_se_mc_active(lavoptions)) {
+      vcov_mc <- joint@vcov$vcov
+      if (!is.null(step2$int)) {
+        vcov_mc <- lav_sam_int_vcov_mc(
+          vcov = vcov_mc, fit = fit, step1 = step1, step2 = step2
+        )
+      }
       mc_coef <- lav_model_vcov_mc(lavmodel = joint@Model,
-                                   vcov = joint@vcov$vcov,
+                                   vcov = vcov_mc,
                                    lavoptions = lavoptions)
       joint@internal$monte.carlo <- list(coef = mc_coef)
     }

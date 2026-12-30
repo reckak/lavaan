@@ -406,3 +406,317 @@ lav_sam_int_equal <- function(pts = NULL, int_idx = integer(0L),
   }
   pts
 }
+
+# the intercepts and thresholds of the full model, after step 2
+#
+# In the full model, the latent variables may have another origin than in step 1
+# (see the top of this file). This concerns the latent variables with a mean
+# that is a function of other variables (f ~ x), and those that depend on them.
+#
+# returns NULL if there is nothing to do, or if the full model is not able to
+# represent the means of the two steps (eg latent means that are restricted to
+# be equal in all groups); otherwise a list with the ingredients of
+# lav_sam_int_solve()
+#
+# - est: a value for every row of the parameter table of the full model, with
+#   the intercepts in the origin of step 1
+# - fixed: the value of the fixed intercepts in the full model
+lav_sam_int_setup <- function(fit = NULL, step1 = NULL, pt_1 = NULL,
+                              fit_pa = NULL) {
+  lavpta <- fit@pta
+  # latent product terms: the coefficients of the components depend on the
+  # origin of the latent variables; everything is in the origin of step 1
+  if (!fit@Model@meanstructure ||
+      length(unlist(lavpta$vnames$lv.interaction)) > 0L) {
+    return(NULL)
+  }
+  lv_mean <- lav_sam_lv_mean_implied(fit = fit, pt_1 = step1$PT,
+                                     mm_fit = step1$MM.FIT)
+  if (length(unlist(lv_mean)) == 0L) {
+    return(NULL)
+  }
+  class <- lav_sam_int_class(fit = fit, step1 = step1)
+  # (the same latent variables in the other groups, that may share the
+  #  intercepts of the indicators)
+  nblocks <- lavpta$nblocks
+  level <- (seq_len(nblocks) - 1L) %% lavpta$nlevels
+  lv_names <- lapply(seq_len(nblocks), function(b) {
+    intersect(names(class[[b]])[class[[b]] > 0L],
+              unlist(lv_mean[level == level[b]]))
+  })
+  if (length(unlist(lv_names)) == 0L) {
+    return(NULL)
+  }
+
+  # the intercepts of the structural part, in the origin of step 1
+  est <- pt_1$est
+  pt_block <- match(pt_1$block, lav_pt_block_values(pt_1))
+  pts <- fit_pa@ParTable
+  key <- function(pt) paste(pt$lhs, pt$op, pt$rhs, pt$block)
+  pts_idx <- match(key(pt_1), key(pts))
+  int_idx <- which(pt_1$op == "~1" & !is.na(pts_idx))
+  est[int_idx] <- pts$est[pts_idx[int_idx]]
+
+  # which of these intercepts depend on the shifts?
+  mm <- lav_sam_int_mm(fit = fit, est = est)
+  int_idx <- int_idx[vapply(int_idx, function(i) {
+    b <- pt_block[i]
+    lv <- pt_1$lhs[i]
+    lv %in% lv_names[[b]] ||
+      (lv %in% rownames(mm[[b]]$beta) &&
+       !lv %in% lavpta$vnames$lv.composite[[b]] &&
+       any(mm[[b]]$beta[lv, lv_names[[b]]] != 0))
+  }, logical(1L))]
+
+  out <- list(
+    est = est, fixed = pt_1$ustart, int_idx = int_idx, lv_names = lv_names,
+    pt_block = pt_block, con_jac = lav_sam_int_con_jac(fit = fit, est = est)
+  )
+  new <- lav_sam_int_solve(fit = fit, setup = out)
+  if (is.null(new)) {
+    return(NULL)
+  }
+  out$free <- new$free # the free parameters that change
+  out$new <- new$est
+  out
+}
+
+# solve the equations for the shifts, and for the intercepts and thresholds of
+# the full model; returns the latter as a vector with a value for every row of
+# the parameter table (est)
+lav_sam_int_solve <- function(fit = NULL, setup = NULL, est = setup$est,
+                              check = TRUE) {
+  pt_free <- fit@ParTable$free
+  mm <- lav_sam_int_mm(fit = fit, est = est)
+  eq <- lav_sam_int_equations(fit = fit, mm = mm, lv_names = setup$lv_names)
+  ns <- length(eq$s_name)
+
+  # the intercepts of the structural part: (I - B) s = new - old value, where
+  # the new value is fixed, or free: change + the old value of the first row
+  # with the same free number (the old values of equal intercepts may differ)
+  int_idx <- setup$int_idx
+  free <- union(eq$free, pt_free[int_idx][pt_free[int_idx] > 0L])
+  coef <- cbind(eq$coef,
+                matrix(0, nrow(eq$coef), length(free) - length(eq$free)))
+  add <- matrix(0, length(int_idx), ncol(coef))
+  rhs <- c(numeric(nrow(coef)), numeric(length(int_idx)))
+  for (i in seq_along(int_idx)) {
+    row <- int_idx[i]
+    b <- setup$pt_block[row]
+    lv <- fit@ParTable$lhs[row]
+    s_idx <- which(eq$s_block == b)
+    add[i, s_idx] <- (eq$s_name[s_idx] == lv) -
+      mm[[b]]$beta[lv, eq$s_name[s_idx]]
+    if (pt_free[row] > 0L) {
+      add[i, ns + match(pt_free[row], free)] <- -1
+      rhs[nrow(coef) + i] <- est[match(pt_free[row], pt_free)] - est[row]
+    } else {
+      rhs[nrow(coef) + i] <- setup$fixed[row] - est[row]
+    }
+  }
+  coef <- rbind(coef, add)
+  if (NROW(setup$con_jac) > 0L) {
+    con <- setup$con_jac[, free, drop = FALSE]
+    con_row <- which(rowSums(con != 0) > 0)
+    con <- con[con_row, , drop = FALSE]
+    x <- est[pt_free > 0L & !duplicated(pt_free)]
+    x[!is.finite(x)] <- 0
+    con_value <- fit@Model@ceq.function(x)
+    coef <- rbind(coef, cbind(matrix(0, nrow(con), ns), con))
+    rhs <- c(rhs, -1 * con_value[con_row])
+  }
+
+  # (scaled: the units of the variables may be very different)
+  size <- sqrt(rowSums(coef^2))
+  size[size == 0] <- 1
+  coef <- coef / size
+  rhs <- rhs / size
+  scale <- sqrt(colSums(coef^2))
+  tmp <- qr(t(t(coef) / scale), tol = 1e-07)
+  if (tmp$rank < ncol(coef)) {
+    return(NULL)
+  }
+  if (check && max(abs(qr.resid(tmp, rhs))) > 1e-04 * max(abs(rhs), 1e-04)) {
+    return(NULL)
+  }
+  change <- (qr.coef(tmp, rhs) / scale)[ns + seq_along(free)]
+
+  row <- which(pt_free %in% free)
+  est[row] <- est[match(pt_free[row], pt_free)] +
+    change[match(pt_free[row], free)]
+  fix_idx <- int_idx[pt_free[int_idx] == 0L]
+  est[fix_idx] <- setup$fixed[fix_idx]
+  list(est = est, free = free)
+}
+
+# the covariance matrix of the parameters (vcov, unconstrained numbering), with
+# the rows and columns of the intercepts and thresholds of lav_sam_int_setup():
+# they are functions of the step 1 and of the step 2 estimates
+#
+# - se = "twostep", "standard" or "naive": from the information matrix of the
+#   full model, given the covariance matrix of all the other parameters
+#   (including the covariances of the step 1 and step 2 estimates: cov_21)
+# - otherwise: from the influence of the sample statistics on all the estimates
+#   (step1$JAC, step1$JACa), and their covariance matrix (step1$stat_gamma)
+#
+# they are NA if the ingredients are not available
+lav_sam_int_vcov <- function(vcov = NULL, fit = NULL, joint = NULL,
+                             step1 = NULL, step2 = NULL, se = "local",
+                             cov_21 = NULL) {
+  setup <- step2$int
+  unco <- lav_sam_int_unco(vcov = vcov, fit = fit, step1 = step1)
+  idx <- which(unco %in% setup$free)
+  new <- tryCatch({
+    if (!se %in% c("twostep", "standard", "naive")) {
+      out <- lav_sam_int_cov_influence(fit = fit, step1 = step1, step2 = step2)
+      out[match(unco[idx], setup$free), unco, drop = FALSE]
+    } else {
+      lav_sam_int_cov_info(vcov = vcov, idx = idx, unco = unco, joint = joint,
+                           step1 = step1, step2 = step2, cov_21 = cov_21)
+    }
+  }, error = function(e) NULL)
+  if (is.null(new) || !all(is.finite(new))) {
+    new <- matrix(as.numeric(NA), length(idx), ncol(vcov))
+  }
+  vcov[idx, ] <- new
+  vcov[, idx] <- t(new)
+  vcov
+}
+
+# the free parameter that belongs to each row of vcov (unconstrained numbering)
+lav_sam_int_unco <- function(vcov = NULL, fit = NULL, step1 = NULL) {
+  fit@ParTable$free[match(seq_len(nrow(vcov)), step1$PT.free)]
+}
+
+# for Monte Carlo samples: in the joint vcov, the covariances of the step 1 and
+# step 2 estimates are zero. With the covariances of the intercepts with both,
+# it is not positive definite: use zeros for the step 1 estimates here too
+lav_sam_int_vcov_mc <- function(vcov = NULL, fit = NULL, step1 = NULL,
+                                step2 = NULL) {
+  unco <- lav_sam_int_unco(vcov = vcov, fit = fit, step1 = step1)
+  idx <- which(unco %in% step2$int$free)
+  rest <- setdiff(step1$step1.free.idx, idx)
+  vcov[idx, rest] <- vcov[rest, idx] <- 0
+  vcov
+}
+
+# robust version: the covariances of the intercepts and thresholds (rows) with
+# all the free parameters (columns)
+lav_sam_int_cov_influence <- function(fit = NULL, step1 = NULL, step2 = NULL) {
+  setup <- step2$int
+  pt_free <- fit@ParTable$free
+  jac <- step1$JAC
+  if (is.null(jac) || is.null(step1$JACa)) {
+    lav_msg_stop(gettext("the influence of step 1 is not available"))
+  }
+
+  # d(estimates) / d(sample statistics); the columns are the statistics of all
+  # the groups
+  if (fit@Data@nlevels > 1L) {
+    stat_n <- ncol(jac[[1L]])
+    jac <- do.call(rbind, jac)
+  } else {
+    stat_n <- vapply(jac, ncol, integer(1L))
+    jac <- if (isTRUE(step1$caseB)) {
+      attr(jac, "jac.full")
+    } else {
+      lav_mat_bdiag(unclass(jac))
+    }
+  }
+  infl <- matrix(0, length(pt_free), ncol(jac)) # rows of the parameter table
+  infl[attr(step1$JACa, "pt.idx"), ] <- step1$JACa
+  tmp <- lav_sam_step2_bread(step2$FIT.PA)
+  pa <- tmp$e_inv %*% t(tmp$wd * tmp$dn) %*% jac / tmp$ntotal
+  pts <- step2$FIT.PA@ParTable
+  pts_free <- pts$free
+  if (step2$FIT.PA@Model@ceq.simple.only) {
+    pts_free[pts_free > 0L] <- seq_len(sum(pts_free > 0L))
+  }
+  key <- function(pt) paste(pt$lhs, pt$op, pt$rhs, pt$block)
+  row <- match(key(pts), key(step2$PT))
+  ok <- which(pts_free > 0L & !is.na(row))
+  infl[row[ok], ] <- pa[pts_free[ok], , drop = FALSE]
+  # all the rows of a parameter that is equal in several groups
+  first <- function(free) {
+    i <- which(pt_free == free)
+    i[c(which(rowSums(abs(infl[i, , drop = FALSE])) > 0), 1L)[1L]]
+  }
+  infl_free <- infl[vapply(seq_len(max(pt_free)), first, integer(1L)), ,
+                    drop = FALSE]
+
+  # d(new intercepts) / d(estimates)
+  new_row <- match(setup$free, pt_free)
+  solve_at <- function(row, h) {
+    est <- setup$est
+    est[row] <- est[row] + h
+    lav_sam_int_solve(fit = fit, setup = setup, est = est,
+                      check = FALSE)$est[new_row]
+  }
+  op <- fit@ParTable$op
+  used <- c(pt_free[op %in% c("=~", "~")], setup$free)
+  used <- setdiff(used, c(0L, pt_free[setup$int_idx]))
+  used <- used[rowSums(abs(infl_free[used, , drop = FALSE])) > 0]
+  inputs <- c(lapply(used, function(i) which(pt_free == i)),
+              as.list(setup$int_idx))
+  infl_new <- matrix(0, length(new_row), ncol(infl))
+  for (row in inputs) {
+    h <- 1e-05 * max(abs(setup$est[row[1L]]), 1e-03)
+    d <- (solve_at(row, h) - solve_at(row, -h)) / (2 * h)
+    this <- if (!row[1L] %in% setup$int_idx) {
+      infl_free[pt_free[row[1L]], ]
+    } else {
+      infl[row, ]
+    }
+    infl_new <- infl_new + tcrossprod(d, this)
+  }
+  infl_free[setup$free, ] <- infl_new
+
+  # the covariance matrix of the sample statistics, per group
+  out <- 0
+  offset <- c(0L, cumsum(stat_n))
+  for (g in seq_along(stat_n)) {
+    infl_g <- infl_free[, offset[g] + seq_len(stat_n[g]), drop = FALSE]
+    gamma_g <- if (is.null(step1$stat_gamma)) {
+      unclass(lav_sam_gamma_eta_g(fit = fit, jac_g = infl_g, g = g))
+    } else {
+      infl_g %*% step1$stat_gamma[[g]] %*% t(infl_g)
+    }
+    out <- out + gamma_g / fit@SampleStats@nobs[[g]]
+  }
+  out[setup$free, , drop = FALSE]
+}
+
+# model-based version: the intercepts and thresholds (rows of vcov: idx) are
+# estimated given all the other parameters
+lav_sam_int_cov_info <- function(vcov = NULL, idx = NULL, unco = NULL,
+                                 joint = NULL, step1 = NULL, step2 = NULL,
+                                 cov_21 = NULL) {
+  setup <- step2$int
+  if (!is.null(cov_21)) {
+    vcov[step2$step2.free.idx, step1$step1.free.idx] <- cov_21
+    vcov[step1$step1.free.idx, step2$step2.free.idx] <- t(cov_21)
+  }
+  n <- if (joint@Data@nlevels > 1L) {
+    sum(vapply(joint@Data@Lp, function(x) x$nclusters[[2L]], numeric(1L)))
+  } else {
+    nobs(joint)
+  }
+  info <- lavInspect(joint, "information")
+  rest <- seq_len(nrow(vcov))[-idx]
+  # equality constraints
+  basis <- outer(unco[idx], setup$free, "==") + 0
+  if (NROW(setup$con_jac) > 0L) {
+    con <- setup$con_jac[, setup$free, drop = FALSE]
+    con <- con[rowSums(con != 0) > 0, , drop = FALSE]
+    if (nrow(con) > 0L) {
+      basis <- basis %*% lav_mat_ortho_complement(t(con))
+    }
+  }
+  inv <- basis %*% solve(t(basis) %*% info[idx, idx, drop = FALSE] %*% basis,
+                         t(basis))
+  slope <- -1 * inv %*% info[idx, rest, drop = FALSE]
+  out <- matrix(0, length(idx), ncol(vcov))
+  out[, rest] <- slope %*% vcov[rest, rest, drop = FALSE]
+  out[, idx] <- inv / n + out[, rest, drop = FALSE] %*% t(slope)
+  out
+}
