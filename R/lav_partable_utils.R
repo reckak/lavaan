@@ -171,21 +171,27 @@ lav_pt_ndat <- function(partable) {
         # all zero
         pstar <- pstar - nvar
 
-        # the variables at the other level(s) of the same group
-        ov_names_other <- unlist(lav_pt_vnames(partable, "ov",
-          block = b + seq_len(nlevels - 1L)
-        ))
+        # the other blocks (levels) of the same group; not the blocks of
+        # the other groups: there, a within-only variable is part of the
+        # within block too
+        other_blocks <- b + seq_len(nlevels - 1L)
 
         # except within-only 'y'
         ov_names_y <- lav_pt_vnames(partable, "ov.nox", block = b)
-        ov_names_y <- ov_names_y[!ov_names_y %in% ov_names_other]
+        ov_names_y2 <- unlist(lav_pt_vnames(partable, "ov",
+          block = other_blocks
+        ))
+        ov_names_y <- ov_names_y[!ov_names_y %in% ov_names_y2]
         if (length(ov_names_y) > 0L) {
           pstar <- pstar + length(ov_names_y)
         }
 
         # except within-only 'x' (unless fixed.x)
         ov_names_x <- lav_pt_vnames(partable, "ov.x", block = b)
-        ov_names_x <- ov_names_x[!ov_names_x %in% ov_names_other]
+        ov_names_x2 <- unlist(lav_pt_vnames(partable, "ov",
+          block = other_blocks
+        ))
+        ov_names_x <- ov_names_x[!ov_names_x %in% ov_names_x2]
         if (!fixed_x && length(ov_names_x) > 0L) {
           pstar <- pstar + length(ov_names_x)
         }

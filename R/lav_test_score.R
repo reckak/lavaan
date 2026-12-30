@@ -186,6 +186,33 @@ lav_test_score_mml_ok <- function(information = NULL, r1 = NULL) {
   min(value) > -1e-06
 }
 
+# single-level data: the sample size n, and the scaling factor for the
+# (unit) score, so that n * t(score) %*% J %*% score is on the same scale as
+# the chi-square test statistic and the vcov (github issue #676):
+# - n is N (normal likelihood) or N - G (wishart likelihood, and the
+#   least-squares estimators), see lav_inspect_ntotal()
+# - for the least-squares estimators, the factor (n_g - 1)/N is already part
+#   of the gradient (see group_w in lav_model_grad()), while the information
+#   uses (n_g - 1)/(N - G); the factor N/(N - G) corrects for this
+# - categorical data and mimic = "Mplus": always N
+lav_test_score_n <- function(object) {
+  ntotal <- object@SampleStats@ntotal
+  n <- lav_inspect_ntotal(object)
+  estimator <- object@Model@estimator
+
+  score_scale <- 1
+  nminus1_flag <- estimator %in% c("GLS", "WLS", "DWLS", "ULS") ||
+    (estimator == "DLS" &&
+      isTRUE(object@Model@estimator.args$dls_ftimes_nminus1))
+  # (no group weights in the gradient if missing.flag, see lav_inspect_grad())
+  if (nminus1_flag && !object@SampleStats@missing.flag &&
+      !lav_samp_mplus_cat(object@SampleStats)) {
+    score_scale <- ntotal / n
+  }
+
+  list(n = n, score_scale = score_scale)
+}
+
 lavTestScore <- function(object, add = NULL, release = NULL,       # nolint
                          univariate = TRUE, cumulative = FALSE,
                          epc = FALSE, standardized = epc, cov_std = epc,
@@ -421,10 +448,9 @@ lavTestScore <- function(object, add = NULL, release = NULL,       # nolint
   }
 
   if (object@Data@nlevels == 1L) {
-    n <- object@SampleStats@ntotal
-    if (lavoptions$mimic == "EQS") {
-      n <- n - 1
-    }
+    tmp <- lav_test_score_n(object)
+    n <- tmp$n
+    score <- score * tmp$score_scale
   } else {
     # total number of clusters (over groups)
     n <- 0

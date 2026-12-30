@@ -113,6 +113,173 @@ lav_gamma_used <- function(lavobject = NULL,
   out
 }
 
+# wishart likelihood: the sample covariance matrix (and hence the
+# model-implied one, and the weight matrix) is the 'N-1' version, while Gamma
+# and the first-order information are computed from the raw data, with divisor
+# N. To get both on the same scale, we multiply the deviations from the
+# (weighted) mean by sqrt(N/(N-1)): the 'N' version of the covariance matrix
+# of the new data is the 'N-1' version of the original data (the means do not
+# change). The scaling factors of the robust test statistics are then
+# identical for the normal and the wishart likelihood.
+#
+# but not if mimic = "EQS" (or "LISREL"): these programs do combine the N-1
+# version of the covariance matrix with the N version of Gamma, and we want
+# to reproduce their robust test statistics and standard errors; the casewise
+# scores (gradient = TRUE) are always rescaled, as they must sum to zero
+#
+# the data are returned unchanged for all other settings
+# (see lav_samp_group_nobs() below for the weights of the groups)
+lav_samp_wishart_y <- function(y = NULL, lavoptions = NULL, wt = NULL,
+                               gradient = FALSE) {
+  if (!gradient && any(lavoptions$mimic == c("EQS", "LISREL"))) {
+    return(y)
+  }
+  # (estimator = "none": the joint model assembled by sam())
+  if (is.null(y) || !(isTRUE(lavoptions$estimator %in% c("ML", "none")) &&
+    isTRUE(lavoptions$likelihood == "wishart")) ||
+    isTRUE(lavoptions$sample.cov.rescale) ||
+    isTRUE(lavoptions$sample.cov.robust)) {
+    return(y)
+  }
+  y <- as.matrix(y)
+  if (is.null(wt)) {
+    n <- nrow(y)
+    center <- colMeans(y, na.rm = TRUE)
+  } else {
+    n <- sum(wt)
+    center <- colSums(y * wt, na.rm = TRUE) / colSums((!is.na(y)) * wt)
+  }
+  center <- rep(center, each = nrow(y))
+  center + sqrt(n / (n - 1)) * (y - center)
+}
+
+# the (effective) sample size per group, as used for the group weights
+#
+# - ML with the normal likelihood: n_g
+# - ML with the wishart likelihood (single-level), and the least-squares
+#   estimators: the chi-square test statistic is sum_g (n_g - 1) F_g, and the
+#   weight of a group is therefore (n_g - 1)/(N - G) and not n_g/N; the two are
+#   identical for a single group, and if all the groups have the same size
+#   (EQS also uses n_g - 1, and so does Mplus for GLS)
+# - mimic = "Mplus" and categorical data (WLS, WLSMV, ...): n_g (and N instead
+#   of N - G), see lav_samp_mplus_cat_flag()
+#
+# many functions only have access to lavsamplestats; the flags are therefore
+# attributes ("nminus1" and "mplus_cat") of the group.w slot
+#
+# note: for the least-squares estimators, the factor (n_g - 1)/n_g is already
+# part of the objective function of each group, and the gradient uses
+# (n_g - 1)/N
+lav_samp_group_nobs <- function(lavsamplestats = NULL) {
+  nobs <- unlist(lavsamplestats@nobs)
+  if (isTRUE(attr(lavsamplestats@group.w, "nminus1"))) {
+    nobs <- nobs - 1
+  }
+  nobs
+}
+
+# the group weights: n_g/N, or (n_g - 1)/(N - G)
+lav_samp_group_w <- function(lavsamplestats = NULL) {
+  nobs <- lav_samp_group_nobs(lavsamplestats)
+  nobs / sum(nobs)
+}
+
+# set the flags (as attributes of the group weights)
+lav_samp_group_w_flags <- function(group_w = NULL, lavoptions = NULL,
+                                   ngroups = 1L) {
+  if (lav_samp_mplus_cat_flag(lavoptions)) {
+    attr(group_w, "mplus_cat") <- TRUE
+  } else if (lav_samp_nminus1_flag(lavoptions, ngroups = ngroups)) {
+    attr(group_w, "nminus1") <- TRUE
+  }
+  group_w
+}
+
+# single-level categorical data + mimic = "Mplus": Mplus always uses n_g and N
+# for (D)WLS and ULS, never n_g - 1 or N - G; for ULS, all the groups have the
+# same weight (see lav_samp_mplus_uls_w())
+lav_samp_mplus_cat_flag <- function(lavoptions = NULL) {
+  isTRUE(lavoptions$mimic == "Mplus") &&
+    isTRUE(lavoptions$.categorical) &&
+    !isTRUE(lavoptions$.multilevel) &&
+    isTRUE(lavoptions$estimator %in% c("WLS", "DWLS", "ULS")) &&
+    !isTRUE(lavoptions$group.w.free)
+}
+
+lav_samp_mplus_cat <- function(lavsamplestats = NULL) {
+  isTRUE(attr(lavsamplestats@group.w, "mplus_cat"))
+}
+
+# mimic = "Mplus", categorical data and ULS: Mplus minimizes the unweighted sum
+# of the group-specific objective functions; as lavaan uses the weights n_g/N,
+# the (unit) weight matrix of group g is multiplied by (N/G)/n_g
+lav_samp_mplus_uls_w <- function(wls_vd = NULL, nobs = NULL,
+                                 lavoptions = NULL) {
+  if (length(nobs) > 1L && lav_samp_mplus_cat_flag(lavoptions) &&
+      lavoptions$estimator == "ULS") {
+    w <- mean(unlist(nobs)) / unlist(nobs)
+    for (g in seq_along(wls_vd)) {
+      wls_vd[[g]] <- w[g] * wls_vd[[g]]
+    }
+  }
+  wls_vd
+}
+
+# the ratio of the two versions of the group weights, or NULL if they are the
+# same; casewise contributions to the gradient must be multiplied by this
+# ratio, casewise contributions to the 'meat' of a sandwich by its square root
+lav_samp_group_w_ratio <- function(lavsamplestats = NULL) {
+  if (!isTRUE(attr(lavsamplestats@group.w, "nminus1"))) {
+    return(NULL)
+  }
+  lav_samp_group_w(lavsamplestats) /
+    (unlist(lavsamplestats@nobs) / lavsamplestats@ntotal)
+}
+
+# the loglikelihood of the data needs the sample covariance matrix with
+# divisor n_g; if the sample statistics use divisor n_g - 1 (the wishart
+# likelihood, or raw data and sample.cov.rescale = FALSE), the sample
+# covariance matrix must be multiplied by the factor (n_g - 1)/n_g
+#
+# returns one factor per group; this is 1 if the divisor is already n_g, and
+# if the divisor is not known (sample moments provided by the user, together
+# with the normal likelihood and sample.cov.rescale = FALSE)
+lav_samp_logl_factor <- function(lavdata = NULL, lavsamplestats = NULL,
+                                 lavoptions = NULL) {
+  nobs <- unlist(lavsamplestats@nobs)
+  nminus1_flag <- isTRUE(lavoptions$estimator == "ML") &&
+    isFALSE(lavoptions$sample.cov.rescale) &&
+    (isTRUE(lavoptions$likelihood == "wishart") ||
+      isTRUE(lavdata@data.type == "full")) &&
+    # no (n_g - 1) version: two-level data, moments based on EM, the robust
+    # covariance matrix, and correlation matrices (but with .correlation.ml,
+    # the covariance matrix is analyzed)
+    lavdata@nlevels == 1L &&
+    !lavsamplestats@missing.flag &&
+    !any(lavdata@missing == c("two.stage", "robust.two.stage")) &&
+    !isTRUE(lavoptions$sample.cov.robust) &&
+    (is.null(lavoptions$correlation) || isFALSE(lavoptions$correlation) ||
+      isTRUE(lavoptions$.correlation.ml))
+  if (nminus1_flag) {
+    (nobs - 1) / nobs
+  } else {
+    rep(1, length(nobs))
+  }
+}
+
+# do we need n_g - 1 for the group weights?
+lav_samp_nminus1_flag <- function(lavoptions = NULL, ngroups = 1L) {
+  if (ngroups == 1L || isTRUE(lavoptions$group.w.free)) {
+    return(FALSE)
+  }
+  # note: the structural model of sam() can be an ML fit that inherited
+  # likelihood = "default" from a least-squares estimator; its vcov is divided
+  # by N - G (see lav_model_vcov_n())
+  isTRUE(lavoptions$estimator %in% c("GLS", "WLS", "DWLS", "ULS", "DLS")) ||
+    (isTRUE(lavoptions$estimator == "ML") &&
+      isTRUE(lavoptions$likelihood %in% c("wishart", "default")))
+}
+
 # the ADF 'meat': crossproduct of the (centered) casewise moment
 # contributions zc, divided by n; when cluster_idx is given, the
 # contributions are aggregated within clusters first (the G/(G-1)
@@ -450,6 +617,9 @@ lav_object_gamma <- function(lavobject = NULL,
       } else {
         y <- lavdata@X[[g]]
       }
+      # wishart likelihood: use the scale of the sample covariance matrix
+      y <- lav_samp_wishart_y(y, lavoptions = lavoptions,
+                              wt = lavdata@weights[[g]])
       if (length(lavdata@cluster) > 0L) {
         cluster_idx <- lavdata@Lp[[g]]$cluster.idx[[2]]
       } else {
