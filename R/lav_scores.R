@@ -528,8 +528,8 @@ lav_sc_wls <- function(ntab = 0L,
                        lavmodel = NULL,
                        lavoptions = NULL) {
   # internal function
-  do_dummy_single_var <- function(x_1, lv, ntot, num) {
-    xd <- matrix(NA, nrow = ntot, ncol = lv[num] - 1)
+  do_dummy_single_var <- function(x_1, lv, num) {
+    xd <- matrix(NA, nrow = nrow(x_1), ncol = lv[num] - 1)
     x <- x_1[, num]
     minx <- min(x)
     categ <- minx - 1
@@ -549,12 +549,11 @@ lav_sc_wls <- function(ntab = 0L,
   # Delta matrix
   delta <- lav_model_delta(lavmodel = lavmodel)
 
-  # shortcuts
-  lv <- lavdata@ov[["nlev"]]
-
   for (g in 1:lavsamplestats@ngroups) {
     nvar <- ncol(lavsamplestats@cov[[g]])
     x_1 <- lavdata@X[[g]]
+    # number of categories (the order of the variables: as in this group)
+    lv <- lavdata@ov$nlev[match(lavdata@ov.names[[g]], lavdata@ov$name)]
 
     # convert categorical data to dummy variables
     # FIXME: skip continuous variables
@@ -562,7 +561,7 @@ lav_sc_wls <- function(ntab = 0L,
       cbind,
       lapply(
         1:nvar,
-        function(i) do_dummy_single_var(x_1, lv, ntot, i)
+        function(i) do_dummy_single_var(x_1, lv, i)
       )
     )
 
