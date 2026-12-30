@@ -554,6 +554,19 @@ for (information in c("default", "expected")) {
             all(se[2:4] < 1e-5), all(abs(c(res$mean.z, res$cov.z)) < 10))
 }
 
+# a residual of zero stays zero, and the z values do not depend on the units
+z_values <- function(units) {
+  data <- Used
+  data[items] <- data[items] * units
+  fit <- quiet(cfa(model, data, missing = "ml"))
+  res <- lavResiduals(fit, type = "raw")
+  norm <- lavResiduals(fit, type = "normalized", se = FALSE, zstat = FALSE)
+  c(res$mean.z, res$cov.z, norm$mean, norm$cov)
+}
+Used$y1[1:40] <- NA
+Used$y2 <- ifelse(is.na(Used$y2), 0, Used$y2)
+near(z_values(1000), z_values(1), 0.02)
+
 ## messages: all the parts are shown ---------------------------------------
 
 message_of <- function(expr) {
