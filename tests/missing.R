@@ -163,6 +163,47 @@ near(fitMeasures(fits[[1]], measures), fitMeasures(fits[[2]], measures), 1e-3)
 fits <- lapply(two_data, two, se = "none", baseline = FALSE)
 near(modindices(fits[[1]])$mi, modindices(fits[[2]])$mi, 0.01)
 
+## sampling weights of zero ------------------------------------------------
+
+# all the cases with the same missing pattern have a weight of zero: the same
+# results as after deleting the cases with a weight of zero
+Zero <- Used
+pattern <- apply(is.na(Zero[items]), 1L, paste, collapse = "")
+Zero$w0 <- Zero$w
+Zero$w0[pattern == names(which.max(table(pattern[is.na(Zero$y1)])))] <- 0
+stopifnot(sum(Zero$w0 == 0) > 5)
+zero <- function(model, data, ..., missing = "ml") {
+  fits <- lapply(list(data, data[data$w0 > 0, ]), function(d) {
+    quiet(sem(model, d, missing = missing, sampling.weights = "w0",
+              sampling.weights.normalization = "none", ...))
+  })
+  same(fits[[1]], fits[[2]])
+  invisible(fits)
+}
+fits <- zero(model, Zero)
+# (these cases have scores: those of new cases)
+near(lavPredict(fits[[1]])[Zero$w0 == 0, ],
+     lavPredict(fits[[2]], newdata = Zero[Zero$w0 == 0, ]), 1e-4)
+zero(model, Zero, group = "g")
+zero(model, Zero, cluster = "cl")
+zero(model, Zero, missing = "robust.two.stage")
+zero(paste(model, "\n f ~ x"), Zero)
+zero(paste(model, "\n f ~ x"), Zero, conditional.x = TRUE)
+# all the patterns but one (complete data), and all the complete cases
+Zero$w0 <- Zero$w * complete.cases(Zero[items])
+zero(model, Zero)
+Zero$w0 <- Zero$w * !complete.cases(Zero[items])
+zero(model, Zero, se = "standard", test = "standard")
+# y1 and y2 are only observed together if the weight is zero
+Zero <- Used
+Zero$y1[1:110] <- NA
+Zero$y2[121:nrow(Zero)] <- NA
+Zero <- Zero[rowSums(!is.na(Zero[items])) > 0, ]
+Zero$w0 <- ifelse(is.na(Zero$y1) | is.na(Zero$y2), Zero$w, 0)
+stopifnot(sum(Zero$w0 == 0) > 5)
+zero(model, Zero)
+zero(paste(model, "\n f ~ x"), Zero, conditional.x = TRUE)
+
 ## zero coverage: variables that are never observed together ---------------
 
 # the largest loglikelihood of a normal distribution without restrictions, by
