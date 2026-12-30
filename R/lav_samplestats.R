@@ -232,6 +232,21 @@ lav_samp_from_data <- function(lavdata = NULL,        # nolint start
     }
   }
 
+  # two-stage missing data: the (saturated) estimates of the EM algorithm are
+  # the data of the second stage. If two variables are never observed together,
+  # their covariance stays at an arbitrary value, and the second stage can not
+  # know this
+  if (any(missing == c("two.stage", "robust.two.stage")) && nlevels == 1L &&
+      lav_data_zero_coverage(lavdata)) {
+    lav_msg_warn(gettextf(
+      "some variables are never observed together (zero coverage), and their
+       covariances are not identified; missing = %1$s uses arbitrary values of
+       these covariances as if they were data: the estimates, standard errors
+       and test statistics can not be trusted. Use missing = %2$s with
+       estimator = %3$s instead.",
+      dQuote(missing), dQuote("ml"), dQuote("ML")))
+  }
+
   # sample.cov.robust cannot be used if sampling weights are used
   if (lavoptions$sample.cov.robust) {
     if (!is.null(wt[[1]])) {
@@ -1230,6 +1245,9 @@ lav_samp_from_data <- function(lavdata = NULL,        # nolint start
           nacov[[g]] <- lav_mvn_mi_h1_omega_sw(
             y = x[[g]], mp = mp[[g]],
             yp = missing_1[[g]], wt = wt[[g]],
+            cluster_idx = if (length(lavdata@cluster) > 0L) {
+              lavdata@Lp[[g]]$cluster.idx[[2]]
+            },
             mu = mu_g, sigma_1 = sigma_g, x_idx = x_idx_g,
             information = "observed"
           )
@@ -2706,7 +2724,9 @@ lav_samp_mi_patterns <- function(
 
     # more than one case
     if (mp$freq[p] > 1L) {
-      if (!is.null(wt)) {
+      # (if all the weights are zero, freq is zero, and the moments do not
+      # matter; but they must be finite)
+      if (!is.null(wt) && any(wt[mp$case.idx[[p]]] > 0)) {
         out <- stats::cov.wt(raw_1,
           wt = wt[mp$case.idx[[p]]],
           method = "ML"

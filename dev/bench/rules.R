@@ -822,6 +822,89 @@ rule_update <- function(model, data, add) {
                          chisq(cfa(paste(model, "\n", add), d))), 1e-3))
 }
 
+# cases with a sampling weight of zero (all the cases without y1, so that whole
+# missing patterns have no weight) are ignored: as after deleting them
+rule_zero_weights <- function(model, data, ..., tolerance = 1e-4) {
+  d <- bench_data(data)
+  d$wt <- ifelse(is.na(d$y1), 0, 0.5 + seq_len(nrow(d)) %% 3)
+  fit <- function(d) {
+    quiet_fit(model, d, sampling.weights = "wt",
+              sampling.weights.normalization = "none", ...)
+  }
+  a <- fit(d)
+  b <- fit(d[d$wt > 0, ])
+  list(
+    estimates = check(apart(estimates(a), estimates(b)), tolerance),
+    `standard errors` = check(apart(estimates(a, "se"), estimates(b, "se")),
+                              tolerance),
+    tests = check(apart(all_tests(a), all_tests(b)), 1e-3))
+}
+
+# every row twice, as clusters of two identical rows: the standard errors (also
+# those of the residuals) are those of the single rows, apart from the factor
+# G / (G - 1) of the clusters and the N - 1 of the least-squares estimators
+rule_clusters <- function(model, data, ..., tolerance = 1e-3) {
+  d <- bench_data(data)
+  d$row <- seq_len(nrow(d))
+  a <- quiet_fit(model, d, ...)
+  b <- quiet_fit(model, d[rep(d$row, each = 2), ], cluster = "row", ...)
+  n <- nrow(d)
+  factor <- sqrt(n / (n - 1))
+  if (a@Model@estimator != "ML") {
+    factor <- factor * sqrt(2 * (n - 1) / (2 * n - 1))
+  }
+  residual_se <- function(fit) {
+    r <- lavResiduals(fit, type = "raw", se = TRUE)
+    c(r$mean.se, r$cov.se)
+  }
+  out <- list(
+    estimates = check(apart(estimates(a), estimates(b)), tolerance),
+    `standard errors` = check(apart(estimates(a, "se") * factor,
+                                    estimates(b, "se")), tolerance))
+  # (not available for estimator ML and missing = "robust.two.stage")
+  if (lavInspect(a, "options")$se != "robust.two.stage") {
+    out$residuals <- check(max(abs(residual_se(b) - residual_se(a))), 0.01)
+  }
+  out
+}
+
+# lavScores(): the columns add up to zero, also for some of the groups; the
+# rows are the cases of these groups, and those of a separate model
+rule_casewise <- function(model, data, ..., group = NULL, labels = NULL) {
+  d <- bench_data(data)
+  fit <- quiet_fit(model, d, group = group, group.label = labels, ...)
+  scores <- lavScores(fit, remove_empty_cases = FALSE)
+  out <- list(`sum of the scores` = check(colSums(scores, na.rm = TRUE), 0.05))
+  if (!is.null(group)) {
+    last <- labels[length(labels)]
+    selected <- d[d[[group]] %in% labels, ]
+    single <- quiet_fit(model, d[d[[group]] == last, ], meanstructure = TRUE,
+                        ...)
+    single <- lavScores(single, remove_empty_cases = FALSE)
+    k <- ncol(single)
+    out$rows <- check(nrow(scores) - nrow(selected), 0)
+    own <- scores[selected[[group]] == last, ncol(scores) - k + seq_len(k)]
+    out$`separate model` <- check(c(anyNA(own) - anyNA(single),
+                                     (own - single)[!is.na(single)]), 1e-3)
+  }
+  out
+}
+
+# std.ov = TRUE: the same as standardizing the items (not the covariates)
+rule_std_ov <- function(model, data, items, ..., group = NULL) {
+  d <- hand <- bench_data(data)
+  g <- if (is.null(group)) rep(1, nrow(d)) else d[[group]]
+  for (v in items) {
+    hand[[v]] <- stats::ave(d[[v]], g, FUN = function(x) c(scale(x)))
+  }
+  a <- quiet_fit(model, d, std.ov = TRUE, group = group, ...)
+  b <- quiet_fit(model, hand, group = group, ...)
+  list(estimates = check(apart(estimates(a), estimates(b)), 1e-4),
+       `log-likelihood` = check(logLik(a) - logLik(b), 1e-3),
+       tests = check(apart(all_tests(a), all_tests(b)), 1e-3))
+}
+
+
 rule_cases <- function() {
   one <- one_level_models()
   u <- one_level_models("u")
@@ -936,6 +1019,36 @@ rule_cases <- function() {
   add("empty.two", FALSE, "rule_empty", two[["two"]], "two_missing",
       y4, missing = "ml", sampling.weights = "wt",
       cluster = "id", se = "none", baseline = FALSE, tolerance = 1e-3)
+  # weights of zero
+  add("zero.FIML", TRUE, "rule_zero_weights", f4, "one_missing",
+      missing = "ml")
+  add("zero.FIML.x", FALSE, "rule_zero_weights", paste(f4, "\n f ~ x"),
+      "one_missing", missing = "ml", conditional.x = TRUE)
+  add("zero.cluster", FALSE, "rule_zero_weights", f4, "one_missing",
+      missing = "ml", cluster = "id")
+  add("zero.two.stage", FALSE, "rule_zero_weights", f4, "one_missing",
+      missing = "robust.two.stage", estimator = "GLS")
+  # clusters of identical rows
+  add("clusters.FIML", TRUE, "rule_clusters", f4, "one_missing",
+      missing = "ml", sampling.weights = "w")
+  add("clusters.FIMLR", FALSE, "rule_clusters", f4, "one_missing",
+      missing = "ml", estimator = "MLR")
+  for (e in c("ML", "GLS", "WLS", "ULS")) {
+    add(paste0("clusters.two.stage.", e), FALSE, "rule_clusters", f4,
+        "one_missing", missing = "robust.two.stage", estimator = e)
+  }
+  # casewise scores
+  add("casewise.FIML", FALSE, "rule_casewise", f4, "one_missing",
+      missing = "ml", group = "g", labels = "b")
+  add("casewise.ML", TRUE, "rule_casewise", f4, "one", group = "g",
+      labels = c("b", "a"))
+  add("casewise.WLS", FALSE, "rule_casewise", u[["cfa1"]], "one", group = "g",
+      labels = c("a", "b"), estimator = "WLS", ordered = paste0("u", 1:3))
+  # std.ov
+  add("std.ov.ML", FALSE, "rule_std_ov", one[["mimic"]], "one",
+      paste0("y", 1:9))
+  add("std.ov.groups", FALSE, "rule_std_ov", paste(f4, "\n f ~ x"),
+      "one", y4, group = "g")
   # tests
   add("origin.PML", FALSE, "rule_origin", u[["direct1"]], "one",
       c("x", "z"), estimator = "PML", ordered = paste0("u", 1:3),

@@ -320,8 +320,8 @@ lav_mvreg_mi_dlogl_drescov_samp <- function(yp = NULL,
 
     kern <- lav_mvreg_mi_pat_kernel(yp_1 = yp[[p]], beta_1 = beta_1)
     dres_cov[var_idx, var_idx] <- (dres_cov[var_idx, var_idx]
-      - (pat_freq / 2) * (sigma_inv -
-        (sigma_inv %*% (kern$w_tilde / pat_freq) %*% sigma_inv)))
+      - (pat_freq * sigma_inv -
+        (sigma_inv %*% kern$w_tilde %*% sigma_inv)) / 2)
   }
 
   dres_cov
@@ -549,12 +549,13 @@ lav_mvreg_mi_info_sum <- function(yp = NULL,
         mm[i, ] <- m_p
 
         # sigma-sigma block
+        # (pat_freq may be zero: sampling weights)
         t_inv <- matrix(0, p_1, p_1)
         t_inv[var_idx, var_idx] <- sigma_inv_1 %*%
-          (2 * (kern$w_tilde / pat_freq) -
-            res_cov[var_idx, var_idx, drop = FALSE]) %*%
+          (2 * kern$w_tilde -
+            pat_freq * res_cov[var_idx, var_idx, drop = FALSE]) %*%
           sigma_inv_1
-        tt[i, ] <- pat_freq * t_inv
+        tt[i, ] <- t_inv
       } else {
         tt[i, ] <- pat_freq * s_inv
       }
