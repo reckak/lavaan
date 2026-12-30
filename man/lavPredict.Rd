@@ -293,11 +293,13 @@ the original data (or the data provided
 in the newdata argument) is appended to the factor scores.}
 \item{assemble}{Logical. If TRUE,
 the separate groups are reassembled into a single data.frame
-with a group column, having the same dimensions as the original (or
-newdata) dataset. For two-level models and \code{level = 2}, the result is a
-single data.frame (also if there is only one group) with one row per cluster, in
-the order of the groups and the clusters (within each group, the order in which
-the clusters appear in the data); the last columns are the group variable (if
+with a group column, having the same number of rows as the original
+(or newdata) dataset; the rows of deleted cases, and of groups that were not
+selected (\code{group.label}), are \code{NA}. For two-level models and
+\code{level = 2}, the result is a single data.frame (also if there is
+only one group) with one row per cluster, in the order of the groups
+and the clusters (within each group, the order in which the clusters appear in
+the data); the last columns are the group variable (if
 there are multiple groups) and the cluster variable.}
 \item{level}{Integer. Only used in a multilevel SEM.
 If \code{level = 1}, only factor scores for latent variable

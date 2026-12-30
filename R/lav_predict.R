@@ -938,32 +938,9 @@ lav_predict_internal <- function(lavmodel = NULL,
     if (!is.null(newdata)) {
       lavdata <- new_data
     }
-    data_1 <- matrix(as.numeric(NA),
-      nrow = sum(unlist(lavdata@norig)),
-      ncol = ncol(out[[1L]])
-    ) # assume == per g
-    colnames(data_1) <- colnames(out[[1L]])
-    for (g in seq_len(lavdata@ngroups)) {
-      data_1[lavdata@case.idx[[g]], ] <- out[[g]]
-    }
-    data_1 <- as.data.frame(data_1, stringsAsFactors = FALSE)
-
-    if (!is.null(newdata)) {
-      data_1[, lavdata@group] <- newdata[, lavdata@group]
-    } else {
-      # add group
-      data_1[, lavdata@group] <- rep(as.character(NA), nrow(data_1))
-      if (lavdata@missing == "listwise") {
-        # we will lose the group label of omitted variables!
-        data_1[unlist(lavdata@case.idx), lavdata@group] <-
-          rep(lavdata@group.label, unlist(lavdata@nobs))
-      } else {
-        data_1[unlist(lavdata@case.idx), lavdata@group] <-
-          rep(lavdata@group.label, unlist(lavdata@norig))
-      }
-    }
-
-    res <- data_1
+    res <- lav_predict_assemble(
+      out = out, lavdata = lavdata, newdata = newdata
+    )
   }
 
   if (fsm && type == "lv") {
@@ -987,6 +964,35 @@ lav_predict_internal <- function(lavmodel = NULL,
   }
 
   res
+}
+
+# assemble the matrices of several groups into a single data.frame, with one row
+# for each row of the data; the rows without predictions (deleted cases, groups
+# that were not selected by group.label=) are NA
+lav_predict_assemble <- function(out = NULL, lavdata = NULL, newdata = NULL) {
+  # (nrow: not in objects of older versions)
+  nrow_1 <- max(
+    unlist(lapply(lavdata@norig, attr, "nrow")),
+    sum(unlist(lavdata@norig)), unlist(lavdata@case.idx)
+  )
+  data_1 <- matrix(as.numeric(NA), nrow = nrow_1, ncol = ncol(out[[1L]]))
+  # assume == per g
+  colnames(data_1) <- colnames(out[[1L]])
+  for (g in seq_len(lavdata@ngroups)) {
+    data_1[lavdata@case.idx[[g]], ] <- out[[g]]
+  }
+  data_1 <- as.data.frame(data_1, stringsAsFactors = FALSE)
+
+  if (!is.null(newdata)) {
+    data_1[, lavdata@group] <- newdata[, lavdata@group]
+  } else {
+    # add group (we will lose the group label of the omitted cases!)
+    data_1[, lavdata@group] <- rep(as.character(NA), nrow(data_1))
+    data_1[unlist(lavdata@case.idx), lavdata@group] <-
+      rep(lavdata@group.label, lengths(lavdata@case.idx))
+  }
+
+  data_1
 }
 
 # conditional.x: the scores are E(eta | x) + C (y - E(y | x)), and C ('fsm') is

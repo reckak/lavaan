@@ -1161,6 +1161,8 @@ lav_data_full <- function(data = NULL, # data.frame
       }
       # the rows of all the cases of this group, also if they are not used
       attr(norig[[g]], "idx") <- which(data[[group]] == group_label[g])
+      # the number of rows of the data, with the groups that are not selected
+      attr(norig[[g]], "nrow") <- nrow(data)
     } else {
       if (missing == "listwise") {
         case_idx[[g]] <- which(complete.cases(data[all_idx]))

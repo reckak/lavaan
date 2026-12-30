@@ -43,8 +43,9 @@ for a separate set of variable names per group (or block).}
 \item{assemble}{Logical. If TRUE,
 the predictions for the separate groups in the output are
 reassembled into a single data.frame
-with a group column, having the same dimensions as the original
-(or newdata) dataset.}
+with a group column, having the same number of rows as the original
+(or newdata) dataset; the rows of deleted cases, and of groups that were not
+selected (\code{group.label}), are \code{NA}.}
 \item{force_zero_mean}{Logical. Only relevant if there is no mean structure.
 If \code{TRUE}, the (model-implied) mean vector is set to the zero vector.
 If \code{FALSE}, the (model-implied) mean vector is set to the (unrestricted)
