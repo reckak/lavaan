@@ -399,6 +399,38 @@ fits <- lapply(c("speed ~ textual + a*visual \n a == 0",
 })
 near(fits[[1]]@test$yuan.chan$stat, fits[[2]]@test$yuan.chan$stat, 1e-03)
 
+## conditional.x = TRUE: factors that do not depend on the covariates --------
+
+# the relations of these factors and the covariates are free in the structural
+# part, as for conditional.x = FALSE: the same estimates, tests and degrees of
+# freedom
+Data$z2 <- rnorm(n) + 0.5 * f + 2
+free_check <- function(model, df, data = Data, tol = 1e-04, ratio = 0.1, ...) {
+  fits <- lapply(c(TRUE, FALSE), function(cond) {
+    quiet_sam(model, data, meanstructure = TRUE, conditional.x = cond, ...)
+  })
+  test <- sapply(fits, fitMeasures, c("chisq", "df"))
+  near(slopes(fits[[1]]), slopes(fits[[2]]), tol)
+  near(test[1, 1], test[1, 2], 0.01)
+  near(test[2, ], c(df, df), 1e-10)
+  near(slopes(fits[[1]], "se") / slopes(fits[[2]], "se"),
+       rep(1, length(slopes(fits[[1]]))), ratio)
+}
+free_check("f =~ x1 + x2 + x3 \n mz ~ f + z", 0)
+free_check(paste(factors, "mz ~ f + g + z + z2"), 0)
+# (g and z are related only by f)
+free_check(paste(factors, "g ~ f + z2 \n mz ~ g + z"), 3, ratio = 0.15)
+fits <- lapply(c(TRUE, FALSE), function(cond) {
+  quiet_sam(paste(factors, "mz ~ f + g + z + z2"), Data, group = "grp",
+            conditional.x = cond)
+})
+near(slopes(fits[[1]]), slopes(fits[[2]]), 1e-04)
+near(sapply(fits, fitMeasures, "df"), c(0, 0), 1e-10)
+ord$z2 <- Data$z2
+fit <- quiet_sam(paste(factors, "mz ~ f + g + z + z2"), ord, ordered = y,
+                 conditional.x = TRUE)
+near(fitMeasures(fit, "df"), 0, 1e-10)
+
 ## two-level models with conditional.x = TRUE --------------------------------
 
 for (method in c("local", "global")) {
