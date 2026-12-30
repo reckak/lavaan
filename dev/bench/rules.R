@@ -878,6 +878,22 @@ rule_update <- function(model, data, add) {
                          chisq(cfa(paste(model, "\n", add), d))), 1e-3))
 }
 
+# data that are drawn in the call: every call has a new sample, the same as if
+# it was drawn before the call
+rule_random_data <- function(model, data) {
+  d <- bench_data(data)
+  draw <- function() d[sample(nrow(d), replace = TRUE), ]
+  fit <- function(data) coef(cfa(model, data = data, se = "none"))
+  set.seed(1)
+  inside <- c(replicate(2, fit(draw())))
+  set.seed(1)
+  before <- c(replicate(2, {
+    x <- draw()
+    fit(x)
+  }))
+  list(estimates = check(apart(inside, before), 1e-4))
+}
+
 # cases with a sampling weight of zero (all the cases without y1, so that whole
 # missing patterns have no weight) are ignored: as after deleting them
 rule_zero_weights <- function(model, data, ..., tolerance = 1e-4) {
@@ -1359,6 +1375,7 @@ rule_cases <- function() {
   add("names.groups", TRUE, "rule_group_names", one[["cfa3"]], "one",
       paste0("y", 1:9))
   add("update.model", TRUE, "rule_update", one[["cfa3"]], "one", "y1 ~~ y4")
+  add("random.data", TRUE, "rule_random_data", one[["cfa3"]], "one")
   # integration
   add("integration.MML", TRUE, "rule_integration")
   add("integration.EAP", TRUE, "rule_eap")

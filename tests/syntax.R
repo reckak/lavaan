@@ -1,5 +1,5 @@
 # tests for the arguments of the fitting functions: the order of the names in
-# a covariance, the names and the order of the groups, update()
+# a covariance, the names and the order of the groups, update(), random numbers
 library(lavaan)
 
 near <- function(x, y, tol) {
@@ -210,3 +210,37 @@ two_step <- "f =~ x1 + x2 + x3 \n g =~ x4 + x5 + x6 \n g ~ f"
 fit <- sam(paste(two_step), HS, se = "none")
 near(vcov(update(fit, se = "local")), vcov(sam(two_step, HS, se = "local")),
      1e-06)
+
+# random numbers in the arguments -------------------------------------------
+
+# every call must use a new sample, the same as if it was drawn before the call
+draw <- function(data = HS) data[sample(nrow(data), replace = TRUE), ]
+for (fun in list(cfa, sem, lavaan)) {
+  model <- if (identical(fun, lavaan)) "x1 ~ x2 \n x1 ~~ x1" else
+    "f =~ x1 + x2 + x3"
+  set.seed(1)
+  inside <- sapply(1:3, function(i) coef(fun(model, data = draw()))[1])
+  set.seed(1)
+  before <- sapply(1:3, function(i) {
+    data <- draw()
+    coef(fun(model, data = data))[1]
+  })
+  near(inside, before, 1e-06)
+  stopifnot(length(unique(round(inside, 6))) == 3L)
+}
+# also in the model
+set.seed(1)
+model_names <- replicate(5, {
+  names(coef(cfa(paste("f =~ x1 + x2 +", sample(paste0("x", 3:9), 1)), HS)))[2]
+})
+stopifnot(length(unique(model_names)) > 1L)
+
+# a fit does not change the random numbers of the user
+set.seed(1)
+want <- runif(1)
+set.seed(1)
+fit <- cfa(syntax, HS)
+stopifnot(identical(runif(1), want))
+rm(.Random.seed, envir = globalenv())
+fit <- cfa(syntax, HS)
+stopifnot(!exists(".Random.seed", envir = globalenv(), inherits = FALSE))

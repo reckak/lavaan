@@ -76,13 +76,6 @@ lavaan <- function(
   cluster <- lavmc$cluster
   rm(mc)
 
-  # store current random seed (if any)
-  if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
-    temp_seed <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
-  } else {
-    temp_seed <- NULL
-  }
-
   # ------------- handling of warn/debug/verbose switches ----------
   if (!is.null(dotdotdot$debug)) {
     current_debug <- lav_debug()
@@ -128,6 +121,18 @@ lavaan <- function(
   nacov <- temp$nacov
   wls_v <- temp$wls_v
   ov_order <- temp$ov_order
+
+  # store current random seed (if any); not earlier: the arguments are only
+  # evaluated above, and they may need random numbers themselves, for example
+  # data = d[sample(nrow(d), replace = TRUE), ]. If these were 'given back',
+  # every call would use the same sample
+  force(model)
+  force(constraints)
+  if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
+    temp_seed <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+  } else {
+    temp_seed <- NULL
+  }
 
   timing <- lav_add_timing(timing, "init")
 
