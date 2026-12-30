@@ -35,6 +35,8 @@ will be removed from the output.}
 \item{...}{To accept old argument names with dots. No other arguments are accepted.}
 }
 \value{A n x k matrix corresponding to n observations and k parameters.
+If there are several groups, the rows are all the cases of the groups that were
+selected, in the order of the data.
 For a two-level model, the rows correspond to the clusters (see Details).}
 \details{
 Casewise scores are available for the ML, GLS, ULS and WLS estimators, and

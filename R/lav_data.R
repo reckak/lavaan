@@ -1159,6 +1159,8 @@ lav_data_full <- function(data = NULL, # data.frame
         case_idx[[g]] <- which(data[[group]] == group_label[g])
         nobs[[g]] <- norig[[g]] <- length(case_idx[[g]])
       }
+      # the rows of all the cases of this group, also if they are not used
+      attr(norig[[g]], "idx") <- which(data[[group]] == group_label[g])
     } else {
       if (missing == "listwise") {
         case_idx[[g]] <- which(complete.cases(data[all_idx]))

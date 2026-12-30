@@ -53,6 +53,9 @@ lav_sc <- function(object, scaling = FALSE,
   lavsamplestats <- object@SampleStats
   lavoptions <- object@Options
 
+  # the rows of the scores: only the cases of the selected groups
+  lavdata@case.idx <- lav_sc_case_idx(lavdata)
+
   ## number variables/sample size
   # ntab <- unlist(lavsamplestats@nobs)
   ## change in 0.5-17: we keep the 'empty cases'
@@ -231,6 +234,17 @@ lavScores <- function(                                # nolint
         ignore_constraints = ignore_constraints,
         remove_duplicated = remove_duplicated,
         remove_empty_cases = remove_empty_cases)
+}
+
+# the rows of the score matrix for the cases of each group: all the cases of the
+# (selected) groups, in the order of the data. These are the rows of the data
+# (case.idx), unless some of the groups were not selected (group.label=)
+lav_sc_case_idx <- function(lavdata = NULL) {
+  orig_idx <- lapply(lavdata@norig, attr, "idx")
+  if (any(vapply(orig_idx, is.null, NA))) { # no groups
+    return(lavdata@case.idx)
+  }
+  lapply(lavdata@case.idx, match, table = sort(unlist(orig_idx)))
 }
 
 # cluster-wise scores for two-level ML (complete or missing data): the
