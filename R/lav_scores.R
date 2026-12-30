@@ -28,10 +28,19 @@ lav_sc <- function(object, scaling = FALSE,
   # check object
   object <- lav_object_check_version(object)
 
-  # what if estimator is not ML or WLS?
+  # what if there are no scores for this estimator?
   # avoid hard error (using stop); throw a warning, and return an empty matrix
-  if (!object@Options$estimator %in% c("ML", "WLS", "GLS", "ULS", "PML")) {
-    lav_msg_warn(gettext("scores only available if estimator is ML"))
+  estimators <- c("ML", "WLS", "GLS", "ULS", "PML")
+  if (object@Model@categorical) {
+    estimators <- c("WLS", "PML")
+  }
+  if (!object@Options$estimator %in% estimators) {
+    lav_msg_warn(gettextf(
+      "scores are not available for estimator = %1$s%2$s; they are only
+       available for %3$s.",
+      dQuote(object@Options$estimator),
+      if (object@Model@categorical) gettext(" and ordered data") else "",
+      lav_msg_view(estimators, log_sep = "and")))
     return(matrix(0, 0, 0))
   }
 
