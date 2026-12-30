@@ -1272,7 +1272,9 @@ lav_sam_jac_est_rows <- function(rows_idx, step1, fit, groups, meanstructure) {
 # Categorical JACb for one group g: numeric jacobian of vech(VETA_g) w.r.t. the
 # off-diagonal (poly)choric correlations and the free continuous variances of
 # step1$COV[[g]] (keeping theta.mm fixed), with the columns mapped (by label)
-# into group g's joint WLS.obs vector. Thresholds/means stay zero. Under
+# into group g's joint WLS.obs vector. The columns of the thresholds stay zero;
+# the means of the continuous variables are perturbed too (if meanstructure;
+# the statistic is the negative mean, with the label "y|t1"). Under
 # conditional.x the y-on-x slopes (step1$SLOPES[[g]], raw probit metric) are
 # perturbed as well: the structural moments include RS_eta = M %*% slopes.
 lav_sam_jacb_cat_g <- function(g, step1, fit, joint_labels_g, meanstructure) {
@@ -1289,6 +1291,10 @@ lav_sam_jacb_cat_g <- function(g, step1, fit, joint_labels_g, meanstructure) {
     slopes_g <- step1$SLOPES[[g]]
     x0 <- c(x0, as.vector(slopes_g)) # column-major, like lav_mat_vec()
   }
+  n_slopes <- length(x0) - n_covvar
+  # (YBAR: the intercepts if conditional.x)
+  mean_idx <- if (meanstructure) num_idx else integer(0L)
+  x0 <- c(x0, -1 * drop(step1$YBAR[[g]])[mean_idx])
   ffb_cat <- function(xx) {
     step1_1 <- step1
     this_cov <- step1$COV[[g]]
@@ -1301,10 +1307,11 @@ lav_sam_jacb_cat_g <- function(g, step1, fit, joint_labels_g, meanstructure) {
     }
     step1_1$COV[[g]] <- this_cov
     if (conditional_x) {
-      step1_1$SLOPES[[g]] <- matrix(xx[-seq_len(n_covvar)],
+      step1_1$SLOPES[[g]] <- matrix(xx[n_covvar + seq_len(n_slopes)],
                                     nrow = nrow(slopes_g),
                                     ncol = ncol(slopes_g))
     }
+    step1_1$YBAR[[g]][mean_idx] <- -1 * xx[-seq_len(n_covvar + n_slopes)]
     step1_1 <- lav_sam_step1_local(step1 = step1_1, fit = fit,
       sam_method = step1$sam.method,
       local_options = lav_sam_local_options_frozen(step1))
@@ -1336,6 +1343,9 @@ lav_sam_jacb_cat_g <- function(g, step1, fit, joint_labels_g, meanstructure) {
     my_labels <- c(my_labels,
       paste0(rep(ov_g, times = length(x_names_g)), "~",
              rep(x_names_g, each = nvar_g)))
+  }
+  if (length(mean_idx) > 0L) {
+    my_labels <- c(my_labels, paste0(ov_g[mean_idx], "|t1"))
   }
   col_idx <- match(my_labels, joint_labels_g)
   if (anyNA(col_idx)) {
@@ -1768,6 +1778,7 @@ lav_sam_step1_local_jac <- function(step1 = NULL, fit = NULL, p_only = FALSE,
     return(jaca)
   }
   jaca <- jaca[keep_idx, , drop = FALSE]
+  attr(jaca, "pt.idx") <- keep_idx
 
   # JACb: jacobian of the function vech(VETA) = f(vech(S), theta.mm)
   #       (treating theta.mm as fixed)
@@ -1866,6 +1877,8 @@ lav_sam_step1_local_jac <- function(step1 = NULL, fit = NULL, p_only = FALSE,
   # plug-in bias correction: the latent moments are VETA * F
   jac <- lav_sam_plugin_jac_scale(jac, step1, g)
 
+  # eventually, this will be a list per group/block
+  jac <- list(jac)
   if (return_jac) {
     attr(jac, "JACa") <- jaca
     attr(jac, "JACb") <- jacb
@@ -1873,8 +1886,7 @@ lav_sam_step1_local_jac <- function(step1 = NULL, fit = NULL, p_only = FALSE,
     attr(jac, "JACpsi") <- jacpsi
   }
 
-  # eventually, this will be a list per group/block
-  list(jac)
+  jac
 }
 
 # PML structural-space Gamma.eta (se = "local" for estimator = "PML").
@@ -2180,6 +2192,7 @@ lav_sam_gamma_eta_2l <- function(step1 = NULL, fit = NULL) {
     meanstructure,
     lv_struc_only = as.character(unlist(step1$lv_split$struc_only)))
   jaca <- jaca[keep_idx, , drop = FALSE]
+  attr(jaca, "pt.idx") <- keep_idx
 
   # per level: JAC_b = (JACc_b %*% JACa) + JACb_b
   jac <- vector("list", 2L)
@@ -2202,7 +2215,8 @@ lav_sam_gamma_eta_2l <- function(step1 = NULL, fit = NULL) {
   jac_full <- rbind(jac[[1]], jac[[2]])
   gamma_eta_full <- jac_full %*% (gamma_s / nobs) %*% t(jac_full)
 
-  list(Gamma.eta = gamma_eta, Gamma.eta.full = gamma_eta_full, JAC = jac)
+  list(Gamma.eta = gamma_eta, Gamma.eta.full = gamma_eta_full, JAC = jac,
+       JACa = jaca, gamma = gamma_s)
 }
 
 # multigroup version of lav_sam_step1_local_jac() (single level, no latent
@@ -2545,6 +2559,7 @@ lav_sam_step1_local_jac_mg <- function(step1 = NULL, fit = NULL,
   }
 
   jaca <- jaca[keep_idx, , drop = FALSE]
+  attr(jaca, "pt.idx") <- keep_idx
 
   # per-group size of c(EETA_g, vech(VETA_g)) (needed for the JACb/JACc
   # stacking below; relies on step1$VETA, only computed for local/fsr/cfsr)

@@ -185,6 +185,208 @@ local_check(paste(factors, "f ~ q*x \n m ~ r*f + s*x \n g ~ f + q*x \n
 local_check(paste("f <~ x1 + x2 + x3 \n g =~ x4 + x5 + x6 \n",
                   "g ~ f + x \n m ~ g"), mm_list = list(c("f", "g")))
 
+## sam_method = "local": "f ~ 0*1" in the model ------------------------------
+
+# the measurement models do not identify the latent means: fixing them has no
+# effect, and the estimates are the own two-step estimates (see above)
+zero <- "f ~ 0*1 \n g ~ 0*1 \n"
+Sat <- paste(factors, "f ~ z \n g ~ f + z \n")
+zero_check <- function(model, data = Data, line = zero, ...) {
+  fit <- quiet_sam(paste(model, "\n", line), data, meanstructure = TRUE, ...)
+  other <- quiet_sam(model, data, meanstructure = TRUE, ...)
+  near(slopes(fit), slopes(other), 1e-06)
+  near(slopes(fit, "se"), slopes(other, "se"), 1e-06)
+  near(sapply(fit@test, `[[`, "df"), sapply(other@test, `[[`, "df"), 1e-10)
+  invisible(fit)
+}
+near(slopes(zero_check(Sat)), own[1:3], 1e-04)
+for (se in two_step) zero_check(Sat, se = se)
+zero_check(Sat, sam.method = "fsr")
+zero_check(Sat, conditional.x = TRUE)
+zero_check(Sat, miss, missing = "ml", line = "g ~ 0*1")
+zero_check(Sat, group = "grp")
+for (cond in c(TRUE, FALSE)) {
+  zero_check(Sat, ord, ordered = y, conditional.x = cond)
+}
+zero_check("f1 =~ x1 + x2 + x3 \n f2 =~ x4 + x5 + x6 \n h =~ f1 + 1*f2 \n
+            h ~ z", line = "h ~ 0*1")
+zero_check(paste(factors, "f ~~ z \n g ~~ f + z \n x ~ f + g + f:g"))
+zero_check(two, transform(Two, x1 = x1 + 3, w1 = w1 - 4),
+           line = "fb ~ 0*1", cluster = "cluster")
+zero_check(sub("level: 1", "level: 1 \n fw ~ 0*1", two), line = "fb ~ 0*1",
+           transform(Two, x1 = x1 + 3, w1 = w1 - 4), cluster = "cluster")
+# equal intercepts: the reference group has a mean that is fixed
+equal <- list(group = "grp", group.equal = c("loadings", "intercepts"))
+do.call(zero_check, c(list(Sat, line = "f ~ c(0, NA)*1 \n g ~ c(0, NA)*1"),
+                      equal))
+# a factor that does not depend on another variable (conditional.x = TRUE: it is
+# an additional covariate of the structural part)
+exo <- paste(factors, "g ~ f + z")
+exo_1 <- "f =~ x1 + x2 + x3 \n mz ~ f + z"
+for (cond in c(TRUE, FALSE)) {
+  for (se in c("default", two_step[1:2])) {
+    zero_check(exo, conditional.x = cond, se = se)
+    zero_check(exo_1, line = "f ~ 0*1", conditional.x = cond, se = se)
+  }
+  zero_check(exo_1, line = "f ~ 0*1", conditional.x = cond, sam.method = "fsr")
+  zero_check(exo_1, line = "f ~ 0*1", conditional.x = cond, group = "grp")
+  zero_check(exo, ord, ordered = y, conditional.x = cond)
+  zero_check(exo_1, line = "f ~ c(0, NA)*1", conditional.x = cond,
+             group = "grp", group.equal = c("loadings", "intercepts"))
+}
+# but this is a restriction for the other group, and for an observed variable:
+# as in the global approach, where the intercepts of the items are free
+restricted_check <- function(model, tol, ...) {
+  fit <- quiet_sam(model, Data, meanstructure = TRUE, ...)
+  other <- quiet_sam(model, Data, sam.method = "global", meanstructure = TRUE,
+                     ...)
+  near(slopes(fit), slopes(other), tol)
+  near(slopes(fit, "se") / slopes(other, "se"), 1 + 0 * slopes(fit), 0.15)
+  fit
+}
+near_z <- paste(factors, "f ~ 0*1 + z \n g ~ 0*1 + f + z \n")
+for (se in c("default", "twostep", "twostep.robust")) {
+  do.call(restricted_check, c(list(near_z, 0.02, se = se), equal))
+}
+Data$m0 <- Data$m + 0.4 * 0.6 * 5 + 0.3 * 5
+fit <- restricted_check(paste(factors, "f ~ 0*1 + z \n m0 ~ 0*1 + f + z \n
+                                        g ~ m0"), 0.02)
+stopifnot(fitMeasures(fit, "df") == 3)
+# constraints on the intercepts of an observed variable that depends on a latent
+# variable: these are the intercepts of the full model, not those of step 1
+near_m <- paste(factors, "f ~ z \n m0 ~ f + z \n g ~ m0 \n")
+do.call(restricted_check, c(list(near_m, 0.01, se = "twostep"), equal))
+restricted_check(paste(near_m, "m0 ~ c(a, b)*1 \n a == b + 0.1"), 0.01,
+                 se = "twostep", group = "grp")
+# the mean of f does not depend on another variable: no shift
+no_shift <- "f =~ x1 + x2 + x3 \n x9 ~ 0*1 + f + x7"
+other <- quiet_sam(no_shift, HolzingerSwineford1939, sam.method = "global")
+for (cond in c(TRUE, FALSE)) {
+  fit <- quiet_sam(no_shift, HolzingerSwineford1939, conditional.x = cond)
+  near(slopes(fit), slopes(other), 0.003)
+}
+# an indicator with a fixed intercept identifies the mean: a restriction of the
+# structural part
+marker <- "f =~ x1 + x2 + x3 \n x1 ~ 0*1 \n f ~ 0*1 + z"
+fit <- quiet_sam(marker, Data, se = "none")
+stopifnot(fitMeasures(fit, "df") == 1)
+near(slopes(fit), mean(Data$x1) / mean(Data$z), 0.05)
+
+## sam_method = "local": the intercepts of the items -------------------------
+
+# elements of the parameter table: the free intercepts and thresholds
+ints <- function(fit, what = "est") {
+  pt <- parTable(fit)
+  i <- which(pt$op %in% c("~1", "|") & pt$free > 0 & !pt$lhs %in% c("x", "z"))
+  structure(pt[[what]][i], names = paste(pt$lhs, pt$op, pt$rhs, pt$block)[i])
+}
+# the same estimates (tol) and standard errors (their ratio) as in the global
+# approach; the same correlations with the other parameters as in sem() (the
+# global approach does not give the covariances with the loadings)
+int_check <- function(model, data = Data, tol = 0.02, ratio = 0.1,
+                      cor_tol = 0.2, se = "local", ...) {
+  fit <- quiet_sam(model, data, meanstructure = TRUE, se = se, ...)
+  other <- quiet_sam(model, data, meanstructure = TRUE, sam.method = "global",
+                     ...)
+  near(ints(fit), ints(other)[names(ints(fit))], tol)
+  near(ints(fit, "se") / ints(other, "se")[names(ints(fit))],
+       rep(1, length(ints(fit))), ratio)
+  reference <- suppressWarnings(sem(model, data, meanstructure = TRUE, ...))
+  int <- grep("^[xm][1-6z]*(~1|[|])", names(coef(reference)), value = TRUE)
+  slope <- grep("=~|[^~]~[^~1]", names(coef(reference)), value = TRUE)
+  near(cov2cor(vcov(fit))[int, slope], cov2cor(vcov(reference))[int, slope],
+       cor_tol)
+  stopifnot(fit@Options$se == se)
+  invisible(fit)
+}
+
+# from the own two-step estimates (see above), and the means of the data
+fit <- int_check(shifted(simple))
+f_mean <- own[1] * mean(Data$z)
+g_mean <- own[2] * f_mean + own[3] * mean(Data$z)
+near(ints(fit)[paste(y, "~1  1")],
+     colMeans(Data[y]) - lambda[1:6, 1] * f_mean - lambda[1:6, 2] * g_mean,
+     1e-03)
+# the model reproduces the sample means
+means_check <- function(fit, data = Data) {
+  near(fitted(fit)$mean, colMeans(data[names(fitted(fit)$mean)]), 1e-06)
+}
+means_check(fit)
+for (se in two_step[1:3]) {
+  means_check(int_check(shifted(model), se = se,
+                        ratio = if (se == "twostep") 0.01 else 0.1))
+}
+# (an observed variable that depends on a latent variable: the same intercept as
+#  in a regression with the same slopes)
+fit <- quiet_sam(shifted(model), Data, meanstructure = TRUE)
+near(ints(fit)["mz ~1  1"], mean(Data$mz) - slopes(fit)[2] * slopes(fit)[1] *
+       mean(Data$z) - slopes(fit)[3] * mean(Data$z), 1e-06)
+# (std.lv: sem() has other parameters)
+int_check(shifted(simple), std.lv = TRUE, se = "twostep", ratio = 0.01,
+          cor_tol = 1)
+int_check(shifted(simple), miss, missing = "ml", ratio = 0.15)
+int_check(shifted(simple), conditional.x = TRUE)
+int_check(shifted(simple), sampling.weights = "w", ratio = 0.15)
+int_check(shifted(simple), cluster = "id", ratio = 0.15)
+means_check(quiet_sam(shifted(simple), Data, sam.method = "fsr",
+                      meanstructure = TRUE))
+int_check("f1 =~ x1 + x2 + x3 \n f2 =~ x4 + x5 + x6 \n h =~ f1 + 1*f2 \n
+           h ~ z", ratio = 0.25, cor_tol = 1)
+# equal intercepts in the groups: also the intercepts of the factors
+int_check(shifted(simple), group = "grp", ratio = 0.2,
+          group.equal = c("loadings", "intercepts"))
+int_check(shifted(simple), group = "grp", ratio = 0.2)
+# two levels: the total mean
+Two2 <- transform(Two, x1 = x1 + 3, w1 = w1 - 4)
+fit <- quiet_sam(two, Two2, cluster = "cluster", se = "twostep")
+other <- quiet_sam(two, Two2, cluster = "cluster", sam.method = "global")
+v <- paste0("y", 1:3)
+near(fitted(fit)[[1]]$mean[v] + fitted(fit)[[2]]$mean[v],
+     lavInspect(fit, "sampstat")[[2]]$mean[v], 0.01)
+i <- grep("^y", names(ints(fit)))
+near(ints(fit)[i], ints(other), 0.02)
+near(ints(fit, "se")[i] / ints(other, "se"), rep(1, 3), 0.01)
+# thresholds (conditional.x = TRUE: the residual thresholds do not depend on the
+# mean of the covariate)
+int_check(shifted(simple), ord, ordered = y, conditional.x = FALSE)
+int_check(shifted(simple), ord, ordered = y, conditional.x = TRUE, cor_tol = 1)
+# nothing changes if the measurement models identify the means
+fit <- quiet_sam(paste(factors, "x1 ~ 0*1 \n f ~ 1 + z"), Data)
+near(ints(fit)["f ~1  1"], mean(Data$x1) - slopes(fit)[1] * mean(Data$z), 1e-06)
+# Monte Carlo samples of the parameters: a valid covariance matrix
+Indirect <- paste(factors, "f ~ a*z \n g ~ b*f + z \n ab := a*b")
+for (se in c("local", "twostep")) {
+  stopifnot(message_of(fit <- sam(Indirect, Data, meanstructure = TRUE, se = se,
+                                  se.def = "monte.carlo")) == "")
+  pt <- parTable(fit)
+  a <- pt[pt$label == "a", ]
+  b <- pt[pt$label == "b", ]
+  near(pt$se[pt$op == ":="], sqrt(a$est^2 * b$se^2 + b$est^2 * a$se^2), 0.02)
+}
+# skewed data: the robust standard errors
+set.seed(2)
+skew <- function(n) (rchisq(n, 1) - 1) / sqrt(2)
+Skew <- data.frame(z = 2 + skew(n))
+factor <- 0.7 * Skew$z + skew(n)
+for (v in y[1:3]) Skew[[v]] <- factor + 0.6 * skew(n)
+skewed <- "f =~ x1 + x2 + x3 \n f ~ z"
+fit <- quiet_sam(skewed, Skew, meanstructure = TRUE)
+other <- sem(skewed, Skew, meanstructure = TRUE, estimator = "MLR")
+near(ints(fit, "se") / ints(other, "se"), rep(1, 3), 0.05)
+
+## sam_method = "local": ordered and continuous items ------------------------
+
+# ordered items: the intercept of a continuous variable
+for (cond in c(TRUE, FALSE)) {
+  fits <- lapply(list(quiet_sam, function(...) suppressWarnings(sem(...))),
+                 function(fun) fun(model, ord, conditional.x = cond))
+  se <- sapply(fits, function(fit) {
+    pt <- parTable(fit)
+    pt$se[pt$lhs == "m" & pt$op == "~1"]
+  })
+  near(se[1] / se[2], 1, 0.1)
+}
+
 ## the Yuan-Chan test with equality constraints ------------------------------
 
 # the same model: a constraint, or a fixed parameter
