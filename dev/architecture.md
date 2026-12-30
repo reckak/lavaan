@@ -484,22 +484,23 @@ change, and in the series of `dev/bench/`.
 
 | Trap | What goes wrong | Examples |
 |---|---|---|
-| **Block instead of group** | With two levels, block b = (g - 1) * 2 + l. Code that uses g as an index of a list per block takes the matrices of another group or level; with one level nobody notices | L13, L14, L15, N65, N107 |
+| **Block instead of group** | With two levels, block b = (g - 1) * 2 + l. Code that uses g as an index of a list per block takes the matrices of another group or level; with one level nobody notices | L13, L14, L15, N65, N107, N122 |
 | **The first group decides** | A flag or a matrix is taken from group 1, or a flag is reset in the loop over the groups | N104, N105 |
-| **Order of the variables** | It differs between the syntax, the data, the groups, the levels, and with conditional.x. Match by name | L7, N25, N48, N52, N84 |
+| **Order of the variables** | It differs between the syntax, the data, the groups, the levels, and with conditional.x. Match by name | L7, N25, N48, N52, N84, N134, N143 |
 | **Order of the groups** | Blocks in the syntax, `group.label`, lists of matrices, and several data sets can have different orders | N61, N85, N86 |
 | **Labels in the group column** | With `group:` blocks, the column `group` of a parameter table contains the labels of the syntax, also numbers, not positions. Use `lav_pt_group_idx()` for the positions and `lav_pt_group_values()` for the values | N61 |
 | **N or N - 1** | See section 4. The factor depends on the estimator, `likelihood=`, weights and groups | N69, N77 |
 | **Units of the total** | The sum over all cases, the mean per case, per group, or per cluster: matrices with different scales are combined | N28, N71 |
-| **Weights and clusters** | A new branch forgets `wt`, `cluster_idx`, or both. Rule: frequency weights equal replicated rows | N11, N54, N70, N75, N76, N78, N80, N81, N115, N118 |
+| **Weights and clusters** | A new branch forgets `wt`, `cluster_idx`, or both. Rule: frequency weights equal replicated rows | N11, N54, N70, N75, N76, N78, N80, N81, N115, N118, N123, N144, N148, N154, N158 |
 | **Dummy latent variables** | Observed variables in regressions are rows of psi, beta and alpha. Their loadings of 1 are not measurement; their residuals are not in theta | L23 to L27, N1, N12, N40 |
 | **Conditional or joint moments** | With conditional.x = TRUE the moments are given the covariates. Rule for ML: the results are those of conditional.x = FALSE | L8, N34, N47, N64, N70 |
 | **Covariates in several roles** | At both levels, dependent at one of them, with a variance in the syntax, or missing | N42, N48, N50, N51, N57, N58, N60 |
-| **Nonzero means** | Data with means of 0 hide a missing intercept | L10, L27, N2, N31, N82, N90, N113, N126, N127 |
-| **Scaling factors (delta)** | Ordered variables have a latent response with variance 1 / delta^2; it is not 1 in several groups or with the theta parameterization | L28, N83 |
-| **Fixed thresholds in the code** | A limit such as 1e-6 that ignores the units of the variables or N | N28, N41, N45 |
+| **Nonzero means** | Data with means of 0 hide a missing intercept | L10, L27, N2, N31, N82, N90, N113, N126, N127, N161 |
+| **Scaling factors (delta)** | Ordered variables have a latent response with variance 1 / delta^2; it is not 1 in several groups or with the theta parameterization | L28, N83, N147 |
+| **Fixed thresholds in the code** | A limit such as 1e-6 or the default tolerance of a generalized inverse, that ignores the units of the variables or N | N28, N41, N45, N138, N139, N148, N165 |
 | **Very small probabilities** | Compute on the log scale; do not replace them by a floor | L1, L2, N8, N9 |
-| **Options that are silently ignored** | An unsupported combination must stop or warn | N54, N68, N70 |
+| **Options that are silently ignored** | An unsupported combination must stop or warn | N54, N68, N70, N154, N160 |
+| **The parameterization of a model** | The same model can have a fixed loading, a fixed variance or another order of the variables. Values copied by parameter name then belong to another model, and the Hessian of the parameters is another one where the gradient is not zero. Compare the implied statistics | N125, N133 |
 | **Quiet failures** | `try()` without a check, or a needless `NA` | N27, N43 |
 
 ## 7. The official guide

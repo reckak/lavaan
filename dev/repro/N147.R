@@ -21,9 +21,8 @@ scale <- 1 / sqrt(diag(sigma$within))
 scale["y3"] <- 1
 own <- sigma$cluster * outer(scale, scale)
 implied <- lavInspect(fit, "implied")$cluster$cov
-# the model is just identified: these are the sample statistics
-sample <- lavInspect(fit, "sampstat")$cluster$cov
-cat("variances, from the estimates:", diag(own), "\nsample:", diag(sample),
-    "\nimplied:", diag(implied), "\n")
-stopifnot(!differs(own, sample, tol = 1e-04))
+# (the model is just identified: these are also the sample statistics, but see
+# N72 for "sampstat" in the official version)
+cat("variances, from the estimates:", diag(own), "\nimplied:", diag(implied),
+    "\n")
 differs(implied, own, tol = 1e-04)
