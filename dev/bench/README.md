@@ -23,7 +23,7 @@ official version moves.
 |---|---|---|---|
 | [cases.R](cases.R) | 222 fitted models: 23 one-level and 10 two-level models with 49 settings (estimators, missing values, weights, clusters, covariates, groups) | 99 | all outputs are the same in two versions |
 | [scores.R](scores.R) | 372 models with known parameters for `lavPredict()`: a grid of structures and types of items, awkward parameters, random models | 25 | the scores (EBM, ML, EAP) are the same; the EBM scores of eight cases are those of [reference.R](reference.R) |
-| [rules.R](rules.R) | 183 checks with an independent computation or a rule | 55 | the result is right |
+| [rules.R](rules.R) | 193 checks with an independent computation or a rule | 57 | the result is right |
 | `../repro/` | 167 examples of known bugs | 0 | the bug does not show |
 
 [data.R](data.R) simulates the data, and [outputs.R](outputs.R) collects the
@@ -56,7 +56,8 @@ standard errors, predictions, reliabilities, distances, warnings and errors.
 | `h1.*` | two levels: the log-likelihood of the saturated model = that of a model with LL' as covariance matrices |
 | `cov_all.*` | the covariances of the items with a factor agree with those of the items |
 | `newdata.*` | the scores of a case do not depend on the other cases |
-| `sam.*` | `sam()`: the means of the covariates do not matter, integer weights = replicated rows, standard errors with weights and clusters close to those of `sem()`, two levels with `conditional.x` |
+| `sam.*` | `sam()`: the means of the covariates do not matter, integer weights = replicated rows, standard errors with weights and clusters close to those of `sem()`, two levels with `conditional.x`, the intercepts of the items as in the global approach, fixed intercepts of the factors |
+| `implied.*` | two levels, ordered items: the implied moments of a saturated model = the sample moments |
 | `covariance.*` | `a ~~ b` = `b ~~ a` |
 | `list.*` | `cfaList()` = separate fits, also with another order of the groups |
 | `names.*` | sample statistics are matched with the groups by name |

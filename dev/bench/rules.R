@@ -740,6 +740,25 @@ sam_same <- function(a, b, tolerance = 1e-3) {
 }
 
 # the means of the covariates do not matter (the intercepts are free)
+# a saturated two-level model with ordered items: the implied moments are the
+# sample moments, and those from the estimates in the scale of the statistics
+# (within variances of 1)
+rule_implied_two <- function(v) {
+  all <- paste(vapply(seq_along(v), function(i) {
+    paste(v[i], "~~", paste(v[i:length(v)], collapse = " + "))
+  }, ""), collapse = "\n")
+  fit <- quiet_fit(paste("level: 1", all, "level: 2", all, sep = "\n"),
+                   bench_data("two"), cluster = "id", ordered = v,
+                   estimator = "WLSMV", se = "none", test = "none")
+  sigma <- lapply(model_matrices(fit), `[[`, "theta") # (no factors)
+  scale <- 1 / sqrt(diag(sigma[[1]]))
+  implied <- lavInspect(fit, "implied")[[2]]
+  sample <- lavInspect(fit, "sampstat")[[2]]
+  list(estimates = check(implied$cov[v, v] -
+                           (sigma[[2]] * outer(scale, scale))[v, v], 1e-6),
+       sample = check(implied$cov[v, v] - sample$cov[v, v], 1e-3),
+       thresholds = check(implied$th - sample$th, 1e-3))
+}
 rule_sam_origin <- function(model, data, ..., shift = c(x = 3, z = -5),
                             method = "global") {
   d <- e <- bench_data(data)
@@ -765,6 +784,38 @@ rule_sam_se <- function(model, data, ..., method = "local") {
   list(estimates = check(apart(sam_paths(a), sam_paths(b)), 0.1),
        `ratio of the standard errors` =
          check(log(sam_paths(a, "se") / sam_paths(b, "se")), 0.15))
+}
+
+# the intercepts and thresholds of the items: local as global, and the same
+# slopes with fixed intercepts of the factors
+rule_sam_means <- function(model, data, zero, ...) {
+  d <- bench_data(data)
+  for (v in intersect(c("x", "z", "w"), names(d))) d[[v]] <- d[[v]] + 3
+  fit <- function(model, ...) {
+    quiet_fit(model, d, fun = "sam", meanstructure = TRUE, ...)
+  }
+  int <- function(fit, what = "est") {
+    p <- parTable(fit)
+    p <- p[p$op %in% c("~1", "|") & p$free > 0 &
+             grepl("^[yu][0-9]", p$lhs), ]
+    stats::setNames(p[[what]], paste(p$lhs, p$op, p$rhs, p$block))
+  }
+  a <- fit(model, ...)
+  b <- fit(model, sam.method = "global", ...)
+  list(intercepts = check(apart(int(a), int(b)), 0.05),
+       `ratio of their standard errors` =
+         check(log(int(a, "se") / int(b, "se")[names(int(a))]), 0.15),
+       `fixed intercepts of the factors` =
+         check(apart(sam_paths(fit(paste(model, zero, sep = "\n"), ...)),
+                     sam_paths(a)), 1e-4))
+}
+
+# an exogenous factor with a fixed intercept: the same as without this line
+rule_sam_zero <- function(model, data, zero, ...) {
+  model <- c(model, paste(model, zero, sep = "\n"))
+  fits <- lapply(model, quiet_fit, bench_data(data), fun = "sam",
+                 meanstructure = TRUE, ...)
+  sam_same(fits[[1]], fits[[2]], 1e-5)
 }
 
 # two levels: conditional.x = TRUE and FALSE have the same regressions
@@ -965,6 +1016,8 @@ rule_cases <- function() {
   }
   add("scores.two_groups", TRUE, "rule_scores", two[["two_groups_x"]], "two",
       cluster = "id", group = "g", group.label = c("b", "a"))
+  # two levels, ordered items: the scale of the implied moments
+  add("implied.two.ordered", FALSE, "rule_implied_two", v = paste0("v", 1:4))
   # frequency weights
   add("weights.ML", TRUE, "rule_weights", one[["mimic"]], test = TRUE)
   add("weights.ML.condx", TRUE, "rule_weights", one[["mimic"]],
@@ -1250,6 +1303,27 @@ rule_cases <- function() {
   add("sam.origin.local.WLSMV", FALSE, "rule_sam_origin", u[["mimic"]], "one",
       ordered = paste0("u", 1:6), conditional.x = FALSE, se = "twostep.robust",
       method = "local")
+  zero <- "f1 ~ 0*1"
+  add("sam.means", TRUE, "rule_sam_means", one[["mimic"]], "one", zero)
+  add("sam.means.twostep", FALSE, "rule_sam_means", one[["mimic"]], "one",
+      zero, se = "twostep")
+  add("sam.means.FIML", FALSE, "rule_sam_means", one[["mimic"]],
+      "one_missing", zero, missing = "ml")
+  add("sam.means.groups", FALSE, "rule_sam_means", one[["mimic"]], "one",
+      "f1 ~ c(0, NA)*1", group = "g",
+      group.equal = c("loadings", "intercepts"))
+  add("sam.means.WLSMV", FALSE, "rule_sam_means", u[["mimic"]], "one", zero,
+      ordered = paste0("u", 1:6), conditional.x = FALSE)
+  add("sam.means.two", FALSE, "rule_sam_means", two[["two_x"]], "two",
+      "fb ~ 0*1", cluster = "id")
+  zero <- "f1 ~ 0*1\nf2 ~ 0*1"
+  add("sam.zero.condx", TRUE, "rule_sam_zero", one[["outcome"]], "one", zero,
+      conditional.x = TRUE)
+  add("sam.zero.condx.WLSMV", FALSE, "rule_sam_zero", u[["outcome"]], "one",
+      zero, ordered = paste0("u", 1:6), conditional.x = TRUE)
+  add("sam.zero.condx.groups", FALSE, "rule_sam_zero", one[["outcome"]],
+      "one", "f1 ~ c(0, NA)*1\nf2 ~ c(0, NA)*1", conditional.x = TRUE,
+      group = "g", group.equal = c("loadings", "intercepts"))
   add("sam.weights", TRUE, "rule_sam_weights", one[["mimic"]])
   add("sam.weights.global", FALSE, "rule_sam_weights", one[["mimic"]],
       sam.method = "global", se = "twostep.robust")

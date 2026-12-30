@@ -74,31 +74,11 @@ lav_sam_wls_delta <- function(wls_v_g, delta_g, cols = NULL) {
 # structural statistics. When Cov.full is block-diagonal (Case A) this reduces
 # exactly to lavaan's E.inv %*% (sum_g (n_g/N) WD_g' Gamma_g WD_g) %*% E.inv / N.
 lav_sam_step2_se_local_caseB <- function(fit_pa, step1) {
-  ngroups <- fit_pa@Data@ngroups
-  ntotal  <- fit_pa@SampleStats@ntotal
-  nobs_g  <- unlist(fit_pa@SampleStats@nobs)
-
-  # structural model Delta, WLS.V (weight) and augmented E.inv
-  tmp <- lav_model_nvcov_robust_sem(
-    lavmodel = fit_pa@Model, lavsamplestats = fit_pa@SampleStats,
-    lavcache = fit_pa@cache, lavdata = fit_pa@Data,
-    lavimplied = fit_pa@implied, lavh1 = fit_pa@h1,
-    lavoptions = fit_pa@Options, use_ginv = FALSE,
-    attr_delta = TRUE, attr_e_inv = TRUE, attr_wls_v = TRUE)
-  e_inv <- attr(tmp, "E.inv")
-  delta <- attr(tmp, "Delta")
-  wls_v <- attr(tmp, "WLS.V")
-
-  # WD = rbind_g( W_g Delta_g ); dn = n_g repeated over group g's statistics
-  wd_list <- vector("list", ngroups)
-  dn_list <- vector("list", ngroups)
-  for (g in seq_len(ngroups)) {
-    wd <- lav_sam_wls_delta(wls_v[[g]], delta[[g]])
-    wd_list[[g]] <- wd
-    dn_list[[g]] <- rep.int(nobs_g[g], nrow(wd))
-  }
-  wd_all <- do.call(rbind, wd_list)
-  dn <- unlist(dn_list)
+  tmp <- lav_sam_step2_bread(fit_pa)
+  e_inv <- tmp$e_inv
+  wd_all <- tmp$wd
+  dn <- tmp$dn
+  ntotal <- tmp$ntotal
 
   cov_full <- step1$Gamma.eta.full
   if (nrow(cov_full) != length(dn)) {
@@ -112,6 +92,35 @@ lav_sam_step2_se_local_caseB <- function(fit_pa, step1) {
   m_cov <- crossprod(wd_all, dcd %*% wd_all)
   vcov_1 <- (1 / (ntotal * ntotal)) * (e_inv %*% m_cov %*% e_inv)
   vcov_1
+}
+
+# structural model: Delta, WLS.V (weight) and the augmented E.inv, as
+# - e_inv, wd = rbind_g( WLS.V_g %*% Delta_g )
+# - dn = n_g, repeated over the statistics of group g
+# so that E.inv WD' Dn / N is the influence of the latent moments on the
+# structural parameters
+lav_sam_step2_bread <- function(fit_pa) {
+  ngroups <- fit_pa@Data@ngroups
+  nobs_g  <- unlist(fit_pa@SampleStats@nobs)
+  tmp <- lav_model_nvcov_robust_sem(
+    lavmodel = fit_pa@Model, lavsamplestats = fit_pa@SampleStats,
+    lavcache = fit_pa@cache, lavdata = fit_pa@Data,
+    lavimplied = fit_pa@implied, lavh1 = fit_pa@h1,
+    lavoptions = fit_pa@Options, use_ginv = FALSE,
+    attr_delta = TRUE, attr_e_inv = TRUE, attr_wls_v = TRUE)
+  e_inv <- attr(tmp, "E.inv")
+  delta <- attr(tmp, "Delta")
+  wls_v <- attr(tmp, "WLS.V")
+
+  wd_list <- vector("list", ngroups)
+  dn_list <- vector("list", ngroups)
+  for (g in seq_len(ngroups)) {
+    wd <- lav_sam_wls_delta(wls_v[[g]], delta[[g]])
+    wd_list[[g]] <- wd
+    dn_list[[g]] <- rep.int(nobs_g[g], nrow(wd))
+  }
+  list(e_inv = e_inv, wd = do.call(rbind, wd_list), dn = unlist(dn_list),
+       ntotal = fit_pa@SampleStats@ntotal)
 }
 
 # Casewise (huber.white) building blocks for the two-step sandwich
@@ -254,6 +263,17 @@ lav_sam_step2_se_lv_var <- function(joint = NULL) {
   VCOV        <- joint@vcov$vcov
   se_out      <- numeric(length(lavpartable$lhs))
 
+  # (the (co)variances of intercepts may be missing, see lav_sam_int_vcov();
+  #  they are not needed here)
+  if (!is.null(VCOV)) {
+    free <- lavpartable$free
+    if (nrow(VCOV) == lavmodel@nx.unco) {
+      free[free > 0L] <- seq_len(sum(free > 0L))
+    }
+    na_idx <- which(is.na(diag(VCOV)))
+    na_idx <- na_idx[lavpartable$op[match(na_idx, free)] %in% c("~1", "|")]
+    VCOV[na_idx, ] <- VCOV[, na_idx] <- 0
+  }
   if (is.null(VCOV) || lavmodel@representation != "LISREL" || anyNA(VCOV)) {
     return(se_out)
   }
@@ -445,7 +465,7 @@ lav_sam_step2_se_free_int <- function(fit = NULL, step1 = NULL,
       !fit@Model@meanstructure) {
     return(out)
   }
-  pt_1 <- step2$PT
+  pt_1 <- step2$PT.step1
   pts <- step2$FIT.PA@ParTable
   lv_mean <- lav_sam_lv_mean_implied(fit = fit, pt_1 = step1$PT,
                                      mm_fit = step1$MM.FIT)
@@ -458,6 +478,13 @@ lav_sam_step2_se_free_int <- function(fit = NULL, step1 = NULL,
       pt_1$free == 0L & pt_1$lhs %in% intersect(lv_mean[[b]], lv_names))
   }))
   key <- function(pt) paste(pt$lhs, pt$op, pt$block)
+  # (and those in the constraints that were added by lav_sam_int_free())
+  con_idx <- which(pts$op == "==")
+  con_names <- all.vars(parse(text = c(pts$lhs[con_idx], pts$rhs[con_idx])))
+  con_idx <- which(pts$op == "~1" & pts$user == 3L & pts$plabel %in% con_names)
+  con_idx <- match(key(pts)[con_idx], key(pt_1))
+  con_idx <- con_idx[pt_1$free[con_idx] == 0L]
+  pt_idx <- union(pt_idx, con_idx)
   pts_idx <- match(key(pt_1)[pt_idx], key(pts))
   ok <- !is.na(pts_idx) & pts$free[pts_idx] > 0L
   list(pt.idx = pt_idx[ok], pts.idx = pts_idx[ok], est = pts$est[pts_idx[ok]])
@@ -591,7 +618,7 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
                                            step2 = step2)
     freed_idx <- c(freed_idx, freed_int$pt.idx)
     if (length(freed_idx) > 0L) {
-      pt_2 <- step2$PT
+      pt_2 <- step2$PT.step1
       pt_2$est[freed_int$pt.idx] <- freed_int$est
       pt_2$free[freed_idx] <- max(pt_2$free) + seq_along(freed_idx)
       if (!is.null(pt_2$lower)) {
@@ -707,6 +734,9 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
   # se = "standard"
   if (lavoptions$se == "standard") {
     vcov_1 <- 1 / n * i_22_inv
+    # (for the intercepts, see lav_sam_int_vcov())
+    cov_21 <- -1 * i_22_inv %*% i_21 %*% sigma_11
+    out$cov_21 <- cov_21[seq_len(n_step2_orig), , drop = FALSE]
     if (length(step2_free_idx) > n_step2_orig) {
       orig_idx <- seq_len(n_step2_orig)
       vcov_1 <- vcov_1[orig_idx, orig_idx, drop = FALSE]
@@ -907,6 +937,7 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
       v2 <- 1 / n * (a_inv %*% v22 %*% a_inv)
       v1 <- 1 / n * (a_inv %*%
         (m_b %*% v12 + v21 %*% t(m_b) + m_b %*% v11 %*% t(m_b)) %*% a_inv)
+      cov_21 <- -1 / n * (a_inv %*% (v21 + m_b %*% v11))
       # information.meat.hc (new in 0.7-3): the casewise influence rows of
       # the stacked sandwich are IF_i = a_inv (g2_i + M_b h_i), and
       # V2 + V1 = crossprod(IF) / n^2; HC2/HC3 leverage-adjust the columns
@@ -939,6 +970,7 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
     } else if (!robust) {
       v2 <- 1 / n * i_22_inv # not the same as FIT.PA@vcov$vcov!!
       v1 <- i_22_inv %*% i_21 %*% sigma_11 %*% i_12 %*% i_22_inv
+      cov_21 <- -1 * i_22_inv %*% i_21 %*% sigma_11
     } else {
       # following Yuan & Chan 2002, eqs 4, 10, 11, 12, 13 and 14
       # but for V11, V12, V21, V22: we use index '1' for step1, and '2'
@@ -1026,6 +1058,7 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
       v2 <- 1 / n * (a_inv %*% v22 %*% a_inv)
       v1 <- 1 / n * (a_inv %*%
         (m_b %*% v12 + v21 %*% t(m_b) + m_b %*% v11 %*% t(m_b)) %*% a_inv)
+      cov_21 <- -1 / n * (a_inv %*% (v21 + m_b %*% v11))
     }
 
     # only keep the original step 2 parameters (see above)
@@ -1057,6 +1090,7 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
     }
 
     # store in out
+    out$cov_21 <- cov_21[seq_len(n_step2_orig), , drop = FALSE]
     out$V2 <- v2
     out$V1 <- v1
     out$VCOV <- vcov_1

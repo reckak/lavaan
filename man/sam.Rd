@@ -162,7 +162,27 @@ sam(model = NULL, data = NULL, aux = NULL, cmd = "sem", se = "default",
     it is regressed on an observed covariate with a nonzero mean), the free
     intercepts (or thresholds) of its indicators are estimated again in the
     second step. Therefore, the regression coefficients do not depend on the
-    means of the covariates.}
+    means of the covariates.
+    If \code{sam_method} is another method, the structural part is fitted to
+    the estimated latent means of the first step. If the measurement model does
+    not identify the mean of a latent variable (the intercepts of its
+    indicators are free), an intercept that is fixed in the model (for example,
+    \code{f ~ 0*1}) is only a choice of the origin, and it does not restrict
+    the structural part. It is a restriction if the measurement model identifies
+    the latent mean, for example by means of an indicator with a fixed
+    intercept.
+    The reported intercepts (or thresholds) of the indicators belong to the
+    latent means of the joint model, as with \code{sam_method = "global"}:
+    they are computed after the second step, and they reproduce the
+    sample means if the mean structure is not restricted. Their standard errors
+    take the variability of both steps into account (except for
+    \code{se = "naive"}), and they are \code{NA} if the influence of the first
+    step is not available. There are two exceptions, where the reported
+    intercepts are those of the first step (for latent means of zero): models
+    with latent product terms, because the regression coefficients of the
+    components depend on the origin of the latent variables, and latent means
+    that are restricted to be equal in groups with equal intercepts
+    (\code{group.equal = "means"}).}
 \item{...}{Many more options can be specified, using 'name = value'.
     See \code{\link{lavOptions}} for a complete list. These options affect
     both the measurement blocks and the structural part. For two-level

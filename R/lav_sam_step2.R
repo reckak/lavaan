@@ -200,7 +200,10 @@ lav_sam_step2 <- function(step1 = NULL, fit = NULL,
   # construct PTS
   if (sam_method %in% c("local", "fsr", "cfsr")) {
     # extract structural part
-    pts <- lav_pt_subset_sm(pt_1,
+    pts <- lav_pt_subset_sm(
+      # f ~ 0*1 is not a restriction if the measurement model does not
+      # identify the mean of f
+      lav_sam_int_default(pt_1 = pt_1, fit = fit, step1 = step1),
       add_idx = TRUE,
       add_exo_cov = TRUE,
       # latent product terms with an endogenous component: free the
@@ -220,6 +223,10 @@ lav_sam_step2 <- function(step1 = NULL, fit = NULL,
       meanstructure = lavoptions_pa$meanstructure,
       lv_struc_only = step1$lv_split$struc_only
     )
+
+    # the other intercepts that are fixed (or restricted) in the syntax: these
+    # are the intercepts of the full model, not those of step 1
+    pts <- lav_sam_int_free(pts = pts, fit = fit, step1 = step1)
 
     # any 'extra' parameters: not (free) in PT, but free in PTS (user == 3)
     #  - fixed.x in PT, but fixed.x = FALSE is PTS
@@ -488,10 +495,25 @@ lav_sam_step2 <- function(step1 = NULL, fit = NULL,
     pt_1$step[struc_extra_idx[pt_1$free[struc_extra_idx] == 0L]] <- 2L
   }
 
+  # local: the intercepts and thresholds of the indicators are based on the
+  # latent means of step 1; the full model may imply other latent means
+  int_setup <- NULL
+  if (sam_method %in% c("local", "fsr", "cfsr")) {
+    int_setup <- lav_sam_int_setup(
+      fit = fit, step1 = step1, pt_1 = pt_1, fit_pa = fit_pa
+    )
+  }
+  pt_step1 <- pt_1
+  if (!is.null(int_setup)) {
+    pt_1$est <- int_setup$new
+  }
+
   step2 <- list(
     FIT.PA = fit_pa, PT = pt_1, reg.idx = reg_idx,
     step2.free.idx = step2_free_idx, extra.id = extra_id,
-    pt.idx = pt_idx, pts.idx = pts_idx
+    pt.idx = pt_idx, pts.idx = pts_idx,
+    # the same as PT, but with the intercepts of step 1
+    PT.step1 = pt_step1, int = int_setup
   )
 
   step2
