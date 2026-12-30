@@ -961,6 +961,19 @@ lav_model_h1_acov <- function(lavobject = NULL,
     lavoptions$se <- se
   }
 
+  # two-stage estimation: the ACOV of the (EM) estimates of stage 1, as used
+  # for the standard errors
+  if (lavoptions$missing %in% c("two.stage", "robust.two.stage") &&
+      lavmodel@estimator == "ML") {
+    lavoptions$se <- lavoptions$missing
+    nvar_cov <- lav_model_nvcov_two_stage(
+      lavmodel = lavmodel, lavsamplestats = lavsamplestats,
+      lavoptions = lavoptions, lavimplied = lavimplied, lavh1 = lavh1,
+      lavdata = lavdata, use_ginv = TRUE
+    )
+    return(Map("/", attr(nvar_cov, "Gamma"), lavsamplestats@nobs))
+  }
+
 
   # compute information matrix (dispatch on lavoptions$information[1])
   i1 <- lav_model_h1_info(
