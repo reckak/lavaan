@@ -47,6 +47,16 @@ the scores are the casewise derivatives of the pairwise log-likelihood
 supported (yet). Exogenous covariates (\code{conditional_x = TRUE}) are
 supported for PML only.
 
+If the data are ordered, the scores are available for PML and WLS (not for the
+diagonally weighted or unweighted least-squares estimators, such as WLSMV). For
+WLS, the score of a case is \code{t(Delta) W (s + e - sigma)}, where \code{s}
+are the sample thresholds and polychoric correlations, \code{e} is the
+influence of the case on \code{s}, \code{sigma} are the model-implied
+statistics with Jacobian \code{Delta}, and \code{W} is the weight matrix. For
+all estimators, the inverse of the (unit) information matrix times the score,
+divided by the number of observations, is (approximately) the influence of the case
+on the parameter estimates.
+
 For two-level models (estimator ML, with complete or missing data), the
 loglikelihood is a sum over the clusters, and the scores are cluster-wise
 scores: the matrix has one row per cluster (in the order in which the

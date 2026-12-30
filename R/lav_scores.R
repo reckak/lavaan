@@ -192,7 +192,12 @@ lav_sc <- function(object, scaling = FALSE,
         object@Model@con.jac <- r_full[ceq_rows, , drop = FALSE]
       }
       r_matrix <- object@Model@con.jac[, , drop = FALSE]
-      pre <- lav_con_lambda_pre(object)
+      # least squares: the first-order information is not available elsewhere
+      info <- NULL
+      if (lavmodel@estimator %in% c("WLS", "GLS", "ULS")) {
+        info <- lav_mat_crossprod(score_matrix) / lavsamplestats@ntotal
+      }
+      pre <- lav_con_lambda_pre(object, info = info)
       # LAMBDA <- -1 * t(pre %*% t(score_matrix))
       # RLAMBDA <- t(t(r_matrix) %*% t(LAMBDA))
       score_matrix <- score_matrix -
@@ -520,6 +525,16 @@ lav_sc_pml <- function(ntot = 0L,
 
 # this function is based on code originally written by Franz Classe (Munich)
 # for categorical data only!
+#
+# WLS minimizes (s - sigma(theta))' W (s - sigma(theta)), where s contains the
+# sample thresholds and polychoric correlations. A case contributes to s by its
+# casewise influence e_i = n B^{-1} sc_i, with the scores (sc_i) and the bread
+# (B) of the three-stage estimator of s, see muthen1984(); sum_i e_i = 0, and
+# crossprod(e)/n is the matrix Gamma. The casewise scores are
+#   sc_i(theta) = Delta' W (s + e_i - sigma(theta))
+# in the same scale as the scores of the other estimators: the sum is n times
+# (minus) the gradient, and solve(information) %*% sc_i / n is the influence of
+# case i on the estimates. Hence crossprod(sc)/n is the meat of the sandwich.
 lav_sc_wls <- function(ntab = 0L,
                        ntot = 0L,
                        npar = 0L,
@@ -527,66 +542,55 @@ lav_sc_wls <- function(ntab = 0L,
                        lavsamplestats = NULL,
                        lavmodel = NULL,
                        lavoptions = NULL) {
-  # internal function
-  do_dummy_single_var <- function(x_1, lv, num) {
-    xd <- matrix(NA, nrow = nrow(x_1), ncol = lv[num] - 1)
-    x <- x_1[, num]
-    minx <- min(x)
-    categ <- minx - 1
-    v <- 1
-    while (categ < lv[num] - 1) {
-      categ <- categ + 1
-      xd[, v] <- ifelse(x > categ, 1, 0)
-      v <- v + 1
-    }
-
-    xd
-  }
-
   # container for scores
   score_matrix <- matrix(NA, ntot, npar)
 
   # Delta matrix
   delta <- lav_model_delta(lavmodel = lavmodel)
 
+  # model-implied statistics
+  wls_est <- lav_model_wls_est(lavmodel = lavmodel)
+
   for (g in 1:lavsamplestats@ngroups) {
-    nvar <- ncol(lavsamplestats@cov[[g]])
-    x_1 <- lavdata@X[[g]]
-    # number of categories (the order of the variables: as in this group)
-    lv <- lavdata@ov$nlev[match(lavdata@ov.names[[g]], lavdata@ov$name)]
+    nobs <- lavsamplestats@nobs[[g]]
+    wt <- lavdata@weights[[g]]
+    ov_idx <- match(lavdata@ov.names[[g]], lavdata@ov$name)
 
-    # convert categorical data to dummy variables
-    # FIXME: skip continuous variables
-    xd <- do.call(
-      cbind,
-      lapply(
-        1:nvar,
-        function(i) do_dummy_single_var(x_1, lv, i)
-      )
+    # casewise influence on the sample statistics (as for Gamma, see
+    # lav_samp_from_data())
+    cat_1 <- muthen1984(
+      data_1 = lavdata@X[[g]],
+      wt = wt,
+      ov_names = lavdata@ov.names[[g]],
+      ov_types = lavdata@ov$type[ov_idx],
+      ov_levels = lavdata@ov$nlev[ov_idx],
+      group = g, # for error messages only
+      wls_w = TRUE,
+      zero_add = lavoptions$zero.add,
+      zero_keep_margins = lavoptions$zero.keep.margins,
+      zero_cell_warn = FALSE,
+      zero_cell_tables = FALSE,
+      allow_empty_cell = lavoptions$allow.empty.cell
     )
+    sc <- cat_1$SC
+    # (pairwise deletion: no contribution)
+    sc[is.na(sc)] <- 0
+    # (the sampling weights are applied to the scores in lav_sc())
+    if (!is.null(wt)) {
+      sc[wt > 0, ] <- sc[wt > 0, , drop = FALSE] / wt[wt > 0]
+    }
+    b_inv <- lav_m84_b_inv(
+      a11 = cat_1$A11, a21 = cat_1$A21, a22 = cat_1$A22
+    )$b_inv
+    e <- nobs * sc %*% t(b_inv)
 
-    # e1
-    musd <- colMeans(xd)
-    e1 <- t(t(xd) - musd)
-
-    # e2
-    mus <- colMeans(x_1)
-    y_minus_mu <- t(apply(x_1, 1L, function(x) x - mus))
-    s_vech <- t(apply(y_minus_mu, 1L, function(i) {
-      lavaan::lav_mat_vech(tcrossprod(i), diagonal = FALSE)
-    })) # s=c( (y1-mu1)(y2-mu2)....
-    sigma <- colMeans(s_vech)
-    e2 <- t(apply(s_vech, 1L, function(x) x - sigma))
-
-    # e
-    e <- cbind(e1, e2)
-
-    # weight matrix
-    m_w <- lavsamplestats@WLS.V[[g]]
+    # add the residuals: they are not zero if there are equality constraints
+    # across groups
+    e <- t(t(e) + (lavsamplestats@WLS.obs[[g]] - wls_est[[g]]))
 
     # combine matrices
     wi <- lavdata@case.idx[[g]]
-    score_matrix[wi, ] <- t(t(delta[[g]]) %*% m_w %*% t(e))
+    score_matrix[wi, ] <- e %*% lavsamplestats@WLS.V[[g]] %*% delta[[g]]
   } # g
 
   score_matrix
