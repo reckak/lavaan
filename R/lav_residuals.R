@@ -1119,6 +1119,13 @@ lav_residuals <- function(object, type = "raw", h1 = TRUE,
     se_list <- NULL
   }
 
+  # the units of the residuals (the correlation types have none)
+  if (type %in% c("cor.bentler", "cor.bollen")) {
+    units_list <- lapply(res_list, lapply, function(x) 1)
+  } else if (zstat || type != "raw") {
+    units_list <- lav_residuals_units(object, obs_list)
+  }
+
   # normalize/standardize?
   if (type %in% c("normalized", "standardized", "standardized.mplus")) {
     for (b in seq_len(nblocks)) {
@@ -1129,11 +1136,7 @@ lav_residuals <- function(object, type = "raw", h1 = TRUE,
         FUN = function(el) {
           a_1 <- res_list[[b]][[el]]
           b_1 <- se_list[[b]][[el]]
-          near_zero_idx <- which(abs(a_1) < 1e-05)
-          if (length(near_zero_idx) > 0L) {
-            b_1[near_zero_idx] <- 1
-          }
-          a_1 / b_1
+          lav_residuals_z(a_1, b_1, units_list[[b]][[el]], tol = 1e-05)
         }
       )
       if (add_labels) {
@@ -1166,12 +1169,7 @@ lav_residuals <- function(object, type = "raw", h1 = TRUE,
           # NOTE: which threshold should we use?
           # used to be 1e-05
           # changed to 1e-04 in 0.6-4
-          near_zero_idx <- which(abs(a_1) < 1e-04)
-          if (length(near_zero_idx) > 0L) {
-            # B[near_zero_idx] <- as.numeric(NA)
-            b_1[near_zero_idx] <- 1.0
-          }
-          a_1 / b_1
+          lav_residuals_z(a_1, b_1, units_list[[b]][[el]], tol = 1e-04)
         }
       )
       res_list[[b]] <- c(res_list[[b]], tmp)
@@ -1291,6 +1289,59 @@ lav_residuals <- function(object, type = "raw", h1 = TRUE,
   }
 
   out
+}
+
+# residuals divided by their standard errors; a residual that is zero, apart
+# from rounding, can have a standard error of zero too, and stays zero; both are
+# compared to the units of the residual
+lav_residuals_z <- function(res, se, units = 1, tol = 1e-04) {
+  zero_idx <- which(abs(res) < tol * pmin(units, 1) |
+                      (abs(res) < tol * units & se < 1e-06 * units))
+  if (length(zero_idx) > 0L) {
+    se[] <- replace(se, zero_idx, (res * 0 + units)[zero_idx])
+  }
+  res / se
+}
+
+# the units of the (raw) residuals: a list with the same elements as obs_list
+# (the observed statistics per block), with (the products of) the standard
+# deviations of the variables; for two levels, those of the sum of both levels,
+# because the variance of a single level may be zero
+lav_residuals_units <- function(object, obs_list) {
+  vnames <- object@pta$vnames
+  nlevels <- object@Data@nlevels
+  # variances per block
+  var_list <- lapply(seq_along(obs_list), function(b) {
+    x <- obs_list[[b]]
+    out <- if (is.null(x[["res.cov"]])) {
+      stats::setNames(diag(x[["cov"]]), vnames$ov[[b]])
+    } else {
+      stats::setNames(diag(x[["res.cov"]]), vnames$ov.nox[[b]])
+    }
+    replace(out, !is.finite(out), 0)
+  })
+  lapply(seq_along(obs_list), function(b) {
+    x <- obs_list[[b]]
+    # all the levels of this group
+    levels <- (ceiling(b / nlevels) - 1L) * nlevels + seq_len(nlevels)
+    variance <- unlist(var_list[levels])
+    variance <- vapply(names(var_list[[b]]), function(v) {
+      sum(variance[names(variance) == v])
+    }, 0)
+    no_zero <- function(sd) unname(replace(sd, !is.finite(sd) | sd <= 0, 1))
+    sd_y <- no_zero(sqrt(variance))
+    sd_x <- if (is.null(x[["cov.x"]])) 1 else no_zero(sqrt(diag(x[["cov.x"]])))
+    lapply(stats::setNames(nm = names(x)), function(el) {
+      switch(el,
+        cov = , res.cov = tcrossprod(sd_y),
+        mean = , res.int = sd_y,
+        res.slopes = outer(sd_y, 1 / sd_x),
+        cov.x = tcrossprod(sd_x),
+        mean.x = sd_x,
+        1
+      )
+    })
+  })
 }
 
 # the joint (stacked over the groups) ACOV of the residuals, as returned by
