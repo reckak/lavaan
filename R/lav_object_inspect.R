@@ -919,6 +919,9 @@ lav_inspect_std_se <- function(object) {
   } else {
     tmp_std <- standardizedSolution(object)
     return_value <- tmp_std$se
+    if (is.null(return_value)) { # se = "none"
+      return_value <- rep(as.numeric(NA), length(object@ParTable$lhs))
+    }
   }
 
   return_value
@@ -2946,6 +2949,10 @@ lav_inspect_vcov <- function(object, standardized = FALSE,
   attr(return_value, "tmp.boot.COEF") <- NULL
   attr(return_value, "tmp.boot.TEST") <- NULL
 
+  if (standardized || add_labels) {
+    lav_inspect_vcov_check(object, return_value)
+  }
+
   # standardized?
   if (standardized) {
     if (type == "std.lv") {
@@ -3074,6 +3081,18 @@ lav_inspect_vcov <- function(object, standardized = FALSE,
   return_value
 }
 
+# without standard errors, the vcov matrix is empty: it can not be labelled, or
+# used to compute something else
+lav_inspect_vcov_check <- function(object, vcov) {
+  if (object@Model@nx.free > 0L && NROW(vcov) == 0L) {
+    if (object@Options$se == "none") {
+      lav_msg_stop(gettext("vcov not available if se=\"none\""))
+    }
+    lav_msg_stop(gettext("vcov not available"))
+  }
+  invisible(TRUE)
+}
+
 lav_inspect_vcov_def <- function(object, joint = FALSE,
     standardized = FALSE, type = "std.all",
     add_labels = FALSE, add_class = FALSE) {
@@ -3180,6 +3199,7 @@ lav_inspect_vcov_def <- function(object, joint = FALSE,
         type = type, free_only = TRUE,
         add_labels = FALSE,
         add_class = FALSE)
+      lav_inspect_vcov_check(object, tmp_vcov)
       # tmp_jac (below) is in the compact (nx.free) space; when ceq.simple.only,
       # tmp_vcov is in the larger 'unco' space, so reduce it to the compact space
       tmp_vcov <- lav_model_vcov_unco_to_free(lavmodel, tmp_vcov)
@@ -3290,7 +3310,9 @@ lav_inspect_vcov_def <- function(object, joint = FALSE,
 lav_inspect_ugamma <- function(object,
     add_labels = FALSE, add_class = FALSE) {
 
+  # only the matrix: no test statistic (the object may not have one)
   out <- lav_test_sb(lavobject = object,
+    test = character(0L),
     method = "original",
     return_ugamma = TRUE)
   return_value <- out$UGamma
@@ -3311,9 +3333,11 @@ lav_inspect_ugamma <- function(object,
 lav_inspect_u_from_ugamma <- function(object,
     add_labels = FALSE, add_class = FALSE, drop_list_single_group = FALSE) {
 
-  out <- lav_test_sb(lavobject     = object,
-    method        = "original",
-    return_u      = TRUE)
+  # only the matrix: no test statistic (the object may not have one)
+  out <- lav_test_sb(lavobject = object,
+    test = character(0L),
+    method = "original",
+    return_u = TRUE)
   return_value <- out$UfromUGamma
 
   # labels

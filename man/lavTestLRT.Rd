@@ -38,7 +38,9 @@ anova(object, ...)
   It determines how the Jacobian of the constraint function (the matrix A)
   will be computed. Note that if \code{a_method = "exact"}, the models must
   be nested in the parameter sense, while if \code{a_method = "delta"}, they
-  only need to be nested in the covariance matrix sense.}
+  only need to be nested in the covariance matrix sense. If a fixed parameter
+  of the larger model is free in the smaller model, \code{"delta"} is used
+  instead of \code{"exact"}, with a warning.}
 \item{scaled_shifted}{Logical. Only used when method = \code{"satorra.2000"}.
   If \code{TRUE}, we use a scaled and shifted test statistic. If \code{FALSE},
   the statistic depends on the test that was used to fit the models: when the
