@@ -292,7 +292,8 @@ Data options:
 \describe{
     \item{\code{std_ov}:}{If \code{TRUE}, observed variables are 
       standardized before entering the analysis. By default, these are
-      only the non-exogenous observed variables, unless \code{fixed_x = FALSE}.
+      only the non-exogenous observed variables, unless \code{fixed_x = FALSE}
+      or \code{conditional_x = TRUE}.
       Use this option with caution; it can be used to test whether (for
       example) nonconvergence was due to scaling issues. Note that this is
       still a covariance-based analysis: no constraints are imposed to

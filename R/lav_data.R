@@ -1319,7 +1319,10 @@ lav_data_full <- function(data = NULL, # data.frame
           scale(x[[g]][, num_idx, drop = FALSE])[, , drop = FALSE]
         # three copies are made!!!!!
       }
-      if (length(exo_idx) > 0L) {
+      # conditional.x = FALSE: the covariates are also in x, where they are
+      # not standardized; both must have the same units (loglikelihood of x).
+      # (correlation structure: the covariances are standardized later on)
+      if (length(exo_idx) > 0L && (conditional_x || std_ov_wt)) {
         if (length(correlation_ov) > 0L) {
           # partial correlation structure: only standardize the listed
           # exogenous variables, leave the others in their original metric
