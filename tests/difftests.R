@@ -438,3 +438,10 @@ for (loading in c(0.9, 1.5)) {
   same(covariate, conditional.x = FALSE)
   same(function(x) gsub("u([12])", "y\\1", x), ordered = c("u3", "u4"))
 }
+
+## lavTestWald() without standard errors (N136) -----------------------------
+
+model <- "f =~ x1 + a*x2 + b*x3 + x4"
+fails(lavTestWald(cfa(model, HS, se = "none"), "a == b"), "vcov not available")
+fails(lavTestWald(cfa(model, HS, do.fit = FALSE), "a == b"),
+      "vcov not available")
