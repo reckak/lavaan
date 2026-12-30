@@ -638,3 +638,51 @@ local({
     stopifnot(any(grepl("ignore the clusters", messages)))
   }
 })
+
+## PML: ceq.simple = TRUE ----------------------------------------------------
+
+# the same results as with explicit equality constraints
+local({
+  items <- paste0("o", 1:4)
+  ordinal <- data.frame(z = Data$z, g = rep(1:2, length.out = nrow(Data)))
+  for (j in 1:4) {
+    y <- Data[[paste0("y", j)]]
+    ordinal[[items[j]]] <- findInterval(y, quantile(y, c(0.3, 0.7))) + 1
+  }
+  pml <- function(model, ...) {
+    suppressWarnings(sem(model, ordinal, ordered = items, estimator = "PML",
+                         ...))
+  }
+  test_stats <- function(fit) {
+    unlist(lapply(fit@test, `[`, c("stat", "df", "pvalue", "scaling.factor")))
+  }
+  free <- "f =~ o1 + o2 + o3 + o4"
+  equal <- "f =~ o1 + a*o2 + a*o3 + o4 \n twice := 2 * a"
+  for (args in list(
+    list(equal),
+    list(paste(equal, "\n f ~ z"), parameterization = "theta"),
+    list(free, group = "g", group.equal = c("loadings", "thresholds"))
+  )) {
+    explicit <- do.call(pml, args)
+    simple <- do.call(pml, c(args, ceq.simple = TRUE))
+    stopifnot(lavInspect(simple, "converged"), simple@Model@ceq.simple.only,
+              !explicit@Model@ceq.simple.only)
+    x <- parameterEstimates(explicit)
+    y <- parameterEstimates(simple)
+    stopifnot(identical(x[c("lhs", "op", "rhs")], y[c("lhs", "op", "rhs")]))
+    near(y$est, x$est, 1e-3)
+    near(y$se, x$se, 1e-3)
+    x <- test_stats(explicit)
+    y <- test_stats(simple)
+    stopifnot(identical(is.na(x), is.na(y)),
+              !is.na(x[["mean.var.adjusted.stat"]]))
+    near(y[!is.na(y)] / x[!is.na(x)], rep(1, sum(!is.na(x))), 0.01)
+    near(lavScores(simple), lavScores(explicit), 0.01)
+  }
+  # difference test
+  diff_test <- function(...) {
+    fit <- pml(equal, ...)
+    unlist(suppressWarnings(lavTestLRT(pml(free), fit))[2, 5:7])
+  }
+  near(diff_test(ceq.simple = TRUE), diff_test(), 1e-3)
+})
