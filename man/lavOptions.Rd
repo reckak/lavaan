@@ -964,7 +964,7 @@ Estimation options:
       \code{missing = "ml"} or \code{missing = "two.stage"}). The default
       values are \code{em_h1_args = list(max_iter = "default",
       tol = "default", min_variance = 1e-05, warn = TRUE,
-      non_pd_action = "stop", non_pd_tol = 1e-05,
+      non_pd_action = "warn", non_pd_tol = 1e-05,
       acceleration = "squarem", fused = TRUE)}. The \code{max_iter}
       element sets the
       maximum number of EM iterations; the \code{tol} element sets the
@@ -991,8 +991,8 @@ Estimation options:
       \code{non_pd_tol} element. This typically happens when a (within or
       between) variance of an observed variable approaches zero, but the
       full matrix may also be (near) singular. If \code{non_pd_action =
-      "stop"} (the default), estimation stops with an error message; if
-      \code{"warn"}, a warning is produced, and estimation continues; if
+      "warn"} (the default), a warning is produced, and estimation continues;
+      if \code{"stop"}, estimation stops with an error message; if
       \code{"none"}, estimation continues silently. The
       \code{acceleration} element controls whether the EM iterations are
       accelerated. If \code{"squarem"} (the default), the SQUAREM scheme
