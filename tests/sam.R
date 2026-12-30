@@ -219,6 +219,21 @@ zero_check(sub("level: 1", "level: 1 \n fw ~ 0*1", two), line = "fb ~ 0*1",
 equal <- list(group = "grp", group.equal = c("loadings", "intercepts"))
 do.call(zero_check, c(list(Sat, line = "f ~ c(0, NA)*1 \n g ~ c(0, NA)*1"),
                       equal))
+# a factor that does not depend on another variable (conditional.x = TRUE: it is
+# an additional covariate of the structural part)
+exo <- paste(factors, "g ~ f + z")
+exo_1 <- "f =~ x1 + x2 + x3 \n mz ~ f + z"
+for (cond in c(TRUE, FALSE)) {
+  for (se in c("default", two_step[1:2])) {
+    zero_check(exo, conditional.x = cond, se = se)
+    zero_check(exo_1, line = "f ~ 0*1", conditional.x = cond, se = se)
+  }
+  zero_check(exo_1, line = "f ~ 0*1", conditional.x = cond, sam.method = "fsr")
+  zero_check(exo_1, line = "f ~ 0*1", conditional.x = cond, group = "grp")
+  zero_check(exo, ord, ordered = y, conditional.x = cond)
+  zero_check(exo_1, line = "f ~ c(0, NA)*1", conditional.x = cond,
+             group = "grp", group.equal = c("loadings", "intercepts"))
+}
 # but this is a restriction for the other group, and for an observed variable:
 # as in the global approach, where the intercepts of the items are free
 restricted_check <- function(model, tol, ...) {
@@ -243,6 +258,13 @@ near_m <- paste(factors, "f ~ z \n m0 ~ f + z \n g ~ m0 \n")
 do.call(restricted_check, c(list(near_m, 0.01, se = "twostep"), equal))
 restricted_check(paste(near_m, "m0 ~ c(a, b)*1 \n a == b + 0.1"), 0.01,
                  se = "twostep", group = "grp")
+# the mean of f does not depend on another variable: no shift
+no_shift <- "f =~ x1 + x2 + x3 \n x9 ~ 0*1 + f + x7"
+other <- quiet_sam(no_shift, HolzingerSwineford1939, sam.method = "global")
+for (cond in c(TRUE, FALSE)) {
+  fit <- quiet_sam(no_shift, HolzingerSwineford1939, conditional.x = cond)
+  near(slopes(fit), slopes(other), 0.003)
+}
 # an indicator with a fixed intercept identifies the mean: a restriction of the
 # structural part
 marker <- "f =~ x1 + x2 + x3 \n x1 ~ 0*1 \n f ~ 0*1 + z"
