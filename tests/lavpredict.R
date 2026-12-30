@@ -3147,3 +3147,58 @@ for (level in 1:2) {
     check(abs(diff(sqrt(d2))) * sqrt(v_s), abs(a[1]), 1e-08)
   }
 }
+
+## 70. assemble = TRUE: groups that were not selected, deleted cases ----------
+
+# one row per row of the data: the scores (or predictions) are those of the
+# separate analyses of the groups, in the rows of the cases of the group; the
+# rows of the other groups and of the deleted cases are NA
+local({
+  d <- HolzingerSwineford1939
+  d$g <- rep(c("a", "b", "c"), length.out = nrow(d))
+  d$z <- d$ageyr
+  d$z[20:31] <- NA
+  d$x1[1:9] <- NA
+  # (the last rows belong to a group that is not selected)
+  d <- rbind(d[d$g != "b", ], d[d$g == "b", ])
+  fit_group <- function(k, ...) {
+    suppressWarnings(sem("f =~ x1 + x2 + x3 \n f ~ z", d[d$g %in% k, ], ...))
+  }
+  y <- c("x1", "x2")
+  for (labels in list(c("a", "c"), c("c", "a"), c("b", "c"),
+                      c("c", "a", "b"))) {
+    for (missing in c("listwise", "ml")) {
+      used <- d$g %in% labels & !is.na(d$z) &
+        (missing == "ml" | !is.na(d$x1))
+      scores <- rep(NA_real_, nrow(d))
+      pred <- matrix(NA_real_, nrow(d), 2)
+      for (k in labels) {
+        one <- fit_group(k, missing = missing, meanstructure = TRUE)
+        scores[used & d$g == k] <- lavPredict(one)
+        if (missing == "listwise") {
+          pred[used & d$g == k, ] <-
+            lavPredictY(one, ynames = y, xnames = c("x3", "z"))
+        }
+      }
+      fit <- suppressWarnings(sem("f =~ x1 + x2 + x3 \n f ~ z", d,
+                                  group = "g", group.label = labels,
+                                  missing = missing))
+      out <- lavPredict(fit, assemble = TRUE)
+      check(out$f, scores, 1e-04)
+      stopifnot(identical(out$g, ifelse(used, d$g, NA)))
+      if (missing == "listwise") {
+        out <- lavPredictY(fit, ynames = y, xnames = c("x3", "z"))
+        check(as.matrix(out[y]), pred, 1e-04)
+        # newdata: the rows of newdata, with all the labels
+        rows <- which(used | !d$g %in% labels)
+        rows <- rows[order(d$x5[rows])]
+        out <- lavPredict(fit, newdata = d[rows, ], assemble = TRUE)
+        check(out$f, scores[rows], 1e-04)
+        stopifnot(identical(out$g, d$g[rows]))
+        out <- lavPredictY(fit, newdata = d[rows, ], ynames = y,
+                           xnames = c("x3", "z"))
+        check(as.matrix(out[y]), pred[rows, ], 1e-04)
+      }
+    }
+  }
+})
