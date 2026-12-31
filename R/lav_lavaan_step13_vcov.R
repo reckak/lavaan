@@ -34,6 +34,12 @@ lav_step13_vcov_boot <- function(lavoptions = NULL,
   # if lavpartable not "external" or "none" or "twostep"
   #     lavpartable$se <- lav_model_vcov_se(...)
 
+  # the model was only estimated with scaled parameters: do the same in the
+  # bootstrap samples (where there is only one attempt)
+  if (any(attr(x, "parscale") != 1)) {
+    lavoptions$optim.parscale <- "standardized"
+  }
+
   # the bootstrap of an aligned model (lavoptions$alignment) is deferred to
   # step 16 as well: each sample is refit from the configural model and
   # aligned there

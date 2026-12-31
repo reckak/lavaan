@@ -1378,8 +1378,9 @@ Optimization options:
       level is not restricted to be positive definite if another level is
       not saturated.}
     \item{\code{optim_dx_tol}}{Numeric. Tolerance used for checking if
-      the elements of the (unscaled) gradient are all zero (in absolute
-      value). The default value is 0.001.}
+      the elements of the gradient are all zero (in absolute value), both
+      for the original parameters and in the standardized metric (see
+      \code{check_gradient}). The default value is 0.001.}
     \item{\code{optim_parscale}:}{Character. If \code{"standardized"},
       the optimizer works with rescaled parameters: each free parameter
       is multiplied by the factor that would transform it to its
@@ -1665,7 +1666,11 @@ Check options:
       converged, a warning is given if the optimizer reported a (local)
       solution while not all elements of the (unscaled) gradient (as
       seen by the optimizer) are (near) zero, as they should be (the
-      tolerance used is 0.001).}
+      tolerance used is 0.001). The size of the gradient depends on the
+      units of the variables; therefore, the gradient is also checked in
+      the standardized metric (see \code{optim_parscale}). If only this
+      second check fails, the solution is rejected if another attempt (see
+      \code{optim_attempts}) finds a better one.}
     \item{\code{check_post}:}{Logical. If \code{TRUE}, and the model
       converged, a check is performed after (post) fitting, to verify if 
       the solution is admissible. This implies that all variances are
