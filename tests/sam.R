@@ -492,7 +492,8 @@ shift2 <- Data
 shift2[shift2$grp == "b", y] <- shift2[shift2$grp == "b", y] + 0.3
 eq_int <- c("loadings", "intercepts")
 latent <- paste(factors, "g ~ f")
-fit <- quiet_sam(latent, shift2, group = "grp", group.equal = c(eq_int, "means"))
+fit <- quiet_sam(latent, shift2, group = "grp",
+                 group.equal = c(eq_int, "means"))
 fits <- lapply(list(eq_int, c(eq_int, "means")), function(equal) {
   sem(latent, shift2, group = "grp", group.equal = equal)
 })
