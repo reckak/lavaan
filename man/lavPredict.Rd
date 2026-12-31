@@ -240,9 +240,11 @@ attribute; not available for \code{type = "fy"}. If the model only contains
 covariances, only \code{type = "resid"} is available. The distances of the
 scores are based on the model-implied
 variance-covariance matrix of the scores, so their expected value is the number
-of latent variables. For two-level models, only \code{type = "lv"} is
-supported, and this matrix depends on the size of the cluster (and on the
-missing values).
+of latent variables. For two-level models, this matrix depends on the size of
+the cluster (and on the missing values); the distances of the residuals and of
+the predicted values are only available for \code{level = 1}, and are based on
+the estimated within components of the observed variables (the between
+components are not part of these distances).
 If the scores are linearly dependent (for example, if there are
 higher-order factors), the distances are computed in the space where they
 vary. For continuous data with missing values, the variance-covariance matrix
@@ -303,6 +305,7 @@ and the clusters (within each group, the order in which the clusters appear in
 the data); the last columns are the group variable (if
 there are multiple groups) and the cluster variable.}
 \item{level}{Integer. Only used in a multilevel SEM.
+Two-level models with categorical data are not supported (yet).
 If \code{level = 1}, only factor scores for latent variable
 defined at the first (within) level are computed; if \code{level = 2},
 only factor scores for latent variables defined at the second (between) level

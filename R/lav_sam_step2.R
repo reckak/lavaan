@@ -31,6 +31,86 @@ lav_sam_struc_args_canonical <- function(struc_args = list()) {
   struc_args
 }
 
+# the rows of the (free) thresholds and scaling factors of the ordered outcomes
+# that must be estimated in step 2; if the sample thresholds can be used (they
+# are not equal across groups, and they are conditional on the covariates, or
+# there are no covariates), they are not included
+lav_sam_step2_outcome_idx <- function(fit = NULL, pt_1 = NULL) {
+  # theta parameterization: the thresholds are in the metric where the residual
+  # variance (not the total variance) is one: the sample thresholds can never
+  # be used
+  theta_flag <- fit@Model@parameterization == "theta"
+  y_names <- lav_sam_outcome_names(fit, linked = !theta_flag &&
+    (fit@Model@conditional.x || length(unlist(fit@pta$vnames$ov.x)) == 0L))
+  idx <- which(pt_1$op %in% c("|", "~*~") & pt_1$free > 0L &
+               pt_1$lhs %in% y_names)
+  if (length(idx) == 0L || fit@Data@ngroups == 1L || theta_flag) {
+    return(idx)
+  }
+  # not identified: groups with free latent intercepts, but without any
+  # (equality) constraints on the thresholds: use the sample thresholds
+  th_idx <- which(pt_1$op == "|" & pt_1$free > 0L)
+  con <- lav_sam_step2_int_con(pt_1 = pt_1, par_idx = th_idx)
+  if (is.null(con)) {
+    return(idx)
+  }
+  linked_group <- pt_1$group[th_idx[colSums(con != 0) > 0]]
+  lv_names <- unlist(fit@pta$vnames$lv.regular)
+  free_group <- pt_1$group[pt_1$op == "~1" & pt_1$free > 0L &
+                           pt_1$lhs %in% lv_names]
+  idx[!pt_1$group[idx] %in% setdiff(free_group, linked_group)]
+}
+
+# the (simple) equality constraints among the intercepts in the rows par_idx,
+# as a matrix with one row per constraint (a 1 and a -1); NULL if the
+# intercepts are part of any other type of constraint
+lav_sam_step2_int_con <- function(pt_1 = NULL, par_idx = integer(0L)) {
+  npar <- length(par_idx)
+  con <- matrix(0, 0L, npar)
+  add <- function(con, a, b) {
+    if (a == b) {
+      return(con)
+    }
+    row <- numeric(npar)
+    row[a] <- 1
+    row[b] <- -1
+    rbind(con, row, deparse.level = 0)
+  }
+  # shared free numbers (simple equality constraints)
+  free <- pt_1$free[par_idx]
+  if (any(free %in% pt_1$free[-par_idx])) {
+    return(NULL)
+  }
+  for (i in which(duplicated(free))) {
+    con <- add(con, match(free[i], free), i)
+  }
+  # explicit constraints
+  plabel <- pt_1$plabel[par_idx]
+  label <- pt_1$label[par_idx]
+  find <- function(x) {
+    pos <- match(x, plabel)
+    if (is.na(pos)) {
+      pos <- match(x, label)
+    }
+    pos
+  }
+  own <- setdiff(c(plabel, label), "")
+  for (i in which(pt_1$op %in% c("==", "<", ">"))) {
+    vars <- all.vars(parse(text = c(pt_1$lhs[i], pt_1$rhs[i]),
+                           keep.source = FALSE))
+    if (!any(vars %in% own)) {
+      next
+    }
+    a <- find(pt_1$lhs[i])
+    b <- find(pt_1$rhs[i])
+    if (pt_1$op[i] != "==" || is.na(a) || is.na(b)) {
+      return(NULL)
+    }
+    con <- add(con, a, b)
+  }
+  con
+}
+
 lav_sam_step2 <- function(step1 = NULL, fit = NULL,
                           sam_method = "local", struc_args = list(),
                           lv_int_cov = TRUE) {
@@ -192,6 +272,14 @@ lav_sam_step2 <- function(step1 = NULL, fit = NULL,
     if (any(lavoptions_pa$information == "first.order")) {
       lavoptions_pa$information <- rep.int("expected", 2L)
     }
+    # PML always uses the observed information, but this is not the default
+    # for the (ML) structural fit: the scaling factor of the test statistic
+    # may be negative if the structural model does not fit
+    if (identical(fit@Options$estimator.orig, "PML") &&
+        lavoptions_pa$estimator == "ML" &&
+        is.null(struc_args[["information"]])) {
+      lavoptions_pa$information <- rep.int("expected", 2L)
+    }
   } else {
     lavoptions_pa$h1 <- FALSE
     lavoptions_pa$loglik <- FALSE
@@ -224,9 +312,28 @@ lav_sam_step2 <- function(step1 = NULL, fit = NULL,
       lv_struc_only = step1$lv_split$struc_only
     )
 
+    # (computed once: the attributes of VETA may be removed below)
+    if (fit@Model@meanstructure) {
+      step1$int.shifted <- lav_sam_int_shifted(
+        fit = fit, step1 = step1,
+        class = lav_sam_int_class(fit = fit, step1 = step1)
+      )
+    }
+
     # the other intercepts that are fixed (or restricted) in the syntax: these
     # are the intercepts of the full model, not those of step 1
     pts <- lav_sam_int_free(pts = pts, fit = fit, step1 = step1)
+
+    if (fit@Model@parameterization == "theta" &&
+        length(lav_sam_outcome_names(fit)) > 0L) {
+      lav_msg_warn(gettextf(
+        "the parameters of the ordered observed outcomes (%1$s) are in the
+         metric of the delta parameterization (the total variance, not the
+         residual variance, of the latent response variable is one); use
+         sam_method = %2$s for the theta parameterization.",
+        paste(lav_sam_outcome_names(fit), collapse = ", "),
+        dQuote("global", q = FALSE)))
+    }
 
     # any 'extra' parameters: not (free) in PT, but free in PTS (user == 3)
     #  - fixed.x in PT, but fixed.x = FALSE is PTS
@@ -289,6 +396,11 @@ lav_sam_step2 <- function(step1 = NULL, fit = NULL,
         reg_idx = reg_idx, mm_fit = step1$MM.FIT
       )
     }
+    # the thresholds and the scaling factors of the ordered outcomes: they are
+    # not part of step 1
+    int_step2_idx <- sort.int(union(int_step2_idx, setdiff(
+      lav_sam_step2_outcome_idx(fit = fit, pt_1 = pt_1), reg_idx
+    )))
     if (length(int_step2_idx) > 0L) {
       reg_idx <- lav_pt_subset_sm(
         pt_1 = pt_1,
@@ -298,15 +410,18 @@ lav_sam_step2 <- function(step1 = NULL, fit = NULL,
       )
     }
 
-    # remove 'exogenous' factor variances (if any) from reg.idx: the
-    # latent variables that are not endogenous in the structural model
+    # std.lv = TRUE: remove the 'exogenous' factor variances (if any) from
+    # reg.idx: the latent variables that are not endogenous in the structural
+    # model
     # (including the ones that appear in no regression at all)
     lv_names_x <- lv_names[!lv_names %in% unlist(lavpta$vnames$eqs.y)]
-    if ((lavoptions_pa$fixed.x || lavoptions_pa$std.lv) &&
-        length(lv_names_x) > 0L) {
+    if (lavoptions_pa$std.lv && length(lv_names_x) > 0L) {
       var_idx <- which(pt_1$lhs %in% lv_names_x &
         pt_1$op == "~~" &
         pt_1$lhs == pt_1$rhs)
+      # only the variances that are fixed (they are free in the second and
+      # later groups if the factor loadings are equal)
+      var_idx <- var_idx[pt_1$free[var_idx] == 0L]
       rm_idx <- which(reg_idx %in% var_idx)
       if (length(rm_idx) > 0L) {
         # they still belong to the structural part (for the output)
@@ -346,6 +461,15 @@ lav_sam_step2 <- function(step1 = NULL, fit = NULL,
                              pt_1$lhs[reg_idx] == pt_1$rhs[reg_idx] &
                              !pt_1$lhs[reg_idx] %in%
                                unlist(lavpta$vnames$lv.composite))] # FIXME: more?
+    # conditional.x: the moments of the covariates are not part of the model
+    if (lavoptions_pa$conditional.x) {
+      var_idx <- var_idx[pt_1$exo[var_idx] == 0L]
+    }
+    # theta parameterization: the residual variances of the ordered outcomes
+    # are fixed for identification
+    if (fit@Model@parameterization == "theta") {
+      var_idx <- var_idx[!pt_1$lhs[var_idx] %in% lav_sam_outcome_names(fit)]
+    }
     pts$free[var_idx] <- max(pts$free) + seq_along(var_idx)
     # reset any stale bounds (a fixed parameter has lower == its fixed
     # value whenever the partable carries bounds columns; see the same
@@ -682,6 +806,9 @@ lav_sam_global_int_idx <- function(fit = NULL, pt_1 = NULL,
     # levels is part of the between block)
     ind_names <- unique(pt_1$rhs[in_block & nonzero & pt_1$op == "=~" &
                                  pt_1$lhs %in% lv_mean[[b]]])
+    # (and the thresholds of the ordered outcomes)
+    ind_names <- union(ind_names,
+                       intersect(lv_mean[[b]], lav_sam_outcome_names(fit)))
     out <- c(out, which(int_flag & pt_1$lhs %in% ind_names &
                         pt_group == pt_group[which(in_block)[1L]]))
   }
@@ -713,7 +840,9 @@ lav_sam_global_int_idx <- function(fit = NULL, pt_1 = NULL,
 
 # the latent variables (per block) with a nonzero mean in the joint model that
 # is not due to their own intercept, but to the variables (or the latent
-# variables) that they depend on
+# variables) that they depend on; the latent responses of the ordered outcomes
+# (see lav_sam_outcome_names()) are treated in the same way: their thresholds
+# play the role of the intercepts of the indicators
 lav_sam_lv_mean_implied <- function(fit = NULL, pt_1 = NULL, mm_fit = list()) {
   lavpta <- fit@pta
   block_values <- lav_pt_block_values(pt_1)
@@ -723,9 +852,14 @@ lav_sam_lv_mean_implied <- function(fit = NULL, pt_1 = NULL, mm_fit = list()) {
   # covariates: the thresholds of step 1 already are those for x = 0
   condx_flag <- any(vapply(mm_fit, function(x) x@Model@conditional.x,
                            logical(1L)))
+  y_names <- lav_sam_outcome_names(fit)
+  if (length(y_names) > 0L) {
+    condx_flag <- fit@Model@conditional.x
+  }
   lapply(seq_along(block_values), function(b) {
     in_block <- pt_1$block == block_values[b]
     lv_names <- unique(pt_1$lhs[in_block & pt_1$op %in% c("=~", "<~")])
+    lv_names <- union(lv_names, intersect(y_names, pt_1$lhs[in_block]))
     pt_b <- pt_1[c("lhs", "op", "rhs", "block", "free", "ustart", "est",
                    "exo")]
     if (condx_flag) {

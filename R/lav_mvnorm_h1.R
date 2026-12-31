@@ -401,6 +401,17 @@ lav_mvn_h1_info_firstorder_gamma <- function(
         cluster_idx = cluster_idx
       )
     }
+    # missing values: lav_samp_gamma() is for the pairwise moments, where the
+    # contributions of the cases are divided by the proportion of the cases that
+    # are available; this does not hold for the scores
+    if (anyNA(y)) {
+      obs <- !is.na(y)
+      prop <- lav_mat_vech(crossprod(obs)) / nrow(y)
+      if (meanstructure) {
+        prop <- c(colMeans(obs), prop)
+      }
+      gamma_1 <- gamma_1 * tcrossprod(prop)
+    }
   }
 
   gamma_1

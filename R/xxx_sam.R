@@ -619,6 +619,12 @@ sam <- function(model = NULL,
     out <- lav_sam_get_cov_ybar(fit = fit, local_options = local_options)
     step1$COV  <- out$COV
     step1$YBAR <- out$YBAR
+    # categorical: the latent means are based on the thresholds
+    if (fit@Model@categorical && fit@Data@nlevels == 1L) {
+      th_out <- lav_sam_get_th(fit = fit, mm_fit = step1$MM.FIT)
+      step1$th_obs <- th_out$th_obs
+      step1$th_w <- th_out$th_w
+    }
     if (fit@Model@conditional.x) {
       step1$SLOPES <- out$SLOPES # res.slopes of y on x
     }
@@ -723,7 +729,13 @@ sam <- function(model = NULL,
         # (the pairwise likelihood loads on the full bivariate tables), so
         # the influence route below does not apply; build the casewise
         # joint-influence Gamma.eta instead (see lav_sam_gamma_eta_pml())
-        gamma_eta <- lav_sam_gamma_eta_pml(step1 = step1, fit = fit)
+        tmp_pml <- lav_sam_gamma_eta_pml(step1 = step1, fit = fit)
+        gamma_eta <- tmp_pml$Gamma.eta
+        if (tmp_pml$caseB) {
+          # equality constraints across groups in the measurement model
+          step1$Gamma.eta.full <- tmp_pml$Gamma.eta.full
+          step1$caseB <- TRUE
+        }
       } else {
         jac <- lav_sam_step1_local_jac(step1 = step1, fit = fit,
                                        return_jac = TRUE)
@@ -952,6 +964,20 @@ sam <- function(model = NULL,
             !is.null(step1$Gamma.eta.rows[[g]])) {
           step1$Gamma.eta.rows[[g]] <-
             step1$Gamma.eta.rows[[g]][, perm, drop = FALSE]
+        }
+      }
+      # across-group constraints (Case B): idem for the full (cross-group)
+      # covariance matrix of the stacked statistics
+      if (!is.null(step1$Gamma.eta.full)) {
+        n_stat <- length(perm)
+        perm_full <- unlist(lapply(seq_along(step1$Gamma.eta), function(g) {
+          (g - 1L) * n_stat + perm
+        }))
+        step1$Gamma.eta.full <-
+          step1$Gamma.eta.full[perm_full, perm_full, drop = FALSE]
+        if (!is.null(attr(step1$JAC, "jac.full"))) {
+          attr(step1$JAC, "jac.full") <-
+            attr(step1$JAC, "jac.full")[perm_full, , drop = FALSE]
         }
       }
       TRUE

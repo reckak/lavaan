@@ -693,6 +693,97 @@ lav_predict_mdist_2l <- function(fs = NULL, fs_cov = NULL, lavmodel = NULL,
   })
 }
 
+# two-level models: the (squared) distances of the predicted values (type =
+# "yhat") and of the residuals (type = "resid") of the observed variables of the
+# within level (level = 1). The between components are not part of these
+# distances. Both are linear functions of the posterior means of the within
+# components, with covariance matrix Sigma - P (see lav_predict_2l_post_cov())
+#
+# NA if none of the variables of a case is observed
+lav_predict_mdist_2l_ov <- function(lavmodel = NULL, lavdata = NULL,
+                                    lavsamplestats = NULL, lavimplied = NULL,
+                                    lavpta = NULL, data_obs = NULL, exo = NULL,
+                                    type = "resid", method = "EBM") {
+  mm_idx <- lav_model_group_mm_indices(lavmodel@nmat)
+  ey <- lav_model_ey(lavmodel = lavmodel, lavsamplestats = lavsamplestats)
+  eeta <- lav_model_eeta(lavmodel = lavmodel, lavsamplestats = lavsamplestats)
+  lavmodel <- lav_predict_exo_dummies(lavmodel = lavmodel, lavpta = lavpta)
+  if (type == "yhat") {
+    fs <- lav_predict_eta(
+      lavmodel = lavmodel, lavdata = lavdata, lavsamplestats = lavsamplestats,
+      lavimplied = lavimplied, data_obs = data_obs, exo = exo, method = method,
+      level = 1L, fs_cov = TRUE
+    )
+    fs_cov <- attr(fs, "fs_cov")
+  }
+
+  lapply(seq_len(lavdata@ngroups), function(g) {
+    lp <- lavdata@Lp[[g]]
+    y <- data_obs[[g]]
+    b <- lav_predict_block_idx(lavdata, g, 1L)
+    x_idx <- lavmodel@ov.x.dummy.ov.idx[[b]]
+    # the slopes of the predicted values on the latent variables (with dummies)
+    nlv <- length(eeta[[b]])
+    lambda <- lav_lisrel_eyetax3(
+      mlist = lavmodel@GLIST[mm_idx[[b]]], eta = rbind(numeric(nlv), diag(nlv)),
+      ov_y_dummy_ov_idx = lavmodel@ov.y.dummy.ov.idx[[b]],
+      ov_x_dummy_ov_idx = x_idx,
+      ov_y_dummy_lv_idx = lavmodel@ov.y.dummy.lv.idx[[b]],
+      ov_x_dummy_lv_idx = lavmodel@ov.x.dummy.lv.idx[[b]],
+      direct_x = TRUE, use_wmat = TRUE
+    )
+    lambda <- unname(t(lambda[-1L, , drop = FALSE]) - lambda[1L, ])
+    endo <- lav_predict_endo(lavmodel = lavmodel, b = b)
+    d2 <- rep(as.numeric(NA), nrow(y))
+
+    if (type == "yhat") {
+      lambda <- lav_predict_endo_lambda(lambda = lambda, endo = endo)
+      dev <- tcrossprod(fs[[g]] - rep(eeta[[b]], each = nrow(y)), lambda)
+      idx <- fs_cov[[g]]$idx
+      var_list <- fs_cov[[g]]$var
+    } else {
+      missing_flag <- lavdata@missing %in% c("ml", "ml.x")
+      implied <- lapply(lavimplied, function(x) {
+        x[(g - 1L) * lavdata@nlevels + seq_len(lavdata@nlevels)]
+      })
+      comp <- lav_predict_2l_ycomp(
+        y = y, lp = lp, mp = lavdata@Mp[[g]], implied = implied, level = 1L,
+        missing_flag = missing_flag
+      )
+      post <- lav_predict_2l_post_cov(
+        lp = lp, implied = implied, level = 1L, missing_flag = missing_flag,
+        y1 = y, y2 = comp$y2, mp = lavdata@Mp[[g]]
+      )
+      dev <- unname(comp$y) - rep(drop(ey[[b]]), each = nrow(y))
+      if (!is.null(endo)) {
+        dev[, endo$ov_idx] <- dev[, endo$ov_idx, drop = FALSE] -
+          tcrossprod(dev[, endo$ov_idx, drop = FALSE], endo$beta)
+      }
+      idx <- post$idx
+      sigma <- unname(implied$cov[[1L]])
+    }
+
+    ov_idx <- setdiff(lp$ov.idx[[1L]], lp$ov.idx[[1L]][x_idx])
+    ok <- rowSums(!is.na(y[, ov_idx, drop = FALSE])) > 0
+    for (rows in split(which(ok), idx[ok])) {
+      if (type == "yhat") {
+        var_i <- var_list[[idx[rows[1L]]]]
+        if (anyNA(var_i) || anyNA(dev[rows, ])) next
+        d2[rows] <- lav_predict_mdist_d2(
+          dev[rows, , drop = FALSE], lambda %*% var_i %*% t(lambda)
+        )
+      } else {
+        d2[rows] <- lav_predict_mdist_resid(
+          resid = dev[rows, , drop = FALSE],
+          sigma = sigma - unname(post$cov[[idx[rows[1L]]]]), lambda = lambda,
+          x_idx = x_idx, endo = endo, y = comp$y[rows, , drop = FALSE]
+        )
+      }
+    }
+    d2
+  })
+}
+
 # level = 2 and assemble = TRUE: a single data.frame with one row per cluster,
 # for all the groups, in the order of the groups and the clusters. The last
 # columns are the group (if there are multiple groups) and the cluster id. A

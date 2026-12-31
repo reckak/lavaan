@@ -402,6 +402,12 @@ lav_model_test <- function(lavobject = NULL,
     if (any(lavpartable$free[th_idx] == 0L)) {
       thresholds_structured <- TRUE
     }
+    # simple equality constraints (ceq.simple): shared free numbers
+    if (any(lavpartable$free[th_idx] %in% lavpartable$free[-th_idx][
+          lavpartable$free[-th_idx] > 0L]) ||
+        anyDuplicated(lavpartable$free[th_idx]) > 0L) {
+      thresholds_structured <- TRUE
+    }
 
     eq_idx <- which(lavpartable$op == "==")
     if (length(eq_idx) > 0L) {
@@ -413,11 +419,6 @@ lav_model_test <- function(lavobject = NULL,
       if (any(th_labels %in% eq_labels)) {
         thresholds_structured <- TRUE
       }
-    }
-    # equal parameters without '==' (ceq.simple): the same free number
-    eq_free <- lavpartable$free[duplicated(lavpartable$free)]
-    if (any(lavpartable$free[th_idx] %in% eq_free[eq_free > 0L])) {
-      thresholds_structured <- TRUE
     }
 
     # switch between lav_pml_plrt() and lav_pml_plrt2()

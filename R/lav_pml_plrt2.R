@@ -206,6 +206,10 @@ lav_pml_plrt2 <- function(lavobject = NULL, lavmodel = NULL, lavdata = NULL,
 
     par_idx <- match(parlabel, names_1)
     drhodpsi_mat_1[[g]] <- delta_g[par_idx, , drop = FALSE]
+    # numeric variables: these rows are for minus the intercept (as for the
+    # thresholds)
+    int_idx <- which(pt_1$op[free_idx] == "~1")
+    drhodpsi_mat_1[[g]][int_idx, ] <- -1 * drhodpsi_mat_1[[g]][int_idx, ]
   }
   drhodpsi_mat <- do.call(rbind, drhodpsi_mat_1)
 

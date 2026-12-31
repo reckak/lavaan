@@ -5,7 +5,7 @@ Only U28 was sent; it is merged there. The units are ordered: small and
 undisputed fixes first, then larger ones, and at the end faster code and changes of
 a definition.
 
-State of the official version: 0bfaa717 (2026-12-30). All findings with a unit
+State of the official version: 7c16d80c (2026-12-31). All findings with a unit
 were checked there with the examples in `dev/repro/`
 (`Rscript dev/scripts/run_repro.R --version=original`).
 
@@ -49,9 +49,9 @@ explicitly asks.
 | Unit | Title | Findings | Needs | State |
 |---|---|---|---|---|
 | [U01](#u01-probability-of-a-pair-with-a-strong-residual-correlation) | probability of a pair with a strong residual correlation | L11 | none | ready to be prepared |
-| [U02](#u02-fiml-with-sampling-weights-and-fixed-covariates) | FIML with sampling weights and fixed covariates | N11 | none | ready to be prepared |
+| [U02](#u02-fiml-with-sampling-weights-and-fixed-covariates) | FIML with sampling weights and fixed covariates | N11 | none | done: in the official version |
 | [U03](#u03-messages-from-functions-that-are-called-as-getname) | messages from functions that are called as get("name")(...) | N67 | none | ready to be prepared |
-| [U04](#u04-lavpredict-clear-messages-for-wrong-input) | lavPredict(): clear messages for wrong input | L20, L21, L22, N6 | none | ready to be prepared |
+| [U04](#u04-lavpredict-clear-messages-for-wrong-input) | lavPredict(): clear messages for wrong input | L20, L21, L22, N6 | none | ready to be prepared, partly done |
 | [U05](#u05-lavpredict-two-levels-the-right-block-and-the-means) | lavPredict(), two levels: the right block, and the means | L10, L13, L14, L15, N17, N26 | none | ready to be prepared, partly done |
 | [U06](#u06-lavpredict-ordered-data-mixed-items-in-several-groups-and-direct-effects) | lavPredict(), ordered data: mixed items in several groups, and direct effects | L7, L8 | none | ready to be prepared |
 | [U07](#u07-labels-of-group-blocks) | labels of "group:" blocks | N61 | none | done: in the official version |
@@ -59,8 +59,8 @@ explicitly asks.
 | [U09](#u09-conditionalx--true-sampling-weights-and-clusters) | conditional.x = TRUE: sampling weights and clusters | N70 | none | done: in the official version |
 | [U10](#u10-two-levels-conditionalx--true-covariates-of-both-levels) | two levels, conditional.x = TRUE: covariates of both levels | N25, N46, N47, N48, N51, N52 | none | ready to be prepared, partly done |
 | [U11](#u11-two-levels-fixedx--true-a-covariate-that-is-dependent-at-the-other-level) | two levels, fixed.x = TRUE: a covariate that is dependent at the other level | N57 | U10 (same functions) | done: in the official version |
-| [U12](#u12-lavinspect-with-conditionalx--true-and-two-levels) | lavInspect() with conditional.x = TRUE and two levels | N59, N64, N65, N66 | none | ready to be prepared |
-| [U13](#u13-lavpredict-observed-dependent-variables) | lavPredict(): observed dependent variables | L23, L24, L25, L26, L27 | U06 | ready to be prepared, partly done |
+| [U12](#u12-lavinspect-with-conditionalx--true-and-two-levels) | lavInspect() with conditional.x = TRUE and two levels | N59, N64, N65, N66 | none | ready to be prepared, partly done |
+| [U13](#u13-lavpredict-observed-dependent-variables) | lavPredict(): observed dependent variables | L23, L24, L25, L26, L27 | U06 | done: in the official version |
 | [U14](#u14-lavpredict-type--yhat-resid-and-fy) | lavPredict(): type = "yhat", "resid" and "fy" | N1, N2, N9, N12, N14, N15, N21, N32, N33, N42 | U05, U13 | ready to be prepared, partly done |
 | [U15](#u15-lavpredictmethod--ml-scores-that-are-not-determined) | lavPredict(method = "ML"): scores that are not determined | L9, L17, L18, N5, N24, N50 | U13 | ready to be prepared, partly done |
 | [U16](#u16-lavpredict-two-levels-ml-scores-and-standard-errors) | lavPredict(), two levels: ML scores and standard errors | L16, N3, N4, N16, N60 | U05, U15 | ready to be prepared, partly done |
@@ -79,22 +79,22 @@ explicitly asks.
 | [U29](#u29-speed-modindices) | speed: modindices() | E9, E10 | none | ready to be prepared |
 | [U30](#u30-sampling-weights-and-clusters-gamma-and-the-robust-tests) | sampling weights and clusters: Gamma and the robust tests | N75, N76, N77, N78 | U09 | ready to be prepared, partly done |
 | [U31](#u31-two-level-ml-u-and-gamma-on-the-same-scale) | two-level ML: U and Gamma on the same scale | N71, N116 | U10, U12 | ready to be prepared, partly done |
-| [U32](#u32-lavtestlrtmethod--satorrabentler2010-with-conditionalx--true) | lavTestLRT(method = "satorra.bentler.2010") with conditional.x = TRUE | N79 | none | ready to be prepared |
-| [U33](#u33-estimator--pml-weights-missing-values-covariates-in-the-test) | estimator = "PML": weights, missing values, covariates in the test | N80, N90, N117, N118 | U09 | ready to be prepared |
-| [U34](#u34-sam-covariates-with-a-nonzero-mean-two-levels-yuan-chan-test) | sam(): covariates with a nonzero mean, two levels, Yuan-Chan test | N74, N82, N113, N114 | none | ready to be prepared |
+| [U32](#u32-lavtestlrtmethod--satorrabentler2010-with-conditionalx--true) | lavTestLRT(method = "satorra.bentler.2010") with conditional.x = TRUE | N79 | none | done: in the official version |
+| [U33](#u33-estimator--pml-weights-missing-values-covariates-in-the-test) | estimator = "PML": weights, missing values, covariates in the test | N80, N90, N117, N118 | U09 | ready to be prepared, partly done |
+| [U34](#u34-sam-covariates-with-a-nonzero-mean-two-levels-yuan-chan-test) | sam(): covariates with a nonzero mean, two levels, Yuan-Chan test | N74, N82, N113, N114 | none | ready to be prepared, partly done |
 | [U35](#u35-sam-standard-errors-with-sampling-weights-and-clusters) | sam(): standard errors with sampling weights and clusters | N81 | U30, U34 | ready to be prepared |
 | [U36](#u36-a--b-and-b--a-are-the-same-parameter) | a ~~ b and b ~~ a are the same parameter | N84 | none | ready to be prepared |
 | [U37](#u37-the-order-of-the-groups-in-lists-of-data-sets-and-in-sample-statistics) | the order of the groups in lists of data sets and in sample statistics | N85, N86 | U07 | ready to be prepared |
 | [U38](#u38-update-any-expression-as-the-model-argument) | update(): any expression as the model argument | N87 | none | ready to be prepared |
 | [U39](#u39-two-level-ml-the-maximum-of-the-likelihood) | two-level ML: the maximum of the likelihood | N88, N89 | U23 | ready to be prepared |
-| [U40](#u40-lavinspect-ordered-items) | lavInspect(): ordered items | N72, N73, N83 | U12 | ready to be prepared |
+| [U40](#u40-lavinspect-ordered-items) | lavInspect(): ordered items | N72, N73, N83 | U12 | ready to be prepared, partly done |
 | [U41](#u41-missing--ml-sampling-weights-and-cases-without-any-observed-value) | missing = "ml": sampling weights and cases without any observed value | N115 | U02, U30 | ready to be prepared |
 | [U42](#u42-missing--ml-items-that-are-never-observed-together) | missing = "ml": items that are never observed together | N105, N106, N140 | none | ready to be prepared |
 | [U43](#u43-several-groups-with-fixed-covariates-a-group-without-covariates) | several groups with fixed covariates: a group without covariates | N104 | U09 | ready to be prepared |
 | [U44](#u44-h1missingmethod--fiml-with-several-groups) | h1.missing.method = "fiml" with several groups | N107 | none | ready to be prepared |
 | [U45](#u45-messages-with-a-missing-number) | messages with a missing number | N108 | none | ready to be prepared |
 | [U46](#u46-lavtestlrtamethod--exact-two-levels-and-constraints) | lavTestLRT(A.method = "exact"): two levels and constraints | N122 | none | ready to be prepared |
-| [U47](#u47-lavinspect-ugamma-u-and-vcov-without-a-test-or-standard-errors) | lavInspect(): UGamma, U and vcov without a test or standard errors | N124 | none | ready to be prepared |
+| [U47](#u47-lavinspect-ugamma-u-and-vcov-without-a-test-or-standard-errors) | lavInspect(): UGamma, U and vcov without a test or standard errors | N124 | none | done: in the official version |
 | [U48](#u48-pml-the-difference-test-does-not-depend-on-the-parameterization) | PML: the difference test does not depend on the parameterization | N125 | none | ready to be prepared |
 | [U49](#u49-fmg-tests-p-values) | FMG tests: p values | N128 | none | ready to be prepared |
 | [U50](#u50-two-stage-missing-data-clusters-and-zero-coverage) | two-stage missing data: clusters and zero coverage | N123, N145 | none | ready to be prepared |
@@ -102,8 +102,8 @@ explicitly asks.
 | [U52](#u52-lavscores-several-groups) | lavScores(): several groups | N142, N143 | none | ready to be prepared |
 | [U53](#u53-missing--ml-sampling-weights-of-zero) | missing = "ml": sampling weights of zero | N144 | U41 | ready to be prepared |
 | [U54](#u54-missing--ml-sampling-weights-and-clusters-the-observed-information) | missing = "ml", sampling weights and clusters: the observed information | N148 | none | ready to be prepared |
-| [U55](#u55-local-sam-latent-means-and-intercepts) | local sam(): latent means and intercepts | N126, N127, N132 | U34 | ready to be prepared |
-| [U56](#u56-two-levels-with-ordered-items-implied-between-moments) | two levels with ordered items: implied between moments | N147 | U40 | ready to be prepared |
+| [U55](#u55-local-sam-latent-means-and-intercepts) | local sam(): latent means and intercepts | N126, N127, N132 | U34 | done: in the official version |
+| [U56](#u56-two-levels-with-ordered-items-implied-between-moments) | two levels with ordered items: implied between moments | N147 | U40 | done: in the official version |
 | [U57](#u57-manlavoptionsrd-non_pd_action) | man/lavOptions.Rd: non_pd_action | N149 | none | ready to be prepared |
 | [U58](#u58-satorrabentler2010-the-larger-model-at-the-moments-of-the-smaller-one) | satorra.bentler.2010: the larger model at the moments of the smaller one | N133 | U48 | ready to be prepared |
 | [U59](#u59-satorra2000-another-order-of-the-variables) | satorra.2000: another order of the variables | N134 | U48 | ready to be prepared |
@@ -114,17 +114,21 @@ explicitly asks.
 | [U64](#u64-lavpredictassemble--true-some-of-the-groups) | lavPredict(assemble = TRUE): some of the groups | N153 | none | ready to be prepared |
 | [U65](#u65-iv-js-and-mgm-clusters) | IV, JS and MGM: clusters | N154 | none | ready to be prepared |
 | [U66](#u66-se--none-the-same-test-statistics) | se = "none": the same test statistics | N157 | none | ready to be prepared |
-| [U67](#u67-estimator--pml-with-ceqsimple--true) | estimator = "PML" with ceq.simple = TRUE | N135 | none | ready to be prepared |
+| [U67](#u67-estimator--pml-with-ceqsimple--true) | estimator = "PML" with ceq.simple = TRUE | N135 | none | done: in the official version |
 | [U68](#u68-local-sam-conditionalx--true-and-equal-latent-means) | local sam(): conditional.x = TRUE and equal latent means | N159, N160 | U55 | ready to be prepared |
 | [U69](#u69-two-levels-with-ordered-items-means-in-the-structural-part) | two levels with ordered items: means in the structural part | N161 | U56 | ready to be prepared |
 | [U70](#u70-parallel--snow-the-version-of-lavaan-in-the-processes) | parallel = "snow": the version of lavaan in the processes | L12 | none | ready to be prepared |
 | [U71](#u71-two-levels-a-covariate-that-is-dependent-at-the-other-level) | two levels: a covariate that is dependent at the other level | N181 | none | ready to be prepared |
 | [U72](#u72-sam-two-levels-with-several-groups-or-missing-data) | sam(): two levels with several groups or missing data | N163, N164, N167 | U34 | ready to be prepared |
-| [U73](#u73-sam-parameters-of-both-steps) | sam(): parameters of both steps | N162, N169, N170 | U68 | ready to be prepared |
+| [U73](#u73-sam-parameters-of-both-steps) | sam(): parameters of both steps | N162, N169, N170 | U68 | ready to be prepared, partly done |
 | [U74](#u74-random-numbers-in-the-arguments-of-lavaan) | random numbers in the arguments of lavaan() | N168 | none | ready to be prepared |
+| [U75](#u75-local-sam-equal-intercepts-and-another-estimator-than-ml) | local sam(): equal intercepts and another estimator than ML | N189 | none | ready to be prepared |
+| [U76](#u76-pml-test-statistic-with-numeric-items) | PML: test statistic with numeric items | N190 | U33 | ready to be prepared |
+| [U77](#u77-local-sam-ordered-outcomes-with-equal-thresholds) | local sam(): ordered outcomes with equal thresholds | N191 | U75 | ready to be prepared |
+| [U78](#u78-two-stage-missing-data-the-first-order-information) | two-stage missing data: the first-order information | N193 | none | ready to be prepared |
 
 The findings N109, N110, N112, N119, N129, N131, N146, N151, N152, N158, N171
-to N179 and N183 to N187 are still open in the fork and have no unit yet.
+to N179, N184 to N188 and N192 are still open in the fork and have no unit yet.
 
 ## Units
 
@@ -166,7 +170,7 @@ log-likelihood is wrong without a warning.
 - **Size:** 3 lines
 - **Needs:** none
 - **Source in the fork:** pull request 19
-- **State:** ready to be prepared
+- **State:** done: the official version has an own fix (commit d0d63eae)
 
 Draft:
 
@@ -210,6 +214,8 @@ not available stop with technical errors.
 - **Needs:** none
 - **Source in the fork:** pull requests 10, 15, 19
 - **State:** ready to be prepared
+- **Done:** the official version (7c16d80c) has own fixes for L20. Leave
+  them out, and write the unit for its new code
 
 Draft:
 
@@ -233,7 +239,7 @@ level 2 are shifted by a constant.
 - **Needs:** none
 - **Source in the fork:** pull requests 13, 14, 20, 22
 - **State:** ready to be prepared
-- **Done:** the official version (0bfaa717) has own fixes for L10, L13, L14. Leave
+- **Done:** the official version (7c16d80c) has own fixes for L10, L13, L14, L15. Leave
   them out, and write the unit for its new code
 
 Draft:
@@ -413,6 +419,8 @@ covariances.
 - **Needs:** none
 - **Source in the fork:** pull requests 27, 29
 - **State:** ready to be prepared
+- **Done:** the official version (7c16d80c) has own fixes for N64, and for a part of N59 and N66. Leave
+  them out, and write the unit for its new code
 - **Note:** The definition of "cov.all" can be questioned: make it a commit of
   its own.
 
@@ -438,9 +446,7 @@ counted twice.
 - **Size:** about 190 lines
 - **Needs:** U06
 - **Source in the fork:** pull requests 16, 17
-- **State:** ready to be prepared
-- **Done:** the official version (0bfaa717) has own fixes for L24, L25, L26. Leave
-  them out, and write the unit for its new code
+- **State:** done: the official version has own fixes (commits d0d63eae and 44b20783)
 
 Draft:
 
@@ -550,7 +556,7 @@ part, or models without factors; they depend on the units.
 - **Needs:** U13, U15
 - **Source in the fork:** pull requests 15, 19, 20, 22, 23, 24, 26
 - **State:** ready to be prepared
-- **Done:** the official version (0bfaa717) has own fixes for N38. Leave
+- **Done:** the official version (7c16d80c) has own fixes for L19, N13, N20, N23, N38. Leave
   them out, and write the unit for its new code
 
 Draft:
@@ -774,6 +780,8 @@ example a covariate as a regression or as a factor with one indicator
 - **Needs:** an answer to the question; U13, U16
 - **Source in the fork:** pull request 27
 - **State:** waits for the user (question first)
+- **Done:** the official version (7c16d80c) has a fix for the variance of a covariate in the
+  syntax. The scores still depend on conditional.x
 - **Note:** A change of a definition: issue first, a pull request only after
   an answer.
 
@@ -921,7 +929,7 @@ The extended model contains regressions of the covariates, which stop.
 - **Size:** about 5 lines
 - **Needs:** none
 - **Source in the fork:** pull request 39
-- **State:** ready to be prepared
+- **State:** done: the official version has an own fix (commit d0d63eae)
 
 Draft:
 
@@ -943,6 +951,8 @@ the test statistic depends on the origin of the covariates.
 - **Needs:** U09
 - **Source in the fork:** pull request 39
 - **State:** ready to be prepared
+- **Done:** the official version (7c16d80c) has own fixes for N80, N117, N118. Leave
+  them out, and write the unit for its new code
 - **Note:** N119 (the variance formula of the test) is not part of it: ask
   first.
 
@@ -970,6 +980,8 @@ errors.
 - **Needs:** none
 - **Source in the fork:** pull request 40
 - **State:** ready to be prepared
+- **Done:** the official version (7c16d80c) has own fixes for N74, N82, N113. Leave
+  them out, and write the unit for its new code
 
 Draft:
 
@@ -1102,6 +1114,8 @@ items.
 - **Needs:** U12
 - **Source in the fork:** pull request 43
 - **State:** ready to be prepared
+- **Done:** the official version (7c16d80c) has own fixes for N83. Leave
+  them out, and write the unit for its new code
 
 Draft:
 
@@ -1246,7 +1260,7 @@ stop with an obscure message with se = "none".
 - **Size:** about 30 lines
 - **Needs:** none
 - **Source in the fork:** pull request 56
-- **State:** ready to be prepared
+- **State:** done: the official version has an own fix (commit d0d63eae)
 
 Draft:
 
@@ -1417,7 +1431,7 @@ not reproduce the sample means.
 - **Size:** about 960 lines
 - **Needs:** U34
 - **Source in the fork:** pull request 57
-- **State:** ready to be prepared
+- **State:** done: the official version has own fixes (commits d0d63eae, 1588f16c and 02ad5015)
 - **Note:** Large; ask first which intercepts local sam() should report.
 
 Draft:
@@ -1439,7 +1453,7 @@ statistics.
 - **Size:** about 25 lines
 - **Needs:** U40
 - **Source in the fork:** pull request 57
-- **State:** ready to be prepared
+- **State:** done: the official version has an own fix (commit d0d63eae)
 
 Draft:
 
@@ -1662,7 +1676,7 @@ The model does not converge.
 - **Size:** about 15 lines
 - **Needs:** none
 - **Source in the fork:** pull request 66
-- **State:** ready to be prepared
+- **State:** done: the official version has an own fix (commit 9d9818de)
 
 Draft:
 
@@ -1792,6 +1806,8 @@ and defined parameters that use both steps are zero.
 - **Needs:** U68
 - **Source in the fork:** pull request 67
 - **State:** ready to be prepared
+- **Done:** the official version (7c16d80c) has own fixes for N170. Leave
+  them out, and write the unit for its new code
 - **Note:** Constraints that involve both steps now stop: ask first.
 
 Draft:
@@ -1821,6 +1837,91 @@ Draft:
 > lavaan() stores the seed at the start and restores it at the end. As R
 > evaluates arguments later, the data were drawn after the seed was stored.
 > The arguments are now evaluated first.
+
+### U75 local sam(): equal intercepts and another estimator than ML
+
+The means of the factors in the first group are fixed to zero, but the means that
+are estimated in step 1 are only exactly zero for ML and complete data. The
+difference is ignored.
+
+- **Findings:** N189
+- **Example:** `dev/repro/N189.R`
+- **Commits:** one
+- **Files:** R/lav_sam_step2_int.R (new in the fork; in the official version
+  `lav_sam_step2_int_solve()` in R/lav_sam_step2.R)
+- **Size:** about 40 lines
+- **Needs:** none
+- **Source in the fork:** pull request 70
+- **State:** ready to be prepared
+
+Draft:
+
+> Local sam() with group.equal = c("loadings", "intercepts") and GLS, ULS, WLS or
+> missing = "ml": the latent means that are computed in step 1 are not exactly
+> zero in the first group, although they are fixed to zero. The latent means of
+> the other groups were therefore relative to the wrong origin (-0.201 instead
+> of -0.238 in the example).
+
+### U76 PML: test statistic with numeric items
+
+The rows of Delta for the intercepts of numeric items have the opposite sign, and
+this was not taken into account.
+
+- **Findings:** N190
+- **Example:** `dev/repro/N190.R`
+- **Commits:** one
+- **Files:** R/lav_pml_plrt.R, R/lav_pml_plrt2.R
+- **Size:** 8 lines
+- **Needs:** U33 (the slopes of the saturated model)
+- **Source in the fork:** pull request 70
+- **State:** ready to be prepared
+
+Draft:
+
+> estimator = "PML" with numeric and ordered items: the asymptotic covariance of
+> the two quadratic forms used the intercepts of the numeric items with the wrong
+> sign. With a covariate that has a nonzero mean, the test statistic was NA.
+
+### U77 local sam(): ordered outcomes with equal thresholds
+
+The thresholds of an ordered outcome are estimated in step 1, and they are not
+adapted if the covariates have a nonzero mean.
+
+- **Findings:** N191
+- **Example:** `dev/repro/N191.R`
+- **Commits:** one
+- **Files:** R/lav_sam_step2.R, R/lav_sam_step2_int.R, R/lav_sam_step2_se.R
+- **Size:** about 60 lines, for the code of the fork
+- **Needs:** U75
+- **Source in the fork:** pull request 70
+- **State:** ready to be prepared
+
+Draft:
+
+> Local sam() with an ordered outcome, several groups with equal thresholds, and a
+> covariate with a nonzero mean: the thresholds were those of step 1, where the
+> mean of the latent response is zero (a threshold of -0.31 instead of 0.80). This is the case for
+> conditional.x = FALSE.
+
+### U78 two-stage missing data: the first-order information
+
+Gamma for missing values is now that of the pairwise moments, and it is also used for
+the first-order information, which becomes too large.
+
+- **Findings:** N193
+- **Example:** `dev/repro/N193.R`
+- **Commits:** one
+- **Files:** R/lav_mvnorm_h1.R
+- **Size:** 10 lines
+- **Needs:** none
+- **Source in the fork:** pull request 70
+- **State:** ready to be prepared
+
+Draft:
+
+> lavInspect(fit, "information.first.order") with missing = "two.stage" is about 1.6 times
+> too large since commit 3c598e3b (15% missing values), because Gamma is now divided
+> by the proportions of the available cases. This does not hold for the scores.
 
 ## Fixed in both versions
 

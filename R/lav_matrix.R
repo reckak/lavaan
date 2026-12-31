@@ -510,10 +510,14 @@ lav_mat_dup_pre_post <- function(a = matrix(0, 0, 0)) {
 
 # 'partial' correlation transform of a covariance matrix: scale only the
 # variables in 'cor_idx' to unit variance, leaving the others in their
-# original metric. If 'cor_idx' covers all variables, this is cov2cor().
+# original metric. If 'cor_idx' is NULL (or covers all variables), this is
+# cov2cor(); if 'cor_idx' is empty, nothing changes.
 lav_cov2cor_partial <- function(s = matrix(0, 0, 0), cor_idx = NULL) {
-  if (is.null(cor_idx) || length(cor_idx) == 0L) {
+  if (is.null(cor_idx)) {
     return(stats::cov2cor(s))
+  }
+  if (length(cor_idx) == 0L) {
+    return(s)
   }
   scale <- rep(1.0, nrow(s))
   scale[cor_idx] <- sqrt(diag(s)[cor_idx])
@@ -1450,9 +1454,20 @@ lav_mat_sym_diff_smallest_root <- function(m = NULL, p = NULL,
 # force a symmetric matrix to be positive definite
 # simple textbook version (see Matrix::nearPD for a more sophisticated version)
 #
-lav_mat_sym_force_pd <- function(s, tol = 1e-06) {
+# if scale_free = TRUE, the eigenvalues are inspected in the correlation metric,
+# so that the result does not depend on the units of the variables (if one
+# variance is much larger than the others, the small variances would otherwise
+# be increased, even if the matrix is perfectly fine); this is only possible if
+# all the variances are strictly positive
+lav_mat_sym_force_pd <- function(s, tol = 1e-06, scale_free = FALSE) {
   if (ncol(s) == 1L) {
     return(matrix(max(s[1, 1], tol), 1L, 1L))
+  }
+
+  if (scale_free && all(is.finite(diag(s))) && all(diag(s) > 0)) {
+    s_sd <- sqrt(diag(s))
+    s_dd <- tcrossprod(s_sd)
+    return(lav_mat_sym_force_pd(s / s_dd, tol = tol) * s_dd)
   }
 
   # eigen decomposition

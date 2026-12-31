@@ -329,6 +329,24 @@ lav_dls_wls_v_g <- function(m_cov = NULL, m_mean = NULL,
   lav_mat_sym_inverse(w_dls)
 }
 
+# estimator = "DLS", dls_gamma_nt = "model": the model-implied moments that
+# are needed to compute the normal-theory Gamma; if conditional.x = TRUE,
+# these are the joint moments of (y, x)
+lav_dls_model_moments <- function(lavmodel = NULL, glist = NULL) {
+  if (lavmodel@conditional.x) {
+    list(
+      sigma = lav_model_cond2joint_sigma(lavmodel = lavmodel, glist = glist),
+      mu = lav_model_cond2joint_mu(lavmodel = lavmodel, glist = glist)
+    )
+  } else {
+    list(
+      sigma = lav_model_sigma(lavmodel = lavmodel, glist = glist,
+                              extra = FALSE),
+      mu = lav_model_mu(lavmodel = lavmodel, glist = glist)
+    )
+  }
+}
+
 # for internal use -- lavobject or internal slots
 lav_object_gamma <- function(lavobject = NULL,
                              # or individual slots
@@ -677,6 +695,22 @@ lav_object_gamma <- function(lavobject = NULL,
           conditional_x = conditional_x,
           m_mean = mean_1
         )
+      } else if (lavdata@data.type == "full" && anyNA(lavdata@X[[g]])) {
+        # pairwise deletion
+        out[[g]] <- lav_samp_gamma_nt_pairwise(
+          m_y = if (conditional_x) {
+            cbind(lavdata@X[[g]], lavdata@eXo[[g]])
+          } else {
+            lavdata@X[[g]]
+          },
+          m_cov = cov_1, # joint!
+          m_mean = mean_1, # joint!
+          x_idx = x_idx,
+          fixed_x = fixed_x,
+          conditional_x = conditional_x,
+          meanstructure = meanstructure,
+          slopestructure = conditional_x
+        )
       } else {
         out[[g]] <- lav_samp_gamma_nt(
           m_cov = cov_1, # joint!
@@ -917,6 +951,216 @@ lav_samp_gamma_zc <- function(m_y,
 
 
   zc
+}
+
+# the casewise influence functions of the pairwise-complete sample moments,
+# if (some of) the variables contain missing values; three types: plain,
+# fixed.x and conditional.x (the last two only if x is complete)
+#
+# for a moment that is based on n_o (of the n) cases, the influence function
+# is (n/n_o) * r * (z - mean(z)), where r is the missing data indicator, and z
+# a (crossproduct of) centered variable(s); if x is fixed, we remove the
+# conditional expectation given x; if there are no missing values, this is
+# identical to lav_samp_gamma_zc()
+#
+# if m_mu and m_sigma are provided (model-based), the influence functions are
+# evaluated at these moments (not if conditional_x = TRUE)
+lav_samp_gamma_zc_pairwise <- function(m_y,
+                                       m_mu = NULL,
+                                       m_sigma = NULL,
+                                       x_idx = integer(0L),
+                                       fixed_x = FALSE,
+                                       conditional_x = FALSE,
+                                       meanstructure = FALSE,
+                                       slopestructure = FALSE) {
+  p <- ncol(m_y)
+  model_based <- !is.null(m_sigma)
+  x_flag <- length(x_idx) > 0L && (fixed_x || conditional_x)
+  y_bar <- colMeans(m_y, na.rm = TRUE)
+  if (model_based && meanstructure) {
+    m_mean <- as.numeric(m_mu)
+  } else {
+    m_mean <- y_bar
+  }
+
+  center <- function(z, m = colMeans(z, na.rm = TRUE)) {
+    t(t(z) - m)
+  }
+  influence <- function(z, m = colMeans(z, na.rm = TRUE)) {
+    n_obs <- colSums(!is.na(z))
+    out <- t(t(center(z, m)) * nrow(z) / n_obs)
+    out[is.na(out)] <- 0
+    out
+  }
+
+  idx1 <- lav_mat_vech_col_idx(p)
+  idx2 <- lav_mat_vech_row_idx(p)
+  yc <- center(m_y, m_mean)
+  z <- yc[, idx1, drop = FALSE] * yc[, idx2, drop = FALSE]
+  zc_mean <- influence(m_y, m_mean)
+  if (model_based) {
+    zc_cov <- influence(z, lav_mat_vech(m_sigma))
+  } else {
+    zc_cov <- influence(z)
+  }
+
+  # remove the conditional expectation given x
+  if (x_flag) {
+    y_idx <- seq_len(p)[-x_idx]
+    y_hat <- m_y
+    x_1 <- cbind(1, m_y[, x_idx, drop = FALSE])
+    if (model_based) {
+      b <- solve(
+        m_sigma[x_idx, x_idx, drop = FALSE],
+        m_sigma[x_idx, y_idx, drop = FALSE]
+      )
+      y_hat[, y_idx] <- t(t(center(x_1[, -1L, drop = FALSE]) %*% b) +
+        y_bar[y_idx])
+      yhat_cov <- m_sigma
+      yhat_cov[y_idx, y_idx] <- m_sigma[y_idx, x_idx, drop = FALSE] %*% b
+    } else {
+      # predicted values, using the available cases for each y variable
+      for (j in y_idx) {
+        obs <- !is.na(m_y[, j])
+        b <- qr.coef(qr(x_1[obs, , drop = FALSE]), m_y[obs, j])
+        b[is.na(b)] <- 0
+        y_hat[, j] <- drop(x_1 %*% b)
+      }
+    }
+    yc_hat <- center(y_hat)
+    z_hat <- yc_hat[, idx1, drop = FALSE] * yc_hat[, idx2, drop = FALSE]
+    zc_mean <- zc_mean - yc_hat
+    if (model_based) {
+      zc_cov <- zc_cov - center(z_hat, lav_mat_vech(yhat_cov))
+    } else {
+      zc_cov <- zc_cov - center(z_hat)
+    }
+    # moments of x: fixed
+    zc_mean[, x_idx] <- 0
+    zc_cov[, (idx1 %in% x_idx) & (idx2 %in% x_idx)] <- 0
+  }
+
+  if (conditional_x && x_flag) {
+    # delta method: from the joint to the conditional moments
+    cov_1 <- stats::cov(m_y, use = "pairwise.complete.obs") *
+      (nrow(m_y) - 1) / nrow(m_y)
+    return(lav_samp_gamma_zc_joint2cond(
+      zc_mean = zc_mean, zc_cov = zc_cov, m_mean = m_mean, m_cov = cov_1,
+      x_idx = x_idx, meanstructure = meanstructure,
+      slopestructure = slopestructure
+    ))
+  }
+
+  if (meanstructure) {
+    zc_cov <- cbind(zc_mean, zc_cov)
+  }
+  zc_cov
+}
+
+# delta method (first order): each row of zc_mean/zc_cov contains changes in
+# the joint moments of (y, x), where the moments of x are fixed; the result
+# contains the changes in the conditional moments
+#   slopes = S_yx S_xx^-1, int = m_y - slopes m_x,
+#   res.cov = S_yy - S_yx S_xx^-1 S_xy
+lav_samp_gamma_zc_joint2cond <- function(zc_mean, zc_cov, m_mean, m_cov,
+                                         x_idx = integer(0L),
+                                         meanstructure = FALSE,
+                                         slopestructure = FALSE) {
+  p <- ncol(m_cov)
+  y_idx <- seq_len(p)[-x_idx]
+  ny <- length(y_idx)
+  nx <- length(x_idx)
+  sxx_inv <- solve(m_cov[x_idx, x_idx, drop = FALSE])
+  slopes <- m_cov[y_idx, x_idx, drop = FALSE] %*% sxx_inv
+  pos <- lav_mat_vech_rev(seq_len(p * (p + 1) / 2))
+
+  z_beta <- matrix(0, nrow(zc_cov), (nx + 1L) * ny)
+  z_yx <- vector("list", ny)
+  for (j in seq_len(ny)) {
+    z_yx[[j]] <- zc_cov[, pos[y_idx[j], x_idx], drop = FALSE]
+    z_b <- z_yx[[j]] %*% sxx_inv
+    z_i <- zc_mean[, y_idx[j]] - drop(z_b %*% m_mean[x_idx])
+    z_beta[, (j - 1L) * (nx + 1L) + seq_len(nx + 1L)] <- cbind(z_i, z_b)
+  }
+  keep <- rep(c(meanstructure, rep(slopestructure, nx)), times = ny)
+
+  c_idx <- lav_mat_vech_col_idx(ny)
+  r_idx <- lav_mat_vech_row_idx(ny)
+  z_res <- matrix(0, nrow(zc_cov), length(c_idx))
+  for (k in seq_along(c_idx)) {
+    i <- r_idx[k]
+    j <- c_idx[k]
+    z_res[, k] <- zc_cov[, pos[y_idx[i], y_idx[j]]] -
+      drop(z_yx[[i]] %*% slopes[j, ]) - drop(z_yx[[j]] %*% slopes[i, ])
+  }
+
+  cbind(z_beta[, keep, drop = FALSE], z_res)
+}
+
+# NORMAL-THEORY Gamma of the pairwise-complete sample moments (if the values
+# are missing completely at random)
+#
+# for two moments s and t, based on n_s and n_t cases, and n_st cases that are
+# used for both, the complete-data covariance is multiplied by
+# n * n_st / (n_s * n_t); if x is fixed, this does not apply to the part that
+# is due to x (= plain - fixed.x); if no cases are available for a moment, the
+# complete-data value is used
+lav_samp_gamma_nt_pairwise <- function(m_y,
+                                       m_cov = NULL, # joint!
+                                       m_mean = NULL, # joint!
+                                       x_idx = integer(0L),
+                                       fixed_x = FALSE,
+                                       conditional_x = FALSE,
+                                       meanstructure = FALSE,
+                                       slopestructure = FALSE) {
+  m_y <- unname(as.matrix(m_y))
+  p <- ncol(m_y)
+  x_flag <- length(x_idx) > 0L && (fixed_x || conditional_x)
+  # conditional.x: we always need the means
+  mean_flag <- meanstructure || (conditional_x && x_flag)
+
+  r_obs <- 1 * !is.na(m_y)
+  r_mom <- r_obs[, lav_mat_vech_col_idx(p), drop = FALSE] *
+    r_obs[, lav_mat_vech_row_idx(p), drop = FALSE]
+  if (mean_flag) {
+    r_mom <- cbind(r_obs, r_mom)
+  }
+  n_obs <- colSums(r_mom)
+  fac <- nrow(m_y) * crossprod(r_mom) / tcrossprod(n_obs)
+  fac[!is.finite(fac)] <- 1
+
+  gamma_plain <- lav_samp_gamma_nt(m_cov = m_cov, meanstructure = mean_flag)
+  if (!x_flag) {
+    return(fac * gamma_plain)
+  }
+  gamma_fixed <- lav_samp_gamma_nt(
+    m_cov = m_cov, x_idx = x_idx, fixed_x = TRUE, meanstructure = mean_flag
+  )
+  m_gamma <- (fac - 1) * gamma_plain + gamma_fixed
+  # moments of x: fixed
+  x_mom <- lav_mat_vech_col_idx(p) %in% x_idx &
+    lav_mat_vech_row_idx(p) %in% x_idx
+  if (mean_flag) {
+    x_mom <- c(seq_len(p) %in% x_idx, x_mom)
+  }
+  m_gamma[x_mom, ] <- 0
+  m_gamma[, x_mom] <- 0
+  if (!conditional_x) {
+    return(m_gamma)
+  }
+
+  # conditional.x
+  if (is.null(m_mean)) {
+    m_mean <- colMeans(m_y, na.rm = TRUE)
+  }
+  id <- diag(nrow(m_gamma))
+  j_mat <- t(lav_samp_gamma_zc_joint2cond(
+    zc_mean = id[, seq_len(p), drop = FALSE],
+    zc_cov = id[, -seq_len(p), drop = FALSE],
+    m_mean = m_mean, m_cov = m_cov, x_idx = x_idx,
+    meanstructure = meanstructure, slopestructure = slopestructure
+  ))
+  j_mat %*% m_gamma %*% t(j_mat)
 }
 
 # NOTE:
@@ -1165,10 +1409,9 @@ lav_samp_gamma <- function(m_y, # Y+X if cond!
          contain missing values; use missing = \"listwise\"."))
     }
     if (conditional_x && length(x_idx) > 0L) {
-      stopifnot(is.null(m_sigma)) # not model-based
-      return(lav_samp_gamma_wt_condx(
-        m_y = m_y, x_idx = x_idx, wt = wt,
-        meanstructure = meanstructure, slopestructure = slopestructure,
+      return(lav_samp_gamma_condx_wt(
+        m_y = m_y, x_idx = x_idx, meanstructure = meanstructure,
+        slopestructure = slopestructure, wt = wt,
         sampling_weights_type = sampling_weights_type
       ))
     }
@@ -1259,12 +1502,22 @@ lav_samp_gamma <- function(m_y, # Y+X if cond!
     stopifnot(!conditional_x, !fixed_x)
   }
 
-  zc <- lav_samp_gamma_zc(
-    m_y = m_y, m_mu = m_mu, m_sigma = m_sigma, x_idx = x_idx,
-    fixed_x = fixed_x, conditional_x = conditional_x,
-    meanstructure = meanstructure, slopestructure = slopestructure,
-    n_xi = n
-  )
+  if (anyNA(m_y) &&
+      ((!conditional_x && !fixed_x) || !anyNA(m_y[, x_idx]))) {
+    # pairwise deletion
+    zc <- lav_samp_gamma_zc_pairwise(
+      m_y = m_y, m_mu = m_mu, m_sigma = m_sigma, x_idx = x_idx,
+      fixed_x = fixed_x, conditional_x = conditional_x,
+      meanstructure = meanstructure, slopestructure = slopestructure
+    )
+  } else {
+    zc <- lav_samp_gamma_zc(
+      m_y = m_y, m_mu = m_mu, m_sigma = m_sigma, x_idx = x_idx,
+      fixed_x = fixed_x, conditional_x = conditional_x,
+      meanstructure = meanstructure, slopestructure = slopestructure,
+      n_xi = n
+    )
+  }
   # meat (aggregated within clusters first, if clustered)
   m_gamma <- lav_samp_gamma_meat(zc, cluster_idx = cluster_idx, n = n)
 
@@ -1341,48 +1594,6 @@ lav_samp_gamma_unbiased <- function(m_gamma = NULL, m_cov = NULL, n = NULL,
   }
 
   m_gamma
-}
-
-# sampling weights + conditional.x: the h1 sandwich I^{-1} J I^{-1} (see
-# lav_samp_gamma()) for (vec(Beta), vech(res.cov)), the saturated parameters
-# of the regression of y on (1, x)
-lav_samp_gamma_wt_condx <- function(m_y, # joint (y, x)
-                                    x_idx = integer(0L),
-                                    wt = NULL,
-                                    meanstructure = TRUE,
-                                    slopestructure = TRUE,
-                                    sampling_weights_type = "design") {
-  y <- m_y[, -x_idx, drop = FALSE]
-  exo <- m_y[, x_idx, drop = FALSE]
-  n <- sum(wt)
-
-  # weighted regression
-  x1 <- cbind(1, exo)
-  xx <- crossprod(x1 * wt, x1)
-  beta_1 <- solve(xx, crossprod(x1 * wt, y))
-  res <- y - x1 %*% beta_1
-  res_cov <- crossprod(res * wt, res) / n
-
-  # bread and meat
-  exo_stats <- lav_mvn_samp_stats(y = exo, wt = wt)
-  i_mat <- lav_mvreg_info_expected(
-    sample_mean_x = exo_stats$mean, sample_cov_x = exo_stats$cov,
-    sample_nobs = n, res_cov = res_cov
-  )
-  sc <- lav_mvreg_sc_beta_sigma(
-    y = y, exo = exo, beta_1 = beta_1, res_cov = res_cov
-  )
-  j_mat <- lav_samp_wt_crossprod(sc, wt, sampling_weights_type) / n
-  i_inv <- solve(i_mat)
-  m_gamma <- i_inv %*% j_mat %*% i_inv
-
-  # only keep the requested part of vec(Beta)
-  keep_beta <- matrix(slopestructure, nrow(beta_1), ncol(beta_1))
-  keep_beta[1L, ] <- meanstructure
-  pstar <- ncol(y) * (ncol(y) + 1L) / 2L
-  keep_idx <- which(c(keep_beta, rep(TRUE, pstar)))
-
-  m_gamma[keep_idx, keep_idx, drop = FALSE]
 }
 
 # ADF Gamma for correlations
@@ -1537,6 +1748,39 @@ lav_cor_cond_jacobian <- function(m_cov, m_mean = NULL,
   )
 }
 
+# Gamma for conditional.x = TRUE + sampling weights (complete data): based on
+# the casewise influence functions of the (weighted) regression coefficients
+# (intercept and slopes, for each y variable), and the (weighted) residual
+# covariances; x is treated as fixed
+lav_samp_gamma_condx_wt <- function(m_y = NULL, x_idx = integer(0L),
+                                    meanstructure = TRUE,
+                                    slopestructure = TRUE, wt = NULL,
+                                    sampling_weights_type = "design") {
+  y <- m_y[, -x_idx, drop = FALSE]
+  x_1 <- cbind(1, m_y[, x_idx, drop = FALSE])
+  ny <- ncol(y)
+  nx <- ncol(x_1)
+  xx_inv <- solve(crossprod(x_1, wt * x_1) / sum(wt))
+  beta <- xx_inv %*% crossprod(x_1, wt * y) / sum(wt)
+  res <- y - x_1 %*% beta
+  res_cov <- crossprod(res, wt * res) / sum(wt)
+
+  # regression coefficients: for each y: intercept, slopes
+  x_inv <- x_1 %*% xx_inv
+  z_beta <- x_inv[, rep(seq_len(nx), times = ny), drop = FALSE] *
+    res[, rep(seq_len(ny), each = nx), drop = FALSE]
+  keep <- rep(c(meanstructure, rep(slopestructure, nx - 1L)), times = ny)
+
+  # residual covariances
+  idx1 <- lav_mat_vech_col_idx(ny)
+  idx2 <- lav_mat_vech_row_idx(ny)
+  z_cov <- res[, idx1, drop = FALSE] * res[, idx2, drop = FALSE]
+  z_cov <- t(t(z_cov) - lav_mat_vech(res_cov))
+
+  z <- cbind(z_beta[, keep, drop = FALSE], z_cov)
+  lav_samp_wt_crossprod(z, wt, sampling_weights_type) / sum(wt)
+}
+
 # ADF (sandwich) Gamma for a (partial) correlation structure, via the delta
 # method: Gamma_cor = J %*% Gamma_full %*% t(J), where Gamma_full is the raw
 # ADF Gamma (lav_samp_gamma, which also handles fixed.x via x_idx) and J is
@@ -1554,8 +1798,8 @@ lav_samp_partial_cor_gamma <- function(m_y, cor_idx = NULL,
   m_y <- unname(as.matrix(m_y))
   n <- nrow(m_y)
   if (is.null(wt)) {
-    m_s <- cov(m_y) * (n - 1) / n
-    m_m <- colMeans(m_y)
+    m_s <- cov(m_y, use = "pairwise.complete.obs") * (n - 1) / n
+    m_m <- colMeans(m_y, na.rm = TRUE)
   } else {
     out <- stats::cov.wt(m_y, wt = wt, method = "ML")
     m_s <- out$cov

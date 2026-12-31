@@ -830,11 +830,14 @@ check_2l(fit, dat)
 stopifnot(abs(colMeans(lavPredict(fit, type = "resid"))) < 0.3)
 check_2l(fit, dat[1:100, ], newdata = dat[1:100, ])
 for (type in c("yhat", "resid", "fy")) {
-  stopifnot(
-    grepl("mdist", message_of(lavPredict(fit, type = type, mdist = TRUE))),
-    grepl("eta=", message_of(lavPredict(fit, type = type, eta = 0)))
-  )
+  stopifnot(grepl("eta=", message_of(lavPredict(fit, type = type, eta = 0))))
 }
+stopifnot(
+  grepl("mdist", message_of(lavPredict(fit, type = "fy", mdist = TRUE))),
+  grepl("mdist", message_of(
+    lavPredict(fit, type = "yhat", mdist = TRUE, level = 2)
+  ))
+)
 stopifnot(grepl("fy", message_of(lavPredict(fit, type = "fy", level = 2))))
 check(residuals(fit, type = "casewise"), lavPredict(fit, type = "resid"),
       1e-08)
@@ -3317,5 +3320,100 @@ local({
         check(as.matrix(out[y]), pred[rows, ], 1e-04)
       }
     }
+  }
+})
+
+## 71. mdist, type = "yhat" and "resid": two levels ---------------------------
+
+# the distances of the within level, from the joint distribution of all the data
+# of a cluster: the expected within components of a case are a linear function
+# of these data. 'dat' is sorted by cluster; vw, vb: the variables of each level
+mdist_2l <- function(fit, dat, type, method) {
+  implied <- lavInspect(fit, "implied")
+  cov_w <- implied$within$cov
+  cov_b <- implied$cluster$cov
+  vw <- rownames(cov_w)
+  only_b <- setdiff(rownames(cov_b), vw)
+  both <- setdiff(rownames(cov_b), only_b)
+  p <- length(vw)
+  est <- lavInspect(fit, "est")$within
+  lambda <- est$lambda[vw, , drop = FALSE]
+  a <- if (method == "ML") {
+    w <- solve(est$theta[vw, vw])
+    solve(t(lambda) %*% w %*% lambda, t(lambda) %*% w)
+  } else {
+    lavInspect(fit, "cov.lv")$within %*% t(lambda) %*% solve(cov_w)
+  }
+  a <- if (type == "yhat") {
+    lambda %*% a
+  } else {
+    t(qr.Q(qr(lambda), complete = TRUE)[, -seq_len(ncol(lambda))])
+  }
+  between <- 0 * cov_w
+  between[both, both] <- cov_b[both, both]
+  cov_wb <- matrix(0, p, length(only_b), dimnames = list(vw, only_b))
+  cov_wb[both, ] <- cov_b[both, only_b]
+  mu <- implied$within$mean[vw]
+  mu[both] <- mu[both] + implied$cluster$mean[both]
+  unlist(lapply(split(dat, dat$cluster), function(d) {
+    n <- nrow(d)
+    y <- c(t(as.matrix(d[vw])) - mu,
+           unlist(d[1, only_b]) - implied$cluster$mean[only_b])
+    one <- matrix(1, n, n)
+    k_wb <- kronecker(one[, 1, drop = FALSE], cov_wb)
+    v <- rbind(cbind(kronecker(diag(n), cov_w) + kronecker(one, between), k_wb),
+               cbind(t(k_wb), cov_b[only_b, only_b]))
+    k <- cbind(kronecker(diag(n), cov_w), 0 * k_wb)
+    ok <- !is.na(y)
+    b <- k[, ok] %*% solve(v[ok, ok])
+    sapply(seq_len(n), function(i) {
+      rows <- (i - 1) * p + seq_len(p)
+      e <- eigen(a %*% b[rows, ] %*% t(k[rows, ok]) %*% t(a), symmetric = TRUE)
+      keep <- e$values > 1e-09 * e$values[1]
+      z <- crossprod(e$vectors[, keep, drop = FALSE], a %*% b[rows, ] %*% y[ok])
+      sum(z^2 / e$values[keep])
+    })
+  }))
+}
+local({
+  dat <- Demo.twolevel[Demo.twolevel$cluster <= 30, ]
+  dat <- dat[-c(2, 5, 6, 40, 41, 90), ] # clusters of different sizes
+  miss <- dat
+  set.seed(3)
+  for (v in paste0("y", 1:6)) miss[sample(nrow(miss), 25), v] <- NA
+  sem_2l <- function(...) {
+    suppressWarnings(sem(..., cluster = "cluster", se = "none", test = "none",
+                         baseline = FALSE))
+  }
+  dist <- function(fit, ...) {
+    unlist(attr(lavPredict(fit, mdist = TRUE, ...), "mdist"))
+  }
+  models <- c(
+    "level: 1 \n fw =~ y1 + y2 + y3 \n gw =~ y4 + y5 + y6 \n gw ~ fw \n
+     level: 2 \n fb =~ y1 + y2 + y3 + y4 + y5 + y6",
+    # a variable of the between level only
+    "level: 1 \n fw =~ y1 + y2 + y3 \n
+     level: 2 \n fb =~ y1 + y2 + y3 \n fb ~ w1"
+  )
+  for (model in models) {
+    for (missing in c("listwise", "ml")) {
+      d <- if (missing == "ml") miss else dat
+      fit <- sem_2l(model, d, missing = missing, fixed.x = FALSE)
+      for (type in c("yhat", "resid")) {
+        for (method in c("EBM", "ML")) {
+          check(dist(fit, type = type, method = method),
+                mdist_2l(fit, d, type, method), 1e-07)
+        }
+      }
+    }
+  }
+  # covariates of both levels: the same model with conditional.x = TRUE
+  model <- "level: 1 \n fw =~ y1 + y2 + y3 \n fw ~ x1 \n y2 ~ x2 \n
+            level: 2 \n fb =~ y1 + y2 + y3 \n fb ~ w1"
+  fits <- lapply(c(FALSE, TRUE), function(cond) {
+    sem_2l(model, dat, conditional.x = cond)
+  })
+  for (type in c("yhat", "resid")) {
+    check(dist(fits[[2]], type = type), dist(fits[[1]], type = type), 1e-03)
   }
 })

@@ -496,7 +496,12 @@ rule_units <- function(model, data, factors, ...) {
     out <- unlist(out)
     replace(out, is.na(out), 0)
   }
+  baseline <- function(f) {
+    if (length(f@baseline) == 0L) return(0)
+    suppressWarnings(fitMeasures(f, "baseline.chisq"))
+  }
   list(`chi-square` = check(apart(chisq(a), chisq(b)), 1e-3),
+       baseline = check(apart(baseline(a), baseline(b)), 1e-3),
        standardized = check(apart(std(a), std(b)), 1e-3),
        residuals = check(apart(residuals(a), residuals(b)), 0.05))
 }
@@ -828,6 +833,39 @@ rule_sam_se <- function(model, data, ..., method = "local") {
   list(estimates = check(apart(sam_paths(a), sam_paths(b)), 0.1),
        `ratio of the standard errors` =
          check(log(sam_paths(a, "se") / sam_paths(b, "se")), 0.15))
+}
+
+# without equal parameters: the same as sam() for the data of each group, also
+# the standard errors
+rule_sam_groups <- function(model, data, ...) {
+  d <- bench_data(data)
+  a <- quiet_fit(model, d, fun = "sam", group = "g", ...)
+  b <- lapply(unique(d$g), function(g) {
+    quiet_fit(model, d[d$g == g, ], fun = "sam", ...)
+  })
+  differences <- function(what) {
+    unname(sam_paths(a, what)) - unlist(lapply(b, sam_paths, what))
+  }
+  list(estimates = check(differences("est"), 1e-3),
+       `standard errors` = check(differences("se"), 1e-3))
+}
+
+# an ordered variable in the structural part: the thresholds (and the
+# regressions) are close to those of sem(), for any mean of the covariates
+rule_sam_ordered <- function(model, data, y, ..., method = "local") {
+  d <- bench_data(data)
+  d[[y]] <- findInterval(d[[y]], quantile(d[[y]], c(0.3, 0.7)))
+  fits <- list(quiet_fit(model, d, fun = "sam", sam.method = method,
+                         ordered = y, ...),
+               quiet_fit(model, d, ordered = y, ...))
+  pars <- lapply(fits, function(fit) {
+    pt <- parTable(fit)
+    pt[pt$op %in% c("~", "|") & pt$free > 0, c("op", "est", "se")]
+  })
+  slope <- pars[[1]]$op == "~"
+  list(estimates = check(pars[[1]]$est - pars[[2]]$est, 0.25),
+       `ratio of the standard errors` =
+         check(log(pars[[1]]$se[slope] / pars[[2]]$se[slope]), 0.25))
 }
 
 # the intercepts and thresholds of the items: local as global, and the same
@@ -1294,6 +1332,9 @@ rule_cases <- function() {
   add("origin.PML", FALSE, "rule_origin", u[["direct1"]], "one",
       c("x", "z"), estimator = "PML", ordered = paste0("u", 1:3),
       baseline = FALSE)
+  add("origin.PML.mixed", FALSE, "rule_origin",
+      "f1 =~ y1 + u2 + y3 + u4\nf1 ~ x", "one", "x", ordered = c("u2", "u4"),
+      estimator = "PML", baseline = FALSE)
   add("scaled.condx", FALSE, "rule_scaled_condx", one[["mimic"]],
       sub("y2 + y3", "a*y2 + a*y3", one[["mimic"]], fixed = TRUE), "one")
   add("scaled.condx.two", FALSE, "rule_scaled_condx", two[["two_x"]],
@@ -1556,6 +1597,26 @@ rule_cases <- function() {
     add(paste0("sam.se.clusterFIML.", method), FALSE, "rule_sam_se",
         one[["mimic"]], "one_missing", missing = "ml", cluster = "id",
         method = method)
+  }
+  add("sam.groups.condx", TRUE, "rule_sam_groups", one[["mimic"]], "one",
+      conditional.x = TRUE)
+  add("sam.groups.condx.WLSMV", FALSE, "rule_sam_groups", u[["mimic"]], "one",
+      ordered = paste0("u", 1:6), conditional.x = TRUE)
+  add("sam.groups.PML", FALSE, "rule_sam_groups",
+      "f1 =~ u1 + u2 + u3\nf2 =~ u4 + u5 + u6\nf2 ~ f1", "one",
+      ordered = paste0("u", 1:6), estimator = "PML")
+  add("sam.groups.std.lv", FALSE, "rule_sam_groups", one[["mimic"]], "one",
+      std.lv = TRUE)
+  ordered <- "f1 =~ y1 + y2 + y3\nf1 ~ x\no1 ~ f1 + x"
+  for (condx in c(TRUE, FALSE)) {
+    for (method in c("local", "global")) {
+      name <- paste0("sam.ordered.", method, if (condx) ".condx")
+      add(name, method == "local", "rule_sam_ordered", ordered, "one", "o1",
+          method = method, conditional.x = condx)
+      add(paste0(name, ".groups"), FALSE, "rule_sam_ordered", ordered, "one",
+          "o1", method = method, conditional.x = condx, group = "g",
+          group.equal = c("loadings", "intercepts", "thresholds"))
+    }
   }
   add("sam.exogenous", TRUE, "rule_sam_exogenous",
       paste(one[["cfa1"]], "o1 ~ f1 + x", sep = "\n"), "one")
