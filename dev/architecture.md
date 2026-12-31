@@ -149,7 +149,7 @@ write a slot.
 | any ordered variable | `muthen1984()` (R/lav_muthen1984.R): `lav_samp_step1()` (univariate: `lav_uvord_fit()`, `lav_uvreg_fit()`), `lav_samp_step2()` (`lav_bvord_cor_twostep_fit()`, `lav_bvreg_cor_twostep_fit()`, `lav_bvmix_cor_twostep_fit()`) | WLS.W is computed only for estimators that need it; pairwise missing is handled here |
 | two-level | `lav_samp_cl_patterns()` -> YLp[[g]] | cov / mean are only total statistics |
 | two-level + WLS family | `lav_samp_wls_2l()`; categorical `lav_samp_wls_2l_cat()` -> `lav_muthen2007()` (R/lav_muthen2007.R) | called from `lavaan()` after step 6 |
-| conditional.x, complete | moments of cbind(X, eXo) in line (with weights `lav_samp_cov_wt_pairwise()`) -> res.cov, res.int, res.slopes | Gamma with weights or clusters: `lav_samp_gamma_wt_condx()` |
+| conditional.x, complete | moments of cbind(X, eXo) in line (with weights `lav_samp_cov_wt_pairwise()`) -> res.cov, res.int, res.slopes | Gamma with weights or clusters: `lav_samp_gamma_condx_wt()` |
 | conditional.x + missing "ml" / two.stage | patterns `lav_samp_mi_patterns_res()` (R/lav_mvreg_missing.R), EM `lav_mvn_mi_h1_est_moments()` | missing.h1 also has res.* |
 | missing = "ml", "ml.x" | patterns `lav_samp_mi_patterns()`, EM `lav_samp_mi_aux_moments()` -> `lav_mvn_mi_h1_est_moments()` (R/lav_mvnorm_missing_h1.R) | missing.flag = TRUE; cov = pairwise (with weights: EM); icov is NULL |
 | missing = "two.stage", "robust.two.stage" | same EM | cov / mean ARE the EM moments; missing.flag = FALSE |

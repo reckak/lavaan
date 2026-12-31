@@ -23,8 +23,8 @@ official version moves.
 |---|---|---|---|
 | [cases.R](cases.R) | 224 fitted models: 23 one-level and 10 two-level models with 51 settings (estimators, missing values, weights, clusters, covariates, groups) | 99 | all outputs are the same in two versions |
 | [scores.R](scores.R) | 372 models with known parameters for `lavPredict()`: a grid of structures and types of items, awkward parameters, random models | 25 | the scores (EBM, ML, EAP) are the same; the EBM scores of eight cases are those of [reference.R](reference.R) |
-| [rules.R](rules.R) | 227 checks with an independent computation or a rule | 65 | the result is right |
-| `../repro/` | 210 examples of known bugs | 0 | the bug does not show |
+| [rules.R](rules.R) | 240 checks with an independent computation or a rule | 68 | the result is right |
+| `../repro/` | 215 examples of known bugs | 0 | the bug does not show |
 
 [data.R](data.R) simulates the data, and [outputs.R](outputs.R) collects the
 results of a model: estimates, standard errors, tests, fit measures, implied and
@@ -53,7 +53,7 @@ standard errors, predictions, reliabilities, distances, warnings and errors.
 | `scaled.*` | the scaled difference tests are the same for `conditional.x = TRUE` and `FALSE` |
 | `fmg.*` | two degrees of freedom: the p values of the FMG tests by an own integral |
 | `no_test.*` | the U and UGamma matrices are the same with `test = "none"` |
-| `units.*` | other units of the variables: the same chi-square and standardized solution |
+| `units.*` | other units of the variables: the same chi-square, baseline model and standardized solution |
 | `wishart.*` | `likelihood = "wishart"` = the normal likelihood for data with a variance that is n / (n - 1) times larger |
 | `order.*` | another order of rows and columns changes nothing |
 | `groups.*` | several groups = separate models, also with different models |
@@ -62,7 +62,7 @@ standard errors, predictions, reliabilities, distances, warnings and errors.
 | `h1.*` | two levels: the log-likelihood of the saturated model = that of a model with LL' as covariance matrices |
 | `cov_all.*` | the covariances of the items with a factor agree with those of the items |
 | `newdata.*` | the scores of a case do not depend on the other cases |
-| `sam.*` | `sam()`: the means of the covariates do not matter, integer weights = replicated rows, standard errors with weights and clusters close to those of `sem()`, two levels with `conditional.x`, the intercepts of the items as in the global approach, fixed intercepts of the factors, equal latent means, factors that do not depend on the covariates, defined parameters with labels of both steps, two levels with several groups and with missing values |
+| `sam.*` | `sam()`: the means of the covariates do not matter, integer weights = replicated rows, standard errors with weights and clusters close to those of `sem()`, two levels with `conditional.x`, the intercepts of the items as in the global approach, fixed intercepts of the factors, equal latent means, factors that do not depend on the covariates, defined parameters with labels of both steps, two levels with several groups and with missing values, several groups = separate models (also with `std.lv` and PML), ordered outcomes close to `sem()` |
 | `implied.*` | two levels, ordered items: the implied moments of a saturated model = the sample moments; the mean of a covariate does not matter |
 | `covariance.*` | `a ~~ b` = `b ~~ a` |
 | `list.*` | `cfaList()` = separate fits, also with another order of the groups |
@@ -97,9 +97,9 @@ standard errors, predictions, reliabilities, distances, warnings and errors.
 
 ## State (2026-12-31)
 
-`original` (0bfaa717) against the fork after pull request 67: 2931 outputs of
+`original` (7c16d80c) against the fork after pull request 70: 2750 outputs of
 581 cases are different, and `known.csv` explains all of them. `original`
-breaks 494 rules (the fork: 26, of which 24 are the examples of the bugs that
+breaks 436 rules (the fork: 26, of which 24 are the examples of the bugs that
 are still open). Without the examples, the fork breaks two: N109 and N110.
 After a merge of the official version, remove the rows of `known.csv` for bugs
 that are fixed there: they could hide other differences.
@@ -108,7 +108,7 @@ All bugs that were fixed in the fork are detected in `original` by their
 examples. These are detected only by their example, so a similar bug in another
 model would not be noticed by the other cases: L6, L21, L22, N6, N8, N9, N11,
 N15, N21, N26, N33, N35, N40 to N43, N48, N51, N55, N67, N69, N101 to N103,
-N136, N156, N166, N170.
+N136, N156, N166, N170, N189.
 The series can not detect slow code (E4, E5, E9, E10) by a rule; look
 at the times in the comparison.
 
