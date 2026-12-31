@@ -3332,3 +3332,61 @@ Fork-Commit: c87f4b56
 Upstream: absent
 Upstream-Checked: 0bfaa717 (2026-12-30), code
 
+ID: N180
+Title: likelihood = "wishart" and the least-squares estimators: a mix of the
+  divisors n and n - 1
+Type: wrong inference
+Area: weights and clusters
+Functions: lav_model_vcov, lav_model_info, lav_samp_wishart_y,
+  lav_samp_group_w, lav_samp_logl_factor, lav_model_h1_info_firstorder
+Impact: several groups of a different size: standard errors that differ (by
+  0.2 to 1.4%) from those of the separate models; one group: the scaling
+  factors, the log-likelihood and the score tests are off by about 1 / n
+Trigger: likelihood = "wishart" (also mimic = "EQS"), GLS, ULS, WLS, DWLS
+Test: tests/multigroup.R
+Repro: dev/repro/N180.R
+Fork: fixed
+Fork-PR: 62
+Fork-Commit: f624dff0
+Upstream: fixed
+Upstream-Checked: 0bfaa717 (2026-12-31), example
+Upstream-Fix: own: commits f5de17f1, 710b9f06, 19a5da5b, a88e605c, 904753d6 and
+  f1c88f6b; merged in the fork
+
+ID: N181
+Title: two levels: a covariate at the within level that is a dependent variable at
+  the between level is fixed at a wrong within variance
+Type: inaccuracy
+Area: two levels
+Functions: lav_model_pt
+Impact: not the maximum of the likelihood: a between variance of 0.7277 instead
+  of 0.7270, with a standard error of 0.183 instead of 0.185
+Trigger: fixed.x = TRUE, fw ~ x at level 1 and x ~ w at level 2
+Test: tests/lavpredict.R, section 61
+Repro: dev/repro/N181.R
+Fork: fixed
+Fork-PR: 62
+Fork-Commit: f624dff0
+Upstream: present
+Upstream-Checked: 0bfaa717 (2026-12-31), example
+Upstream-PR: U71
+Note: since the official commit 58d6bb5b, that allows these models with
+  conditional.x = TRUE (see N48); the fork never had this problem with
+  conditional.x = FALSE
+
+ID: N182
+Title: parser = "old": the quoted labels of the groups are not recognized
+Type: crash
+Area: groups
+Functions: lav_step01_ovnames_grouporder
+Impact: "The group labels in the model do not match the groups in the data"
+Trigger: parser = "old", group: "Grant-White"
+Test: tests/multigroup.R
+Repro: dev/repro/N182.R
+Fork: fixed
+Fork-PR: 62
+Fork-Commit: f624dff0
+Upstream: absent
+Upstream-Checked: 0bfaa717 (2026-12-31), example
+Note: only in the function of the fork for the labels
+

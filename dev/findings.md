@@ -14,18 +14,18 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | Type | Open | Fixed | Fixed in the fork only |
 |---|---|---|---|
 | wrong result | 6 | 81 | 62 |
-| wrong inference | 10 | 25 | 20 |
-| crash | 7 | 33 | 25 |
+| wrong inference | 10 | 26 | 20 |
+| crash | 7 | 34 | 25 |
 | unclear message | 2 | 15 | 10 |
-| inaccuracy | 5 | 6 | 4 |
+| inaccuracy | 5 | 7 | 5 |
 | slow | 0 | 11 | 4 |
-| **Total** | 30 | 171 | 125 |
+| **Total** | 30 | 174 | 126 |
 
 | Official version | Findings |
 |---|---|
-| present | 155 |
-| absent | 7 |
-| fixed | 39 |
+| present | 156 |
+| absent | 8 |
+| fixed | 40 |
 | unverified | 0 |
 
 "Present" means that the official version has the problem,
@@ -113,6 +113,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N142 | lavScores() stops if group.label selects only a later group | crash | PR [55](https://github.com/reckak/lavaan/pull/55) | present | U52 |
 | N143 | lavScores() stops for ordered data and several groups | crash | PR [55](https://github.com/reckak/lavaan/pull/55) | present | U52 |
 | N153 | lavPredict(assemble = TRUE) stops if not all the groups are selected | crash | **open** | present |  |
+| N182 | parser = "old": the quoted labels of the groups are not recognized | crash | PR [62](https://github.com/reckak/lavaan/pull/62) | absent |  |
 
 ### lavInspect
 
@@ -344,6 +345,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N116 | start = <fit>, two levels: a parameter with the same name at both levels gets the default start value | inaccuracy | PR [39](https://github.com/reckak/lavaan/pull/39) | fixed | U31 |
 | N122 | lavTestLRT(method = "satorra.2000", A.method = "exact") stops for two levels | crash | PR [56](https://github.com/reckak/lavaan/pull/56) | present | U46 |
 | N161 | two levels and ordered items: the implied thresholds ignore the mean of a random covariate | wrong result | **open** | present |  |
+| N181 | two levels: a covariate at the within level that is a dependent variable at the between level is fixed at a wrong within variance | inaccuracy | PR [62](https://github.com/reckak/lavaan/pull/62) | present | U71 |
 
 ### two levels: conditional.x
 
@@ -368,6 +370,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N154 | estimator = "IV" ignores the clusters with two-stage missing data | wrong inference | **open** | present |  |
 | N157 | missing = "ml" with clusters: the scaled test depends on se = "none" | wrong inference | **open** | present |  |
 | N158 | sampling weights and clusters, complete data: the expected information is the default | wrong inference | **open** | present |  |
+| N180 | likelihood = "wishart" and the least-squares estimators: a mix of the divisors n and n - 1 | wrong inference | PR [62](https://github.com/reckak/lavaan/pull/62) | fixed |  |
 
 ## Fixed in the fork only
 
@@ -429,6 +432,7 @@ The official version still has these problems. "Unit" is the planned pull reques
 | U56 | N147 |
 | U57 | N149 |
 | U70 | L12 |
+| U71 | N181 |
 
 ## Index of functions
 
@@ -466,20 +470,20 @@ The official version still has these problems. "Unit" is the planned pull reques
 | `lav_model_grad_mml()` | N10, N18 |
 | `lav_model_h1_acov()` | N139, N155 |
 | `lav_model_h1_info_ed()` | N47 |
-| `lav_model_h1_info_firstorder()` | N47, N70, N129 |
+| `lav_model_h1_info_firstorder()` | N47, N70, N129, N180 |
 | `lav_model_hessian()` | E3 |
 | `lav_model_implied()` | N147, N161 |
 | `lav_model_implied_cond2uncond()` | N52 |
 | `lav_model_implied_cond2uncond_jac()` | N47 |
-| `lav_model_info()` | N165, E9 |
+| `lav_model_info()` | N165, E9, N180 |
 | `lav_model_info_firstorder()` | N68 |
 | `lav_model_lik_mml()` | N10, N18, N53, N54 |
 | `lav_model_loglik()` | N27 |
 | `lav_model_objective()` | L31, E4 |
 | `lav_model_objective_mml()` | N54 |
-| `lav_model_pt()` | N25, N46, N48, N57, N62 |
+| `lav_model_pt()` | N25, N46, N48, N57, N62, N181 |
 | `lav_model_test()` | L29, N105 |
-| `lav_model_vcov()` | N69, N123, N129 |
+| `lav_model_vcov()` | N69, N123, N129, N180 |
 | `lav_model_yhat()` | L8, N1, N19 |
 | `lav_msg()` | N67 |
 | `lav_mvn_cl_em_h0()` | N89 |
@@ -544,11 +548,15 @@ The official version still has these problems. "Unit" is the planned pull reques
 | `lav_samp_from_data()` | N70, N75, N104, N108, N115, N141, N145, N154 |
 | `lav_samp_from_moments()` | L32 |
 | `lav_samp_gamma()` | N75 |
+| `lav_samp_group_w()` | N180 |
+| `lav_samp_logl_factor()` | N180 |
 | `lav_samp_mi_patterns()` | N144, N164 |
+| `lav_samp_wishart_y()` | N180 |
 | `lav_sc()` | N142, N156 |
 | `lav_sc_wls()` | N137, N143 |
 | `lav_start()` | N25, N44, N46, N116 |
 | `lav_step01_ovnames_group()` | N57, N61 |
+| `lav_step01_ovnames_grouporder()` | N182 |
 | `lav_step03_data()` | L32 |
 | `lav_step08_start()` | N44 |
 | `lav_step10_cache()` | N54, N118 |
