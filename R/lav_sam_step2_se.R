@@ -840,6 +840,7 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
 
     robust <- (lavoptions$se == "twostep.robust")
     gamma_nt <- NULL
+    cov_11 <- NULL
     if (twostep_nt_flag) {
       gamma_nt <- try(if (joint@SampleStats@missing.flag) {
         tmp <- lav_model_info(
@@ -943,6 +944,7 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
       v1 <- 1 / n * (a_inv %*%
         (m_b %*% v12 + v21 %*% t(m_b) + m_b %*% v11 %*% t(m_b)) %*% a_inv)
       cov_21 <- -1 / n * (a_inv %*% (v21 + m_b %*% v11))
+      cov_11 <- v11 / n
       # information.meat.hc (new in 0.7-3): the casewise influence rows of
       # the stacked sandwich are IF_i = a_inv (g2_i + M_b h_i), and
       # V2 + V1 = crossprod(IF) / n^2; HC2/HC3 leverage-adjust the columns
@@ -1064,6 +1066,7 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
       v1 <- 1 / n * (a_inv %*%
         (m_b %*% v12 + v21 %*% t(m_b) + m_b %*% v11 %*% t(m_b)) %*% a_inv)
       cov_21 <- -1 / n * (a_inv %*% (v21 + m_b %*% v11))
+      cov_11 <- v11 / n
     }
 
     # only keep the original step 2 parameters (see above)
@@ -1086,6 +1089,7 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
         vcov_corrected <- vcov_corrected + hc_adj
       }
       vcov_1 <- alpha_n1 * vcov_naive + (1 - alpha_n1) * vcov_corrected
+      cov_21 <- (1 - alpha_n1) * cov_21
     } else {
       # no alpha correction
       vcov_1 <- v2 + v1
@@ -1096,6 +1100,7 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
 
     # store in out
     out$cov_21 <- cov_21[seq_len(n_step2_orig), , drop = FALSE]
+    out$cov_11 <- cov_11
     out$V2 <- v2
     out$V1 <- v1
     out$VCOV <- vcov_1

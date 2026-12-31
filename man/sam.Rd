@@ -89,7 +89,16 @@ sam(model = NULL, data = NULL, aux = NULL, cmd = "sem", se = "default",
     all-ordinal indicators): it combines the casewise influences of the
     saturated thresholds/polychoric correlations with the casewise
     pairwise-likelihood influences of the measurement-block estimates,
-    and also enables the corrected structural test statistic.}
+    and also enables the corrected structural test statistic.
+
+    The covariance matrix of all the estimates (see \code{\link{vcov}}), and
+    the standard errors of defined parameters (\code{:=}), include the
+    covariances between the estimates of the two steps. They are zero if
+    the measurement information is treated as known (\code{"standard"} and
+    \code{"naive"}), and in the settings where the influence of step 1 is not
+    available for \code{se = "local"} (\code{estimator = "PML"}, and latent
+    interaction terms). Constraints (or equal labels) that involve parameters
+    of both the measurement and the structural part are not available.}
 \item{mm_list}{List. Define the measurement blocks. 
      Each element of the list should
      be either a single name of a latent variable, or a vector of latent

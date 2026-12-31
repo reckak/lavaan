@@ -665,6 +665,59 @@ lav_sam_int_solve <- function(fit = NULL, setup = NULL, est = setup$est,
   list(est = est, free = free)
 }
 
+# the ratio of the standard errors in vcov and new (1 if not available)
+lav_sam_vcov_scale <- function(vcov = NULL, new = NULL) {
+  ratio <- suppressWarnings(sqrt(diag(vcov) / diag(new)))
+  ratio[!is.finite(ratio)] <- 1
+  ratio
+}
+
+# the covariance matrix of the parameters (vcov, unconstrained numbering), with
+# the covariances of the estimates of different steps, and of different
+# measurement blocks
+#
+# - two-step standard errors: these covariances are part of the correction
+#   (cov_21, cov_11)
+# - otherwise: from the influence functions (cov_all), if they are available
+#
+# the standard errors of the step 1 estimates do not change: the covariances are
+# rescaled if those of cov_11 or cov_all are not the same (these are robust)
+#
+# (se = "standard" or "naive": the step 1 estimates are treated as known, and
+# the covariances are zero)
+lav_sam_vcov_steps <- function(vcov = NULL, fit = NULL, step1 = NULL,
+                               step2 = NULL, cov_21 = NULL, cov_11 = NULL,
+                               cov_all = NULL) {
+  step1_idx <- step1$step1.free.idx
+  step2_idx <- step2$step2.free.idx
+  new <- matrix(as.numeric(NA), nrow(vcov), ncol(vcov))
+  if (!is.null(cov_21)) {
+    new[step2_idx, step1_idx] <- cov_21
+    new[step1_idx, step2_idx] <- t(cov_21)
+    if (!is.null(cov_11)) {
+      new[step1_idx, step1_idx] <- cov_11
+    }
+    diag(new)[step2_idx] <- diag(vcov)[step2_idx]
+  } else if (!is.null(cov_all)) {
+    unco <- lav_sam_int_unco(vcov = vcov, fit = fit, step1 = step1)
+    new <- cov_all[unco, unco, drop = FALSE]
+  }
+  # (no variances: no rescaling)
+  scale <- lav_sam_vcov_scale(vcov = vcov, new = new)
+  new <- t(t(new * scale) * scale)
+
+  # step 2: 0; step 1: the measurement block
+  part <- rep(as.integer(NA), nrow(vcov))
+  for (mm in seq_along(step1$block.mm.idx)) {
+    row <- step1$PT.free[step1$block.mm.idx[[mm]]]
+    part[intersect(row, step1_idx)] <- mm
+  }
+  part[step2_idx] <- 0L
+  fill <- which(outer(part, part, "!=") & is.finite(new))
+  vcov[fill] <- new[fill]
+  vcov
+}
+
 # the covariance matrix of the parameters (vcov, unconstrained numbering), with
 # the rows and columns of the intercepts and thresholds of lav_sam_int_setup():
 # they are functions of the step 1 and of the step 2 estimates
@@ -674,18 +727,22 @@ lav_sam_int_solve <- function(fit = NULL, setup = NULL, est = setup$est,
 #   (including the covariances of the step 1 and step 2 estimates: cov_21)
 # - otherwise: from the influence of the sample statistics on all the estimates
 #   (step1$JAC, step1$JACa), and their covariance matrix (step1$stat_gamma)
+#   (cov_all, see lav_sam_cov_influence())
 #
 # they are NA if the ingredients are not available
 lav_sam_int_vcov <- function(vcov = NULL, fit = NULL, joint = NULL,
                              step1 = NULL, step2 = NULL, se = "local",
-                             cov_21 = NULL) {
+                             cov_21 = NULL, cov_all = NULL) {
   setup <- step2$int
   unco <- lav_sam_int_unco(vcov = vcov, fit = fit, step1 = step1)
   idx <- which(unco %in% setup$free)
   new <- tryCatch({
     if (!se %in% c("twostep", "standard", "naive")) {
-      out <- lav_sam_int_cov_influence(fit = fit, step1 = step1, step2 = step2)
-      out[match(unco[idx], setup$free), unco, drop = FALSE]
+      out <- if (is.null(cov_all)) stop() else cov_all
+      out <- out[unco, unco, drop = FALSE]
+      scale <- lav_sam_vcov_scale(vcov = vcov, new = out)
+      scale[idx] <- 1
+      t(t(out[idx, , drop = FALSE]) * scale)
     } else {
       lav_sam_int_cov_info(vcov = vcov, idx = idx, unco = unco, joint = joint,
                            step1 = step1, step2 = step2, cov_21 = cov_21)
@@ -704,21 +761,72 @@ lav_sam_int_unco <- function(vcov = NULL, fit = NULL, step1 = NULL) {
   fit@ParTable$free[match(seq_len(nrow(vcov)), step1$PT.free)]
 }
 
-# for Monte Carlo samples: in the joint vcov, the covariances of the step 1 and
-# step 2 estimates are zero. With the covariances of the intercepts with both,
-# it is not positive definite: use zeros for the step 1 estimates here too
-lav_sam_int_vcov_mc <- function(vcov = NULL, fit = NULL, step1 = NULL,
-                                step2 = NULL) {
-  unco <- lav_sam_int_unco(vcov = vcov, fit = fit, step1 = step1)
-  idx <- which(unco %in% step2$int$free)
-  rest <- setdiff(step1$step1.free.idx, idx)
-  vcov[idx, rest] <- vcov[rest, idx] <- 0
+# the covariance matrix for Monte Carlo samples: it must be positive
+# semidefinite. This is not always so, because the standard errors of step 1 and
+# step 2 may not be of the same type
+lav_sam_vcov_mc <- function(vcov = NULL, fit = NULL, step1 = NULL,
+                            step2 = NULL, se = "local") {
+  # step 1 is treated as known: only the intercepts and thresholds of
+  # lav_sam_int_setup() have covariances with both steps
+  if (!is.null(step2$int) && se %in% c("standard", "naive")) {
+    unco <- lav_sam_int_unco(vcov = vcov, fit = fit, step1 = step1)
+    idx <- which(unco %in% step2$int$free)
+    rest <- setdiff(step1$step1.free.idx, idx)
+    vcov[idx, rest] <- vcov[rest, idx] <- 0
+  }
+
+  # set the negative eigenvalues to zero, but keep the standard errors
+  sd <- sqrt(diag(vcov))
+  ok <- which(is.finite(sd) & sd > 0)
+  cor_1 <- (vcov / outer(sd, sd))[ok, ok, drop = FALSE]
+  if (length(ok) < 2L || !all(is.finite(cor_1))) {
+    return(vcov)
+  }
+  ev <- eigen((cor_1 + t(cor_1)) / 2, symmetric = TRUE)
+  if (min(ev$values) < 0) {
+    cor_1 <- ev$vectors %*% (t(ev$vectors) * pmax(ev$values, 0))
+    cor_1 <- cor_1 / sqrt(outer(diag(cor_1), diag(cor_1)))
+    vcov[ok, ok] <- cor_1 * outer(sd[ok], sd[ok])
+  }
   vcov
 }
 
-# robust version: the covariances of the intercepts and thresholds (rows) with
-# all the free parameters (columns)
-lav_sam_int_cov_influence <- function(fit = NULL, step1 = NULL, step2 = NULL) {
+# the influence of the intercepts and thresholds of lav_sam_int_setup(), given
+# the one of all the other estimates (infl: rows of the parameter table)
+lav_sam_int_influence <- function(fit = NULL, setup = NULL, infl = NULL,
+                                  infl_free = NULL) {
+  pt_free <- fit@ParTable$free
+  new_row <- match(setup$free, pt_free)
+  solve_at <- function(row, h) {
+    est <- setup$est
+    est[row] <- est[row] + h
+    lav_sam_int_solve(fit = fit, setup = setup, est = est,
+                      check = FALSE)$est[new_row]
+  }
+  op <- fit@ParTable$op
+  used <- c(pt_free[op %in% c("=~", "~")], setup$free)
+  used <- setdiff(used, c(0L, pt_free[setup$int_idx]))
+  used <- used[rowSums(abs(infl_free[used, , drop = FALSE])) > 0]
+  inputs <- c(lapply(used, function(i) which(pt_free == i)),
+              as.list(setup$int_idx))
+  infl_new <- matrix(0, length(new_row), ncol(infl))
+  for (row in inputs) {
+    h <- 1e-05 * max(abs(setup$est[row[1L]]), 1e-03)
+    d <- (solve_at(row, h) - solve_at(row, -h)) / (2 * h)
+    this <- if (!row[1L] %in% setup$int_idx) {
+      infl_free[pt_free[row[1L]], ]
+    } else {
+      infl[row, ]
+    }
+    infl_new <- infl_new + tcrossprod(d, this)
+  }
+  infl_free[setup$free, ] <- infl_new
+  infl_free
+}
+
+# robust version: the covariance matrix of all the free parameters, from their
+# influence functions
+lav_sam_cov_influence <- function(fit = NULL, step1 = NULL, step2 = NULL) {
   setup <- step2$int
   pt_free <- fit@ParTable$free
   jac <- step1$JAC
@@ -762,32 +870,10 @@ lav_sam_int_cov_influence <- function(fit = NULL, step1 = NULL, step2 = NULL) {
   infl_free <- infl[vapply(seq_len(max(pt_free)), first, integer(1L)), ,
                     drop = FALSE]
 
-  # d(new intercepts) / d(estimates)
-  new_row <- match(setup$free, pt_free)
-  solve_at <- function(row, h) {
-    est <- setup$est
-    est[row] <- est[row] + h
-    lav_sam_int_solve(fit = fit, setup = setup, est = est,
-                      check = FALSE)$est[new_row]
+  if (!is.null(setup)) {
+    infl_free <- lav_sam_int_influence(fit = fit, setup = setup, infl = infl,
+                                       infl_free = infl_free)
   }
-  op <- fit@ParTable$op
-  used <- c(pt_free[op %in% c("=~", "~")], setup$free)
-  used <- setdiff(used, c(0L, pt_free[setup$int_idx]))
-  used <- used[rowSums(abs(infl_free[used, , drop = FALSE])) > 0]
-  inputs <- c(lapply(used, function(i) which(pt_free == i)),
-              as.list(setup$int_idx))
-  infl_new <- matrix(0, length(new_row), ncol(infl))
-  for (row in inputs) {
-    h <- 1e-05 * max(abs(setup$est[row[1L]]), 1e-03)
-    d <- (solve_at(row, h) - solve_at(row, -h)) / (2 * h)
-    this <- if (!row[1L] %in% setup$int_idx) {
-      infl_free[pt_free[row[1L]], ]
-    } else {
-      infl[row, ]
-    }
-    infl_new <- infl_new + tcrossprod(d, this)
-  }
-  infl_free[setup$free, ] <- infl_new
 
   # the covariance matrix of the sample statistics, per group
   out <- 0
@@ -801,7 +887,7 @@ lav_sam_int_cov_influence <- function(fit = NULL, step1 = NULL, step2 = NULL) {
     }
     out <- out + gamma_g / fit@SampleStats@nobs[[g]]
   }
-  out[setup$free, , drop = FALSE]
+  out
 }
 
 # model-based version: the intercepts and thresholds (rows of vcov: idx) are
