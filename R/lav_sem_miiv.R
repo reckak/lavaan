@@ -1624,7 +1624,10 @@ lav_sem_miiv_2sls <- function(eqs = NULL, lavmodel = NULL, lavpartable = NULL,
     weights_b <- lavdata@weights[[b]]
     if (iv_sargan && nrow(xy) > ncol(xy)) {
       gamma_block <- try(lav_samp_gamma(
-        m_y = xy, meanstructure = FALSE, wt = weights_b
+        m_y = xy, meanstructure = FALSE, wt = weights_b,
+        cluster_idx = if (length(lavdata@cluster) > 0L) {
+          lavdata@Lp[[b]]$cluster.idx[[2]]
+        }
       ), silent = TRUE)
       if (inherits(gamma_block, "try-error")) {
         gamma_block <- NULL
@@ -2214,7 +2217,10 @@ lav_sem_miiv_2sls_samp <- function(x = NULL, samplestats = FALSE,
         if (!is.null(xy_b) && !anyNA(xy_b) && nrow(xy_b) > ncol(xy_b)) {
           wt_b <- lavdata@weights[[b]]
           g_try <- try(lav_samp_gamma(
-            m_y = xy_b, meanstructure = FALSE, wt = wt_b
+            m_y = xy_b, meanstructure = FALSE, wt = wt_b,
+            cluster_idx = if (length(lavdata@cluster) > 0L) {
+              lavdata@Lp[[b]]$cluster.idx[[2]]
+            }
           ), silent = TRUE)
           if (!inherits(g_try, "try-error")) {
             eq_nacov <- g_try
@@ -3250,6 +3256,9 @@ lav_sem_miiv_vcov <- function(lavmodel = NULL, lavsamplestats = NULL,
         if (identical(tolower(lavoptions$missing), "robust.two.stage")) {
           gg <- lav_mvn_mi_h1_omega_sw(y = lavdata@X[[b]], mp = lavdata@Mp[[b]],
             wt = lavdata@weights[[b]],
+            cluster_idx = if (length(lavdata@cluster) > 0L) {
+              lavdata@Lp[[b]]$cluster.idx[[2]]
+            },
             yp = lavsamplestats@missing[[b]], mu = mu_b, sigma_1 = sig_b,
             x_idx = x_idx_b, information = "observed")
         } else {
@@ -3744,6 +3753,9 @@ lav_sem_miiv_vcov <- function(lavmodel = NULL, lavsamplestats = NULL,
           gg <- lav_mvn_mi_h1_omega_sw(
             y = lavdata@X[[g]], mp = lavdata@Mp[[g]],
             wt = lavdata@weights[[g]],
+            cluster_idx = if (length(lavdata@cluster) > 0L) {
+              lavdata@Lp[[g]]$cluster.idx[[2]]
+            },
             yp = lavsamplestats@missing[[g]],
             mu = mu_g, sigma_1 = sig_g, x_idx = x_idx_g,
             information = "observed"

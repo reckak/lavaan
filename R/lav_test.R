@@ -414,6 +414,11 @@ lav_model_test <- function(lavobject = NULL,
         thresholds_structured <- TRUE
       }
     }
+    # equal parameters without '==' (ceq.simple): the same free number
+    eq_free <- lavpartable$free[duplicated(lavpartable$free)]
+    if (any(lavpartable$free[th_idx] %in% eq_free[eq_free > 0L])) {
+      thresholds_structured <- TRUE
+    }
 
     # switch between lav_pml_plrt() and lav_pml_plrt2()
     if (thresholds_structured) {
@@ -471,7 +476,10 @@ lav_model_test <- function(lavobject = NULL,
       nfac <- nfac / 2
       nfac <- nfac - 1
       nfac <- nfac * 2
-    } else if (lavoptions$estimator == "DLS") {
+    } else if (lavoptions$estimator == "DLS" &&
+      !isTRUE(lavoptions$estimator.args$dls_ftimes_nminus1)) {
+      # (if dls_ftimes_nminus1 = TRUE, the factor (n-1)/n is already part
+      #  of fx_group, as for GLS/WLS)
       nfac <- nfac / 2
       nfac <- nfac - 1
       nfac <- nfac * 2

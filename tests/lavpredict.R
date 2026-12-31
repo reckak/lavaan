@@ -764,8 +764,12 @@ ref_2l <- function(est, s, dat) {
     z = 0, v = a[[2]]["v"] + b[[2]]["v", "fb"] * s[[2]][, 1] +
       b[[2]]["v", "w"] * w, w = w
   )
+  # (the observed value of v, if there is one)
+  obs_v <- tapply(dat$v, factor(dat$cl, unique(dat$cl)), mean, na.rm = TRUE)
+  no_v <- !is.finite(obs_v)
+  obs_v[no_v] <- between[no_v, "v"]
   between[, "z"] <- a[[2]]["z"] + b[[2]]["z", "fb"] * s[[2]][, 1] +
-    b[[2]]["z", "v"] * between[, "v"]
+    b[[2]]["z", "v"] * obs_v
   yhat <- cbind(outer(s[[1]][, 1], est[[1]]$lambda[y, "fw"]),
                 z = b[[1]]["z", "fw"] * s[[1]][, 1] +
                   b[[1]]["z", "x"] * dat$x,
@@ -778,10 +782,11 @@ ref_2l <- function(est, s, dat) {
   var_e <- c(diag(est[[1]]$theta)[y] + diag(est[[2]]$theta)[y],
              est[[1]]$psi["z", "z"] + est[[2]]$psi["z", "z"],
              diag(est[[2]]$psi)[c("v", "w")])
-  # z ~ v at level 2: including the residual of v
+  # z ~ v at level 2: including the residual of v, if v is missing
   slope <- b[[2]]["z", "v"]
-  var_e[4] <- var_e[4] + slope^2 * est[[2]]$psi["v", "v"] +
-    2 * slope * est[[2]]$psi["v", "z"]
+  var_e <- matrix(var_e, nrow(dat), 6, byrow = TRUE)
+  var_e[, 4] <- var_e[, 4] + no_v[rows] *
+    (slope^2 * est[[2]]$psi["v", "v"] + 2 * slope * est[[2]]$psi["v", "z"])
   list(yhat = yhat, yhat2 = t(t(between) + m), sd = sqrt(var_e))
 }
 sem_fast <- function(...) {
@@ -810,7 +815,7 @@ check_2l <- function(fit, dat, est = lavInspect(fit, "est"), group = NULL,
     check(yhat[, "x"], dat$x, 1e-08)
     check(resid[, v], y - ref$yhat, 1e-08)
     check(pred(type = "fy", method = method, ...)[, v],
-          dnorm(y, ref$yhat, rep(ref$sd, each = nrow(y))), 1e-08)
+          dnorm(y, ref$yhat, ref$sd), 1e-08)
     yhat <- pred(type = "yhat", level = 2, method = method, ...)
     stopifnot(ncol(yhat) == 6L)
     check(yhat[, v], ref$yhat2, 1e-08)
@@ -862,8 +867,9 @@ check(lavPredict(fit, type = "yhat", level = 2),
 
 # the predicted value of an observed dependent variable is its expected value,
 # given the latent variables and the covariates: if it depends on another
-# observed dependent variable (x5), the predicted value of the latter is used,
-# and the variance includes the residual variance of the latter
+# observed dependent variable (x5 ~ x4), the observed value of the latter is
+# used. If the latter is ordered (or missing, see below), its predicted value is
+# used, and the variance includes its residual variance
 dat <- HS
 items <- paste0("x", 1:5)
 dat[items] <- lapply(HS[items], function(x) {
@@ -902,13 +908,16 @@ for (ordered in c(FALSE, TRUE)) {
         direct <- x %*% t(slopes[items[3:5], covariates]) +
           outer(s[[g]][, 1], e$beta[items[3:5], "f"])
         direct <- t(t(direct) + e$alpha[items[3:5], 1])
-        direct[, "x5"] <- direct[, "x5"] + e$beta["x5", "x4"] * direct[, "x4"]
+        direct[, "x5"] <- direct[, "x5"] + e$beta["x5", "x4"] *
+          (if (ordered) direct[, "x4"] else HS$x4[idx])
         ref <- cbind(ref, direct)
         slope <- e$beta["x5", "x4"]
         psi <- e$psi[items[3:5], items[3:5]]
         var_e <- c(diag(e$theta)[1:2], diag(psi))
-        var_e[5] <- var_e[5] + slope^2 * psi["x4", "x4"] +
-          2 * slope * psi["x4", "x5"]
+        if (ordered) {
+          var_e[5] <- var_e[5] + slope^2 * psi["x4", "x4"] +
+            2 * slope * psi["x4", "x5"]
+        }
         y <- (if (ordered) dat else HS)[idx, items]
         tau <- if (ordered) matrix(e$tau[, 1], 2)
         ref_fy <- vapply(1:5, function(j) {
@@ -916,7 +925,7 @@ for (ordered in c(FALSE, TRUE)) {
         }, numeric(nrow(y)))
         check(fy[[g]][, items], ref_fy, 1e-08)
         # x5: integrate over the residual of x4
-        for (i in 1:2) {
+        for (i in if (ordered) 1:2) {
           p <- integrate(function(u) {
             density(y$x5[i], ref[i, "x5"] + slope * u, sqrt(psi["x5", "x5"]),
                     tau[, 5]) * dnorm(u, 0, sqrt(psi["x4", "x4"]))
@@ -944,7 +953,91 @@ slopes <- coef(lm(unclass(yhat) ~ y))
 eig <- eigen(t(slopes[-1, ]) %*% sigma %*% slopes[-1, ], symmetric = TRUE)
 dev <- t(t(yhat) - drop(fitted(fit)$mean %*% slopes[-1, ]) - slopes[1, ])
 check(d2(fit, type = "yhat"),
-      (dev %*% eig$vectors[, 1:3])^2 %*% (1 / eig$values[1:3]), 1e-06)
+      (dev %*% eig$vectors[, 1:4])^2 %*% (1 / eig$values[1:4]), 1e-06)
+# a chain with missing values: replace each value by a sum over the errors, so
+# that x6 is a function of the observed predictors, and of the residuals of the
+# predictors that are missing
+dat <- HS[c("x1", "x2", "x3", "x4", "x5", "x6", "ageyr")]
+dat$x4[1:40] <- NA
+dat$x5[c(21:60, 100)] <- NA
+dat$x6[c(1, 21, 41, 61)] <- NA
+model <- "f =~ x1 + x2 + x3 \n x4 ~ f + ageyr \n x5 ~ x4 + f
+          x6 ~ x5 + x4 + ageyr"
+fits <- lapply(c(FALSE, TRUE), function(cond_x) {
+  sem_fast(model, dat, missing = "ml", conditional.x = cond_x)
+})
+for (fit in fits) {
+  e <- lavInspect(fit, "est")
+  s <- lavPredict(fit)[, 1]
+  b <- cbind(e$beta, e$gamma)
+  p4 <- e$alpha["x4", 1] + b["x4", "f"] * s + b["x4", "ageyr"] * dat$ageyr
+  no4 <- is.na(dat$x4)
+  v4 <- ifelse(no4, p4, dat$x4)
+  p5 <- e$alpha["x5", 1] + b["x5", "f"] * s + b["x5", "x4"] * v4
+  no5 <- is.na(dat$x5)
+  v5 <- ifelse(no5, p5, dat$x5)
+  p6 <- e$alpha["x6", 1] + b["x6", "x5"] * v5 + b["x6", "x4"] * v4 +
+    b["x6", "ageyr"] * dat$ageyr
+  ref <- cbind(x4 = p4, x5 = p5, x6 = p6)
+  v <- colnames(ref)
+  psi <- diag(e$psi)[v]
+  var_e <- cbind(psi[1], psi[2] + no4 * b["x5", "x4"]^2 * psi[1],
+                 psi[3] + no5 * b["x6", "x5"]^2 * psi[2] + no4 * psi[1] *
+                   (b["x6", "x4"] + no5 * b["x6", "x5"] * b["x5", "x4"])^2)
+  y <- as.matrix(dat[v])
+  check(lavPredict(fit, type = "yhat")[, v], ref, 1e-08)
+  check(lavPredict(fit, type = "yhat", eta = cbind(s))[, v], ref, 1e-08)
+  check(lavPredict(fit, type = "resid")[, v], y - ref, 1e-08)
+  check(lavPredict(fit, type = "fy")[, v], dnorm(y, ref, sqrt(var_e)), 1e-08)
+  # mdist, for every missing data pattern: the predicted values and the
+  # residuals are a linear function of the observed values. The residuals: only
+  # the combinations that do not depend on the latent variable
+  y <- as.matrix(dat[1:6])
+  im <- fitted(fit)
+  cond_x <- fit@Model@conditional.x
+  sigma <- if (cond_x) im$res.cov else im$cov
+  sigma <- unclass(sigma)[colnames(y), colnames(y)]
+  l <- c(e$lambda[1:3, "f"], b["x4", "f"], 0, 0)
+  l[5] <- b["x5", "f"] + b["x5", "x4"] * l[4]
+  l[6] <- b["x6", "x5"] * l[5] + b["x6", "x4"] * l[4]
+  l_x <- c(0, 0, 0, b["x4", "ageyr"], 0, 0)
+  l_x[5] <- b["x5", "x4"] * l_x[4]
+  l_x[6] <- b["x6", "ageyr"] + b["x6", "x5"] * l_x[5] + b["x6", "x4"] * l_x[4]
+  sigma <- sigma - (if (cond_x) 0 else tcrossprod(l_x) * var(dat$ageyr) *
+                      300 / 301)
+  mu <- outer(dat$ageyr - mean(dat$ageyr), l_x) +
+    rep(unlist(lapply(1:6, function(j) {
+      if (j < 4) e$nu[j, 1] else NA
+    })), each = 301)
+  m4 <- e$alpha["x4", 1] + b["x4", "ageyr"] * mean(dat$ageyr)
+  m5 <- e$alpha["x5", 1] + b["x5", "x4"] * m4
+  mu[, 4] <- m4 + (dat$ageyr - mean(dat$ageyr)) * l_x[4]
+  mu[, 5] <- m5 + (dat$ageyr - mean(dat$ageyr)) * l_x[5]
+  mu[, 6] <- e$alpha["x6", 1] + b["x6", "ageyr"] * mean(dat$ageyr) +
+    b["x6", "x5"] * m5 + b["x6", "x4"] * m4 +
+    (dat$ageyr - mean(dat$ageyr)) * l_x[6]
+  ref <- vapply(1:301, function(i) {
+    o <- which(!is.na(y[i, ]))
+    basis <- qr.Q(qr(l[o]), complete = TRUE)[, -1, drop = FALSE]
+    r <- drop((y[i, o] - mu[i, o]) %*% basis)
+    sum(r * solve(t(basis) %*% sigma[o, o] %*% basis, r))
+  }, 0)
+  check(d2(fit, type = "resid"), ref, 1e-05)
+}
+check(d2(fits[[1]], type = "yhat"), d2(fits[[2]], type = "yhat"), 1e-03)
+# a covariate is missing, but the value of the variable that depends on it is
+# known
+fit <- sem_fast("f =~ x1 + x2 + x3 \n x4 ~ ageyr + f \n x5 ~ x4 + f", HS,
+                missing = "ml.x")
+new <- HS[1:5, ]
+new$ageyr[2:3] <- NA
+new$x4[3] <- NA
+yhat <- lavPredict(fit, type = "yhat", newdata = new)
+est <- lavInspect(fit, "est")
+ref <- est$alpha["x5", 1] + est$beta["x5", "x4"] * new$x4 +
+  est$beta["x5", "f"] * lavPredict(fit, newdata = new)[, "f"]
+stopifnot(is.na(yhat[2:3, "x4"]), is.na(ref[3]))
+check(yhat[, "x5"], ref, 1e-08)
 
 ## 21. ML scores (numeric data): all the indicators of a factor are missing ---
 
@@ -2225,14 +2318,17 @@ check(attr(lavPredict(fit, type = "resid", mdist = TRUE), "mdist")[[1]],
 ## 50. mdist, type = "yhat": no latent variables ------------------------------
 
 # the predicted values are the observed values of the variables in the
-# regressions (conditional.x = TRUE: their expected values given the covariates)
+# regressions (conditional.x = TRUE: their expected values given the observed
+# values of their predictors)
 fit <- sem_fast("x4 ~ x3 \n x3 ~ x1 \n x5 ~~ x6", HS)
 v <- c("x4", "x3", "x1")
 ref <- mahalanobis(HS[v], colMeans(HS[v]), lavInspect(fit, "cov.ov")[v, v])
 check(d2(fit, type = "yhat"), ref, 1e-06)
 check(d2(fit, type = "yhat", method = "ML"), ref, 1e-06)
 fit <- sem_fast("x4 ~ x3 \n x3 ~ x1", HS, conditional.x = TRUE)
-check(d2(fit, type = "yhat"), scale(HS$x1)^2 * 301 / 300, 1e-06)
+v2 <- c("x3", "x1")
+check(d2(fit, type = "yhat"),
+      mahalanobis(HS[v2], colMeans(HS[v2]), cov(HS[v2]) * 300 / 301), 1e-06)
 dat <- HS
 dat$x4[1:9] <- NA
 fit <- sem_fast("x4 ~ x3 \n x3 ~ x1", dat, missing = "ml", group = "school",
@@ -2392,7 +2488,7 @@ s <- lavPredict(fit)[, 1]
 yhat7 <- est$alpha["x7", 1] + est$beta["x7", "f"] * s +
   est$beta["x7", "x4"] * HS$x4
 yhat <- cbind(x1 = est$nu["x1", 1] + s, x4 = HS$x4, x7 = yhat7,
-              x8 = est$alpha["x8", 1] + est$beta["x8", "x7"] * yhat7)
+              x8 = est$alpha["x8", 1] + est$beta["x8", "x7"] * HS$x7)
 v <- colnames(yhat)
 check(lavPredict(fit, type = "yhat")[, v], yhat, 1e-08)
 check(lavPredict(fit, type = "resid")[, v], as.matrix(HS[v]) - yhat, 1e-08)
@@ -2592,13 +2688,33 @@ check(fitMeasures(fits[[2]], "chisq.scaling.factor"),
 ## 61. two levels, conditional.x = TRUE: endogenous at one level only ---------
 
 m <- model("x \n x ~ z", "w + x")
-stopifnot(grepl("exogenous at one level, but endogenous at another",
-                message_of(fit_2l(m, TRUE))))
-fits <- list(fit_2l(m, FALSE, fixed.x = FALSE, test = "none"),
-             fit_2l(paste(m, "x ~ w"), TRUE, test = "none"))
+fits <- list(fit_2l(m, FALSE, fixed.x = FALSE),
+             fit_2l(paste(m, "x ~ w"), TRUE), fit_2l(m, TRUE),
+             fit_2l(m, FALSE))
 par <- c("fw~x", "x~z", "fb~w.l2", "fb~x.l2")
-check(coef(fits[[2]])[par], coef(fits[[1]])[par], 1e-03)
-check(se_of(fits[[2]])[par], se_of(fits[[1]])[par], 1e-03)
+for (i in 2:4) {
+  check(coef(fits[[i]])[par], coef(fits[[1]])[par], 1e-03)
+  check(se_of(fits[[i]])[par], se_of(fits[[1]])[par], 1e-03)
+  check(fitMeasures(fits[[i]], "chisq"), fitMeasures(fits[[1]], "chisq"),
+        1e-02)
+}
+# dependent at the between level only: x is not fixed at the within level
+# either, because its within-level variance is not a sample statistic of the
+# model
+m <- model("x + z", "w + x \n x ~ w")
+fits <- list(fit_2l(m, FALSE, fixed.x = FALSE), fit_2l(m, FALSE),
+             fit_2l(m, TRUE))
+par <- c("fw~x", "fw~z", "fb~w.l2", "fb~x.l2", "x~w.l2", "x~~x.l2")
+for (i in 2:3) {
+  check(coef(fits[[i]])[par], coef(fits[[1]])[par], 1e-03)
+  check(se_of(fits[[i]])[par], se_of(fits[[1]])[par], 1e-03)
+  check(fitMeasures(fits[[i]], "chisq"), fitMeasures(fits[[1]], "chisq"),
+        1e-02)
+}
+check(coef(fits[[2]])["x~~x"], coef(fits[[1]])["x~~x"], 1e-03)
+# (conditional.x = TRUE: the regression on z, and the residual variance)
+v_x <- lavInspect(fits[[1]], "est")[[1]]$psi[c("x", "z"), c("x", "z")]
+check(coef(fits[[3]])["x~~x"], v_x[1, 1] - v_x[1, 2]^2 / v_x[2, 2], 1e-03)
 
 ## 62. two levels, conditional.x = TRUE: the order of the covariates ----------
 
@@ -2629,7 +2745,8 @@ models <- list(
   "f1 =~ x1 + x2 + x3 \n f2 =~ x4 + x5 + x6 \n f3 =~ x7 + x8 + x9
    g =~ f1 + f2 + f3 \n g ~ ageyr \n f1 ~ sex",
   "f1 =~ x1 + x2 + x3 \n f2 =~ x4 + x5 + x6 \n f1 + f2 ~ ageyr + sex
-   x7 ~ f1 + sex"
+   x7 ~ f1 + sex",
+  "f =~ x1 + x2 + x3 \n x4 ~ f + ageyr \n x5 ~ x4 + f"
 )
 for (m in models) {
   fits <- lapply(c(FALSE, TRUE), function(cond_x) {
@@ -2659,7 +2776,7 @@ for (method in c("EBM", "ML")) {
         ref, 1e-06)
 }
 # the expected residuals: numeric data, so these are the residuals
-for (m in models[c(1, 2, 4)]) {
+for (m in models[c(1, 2, 4, 5)]) {
   fit <- sem_fast(m, HS, meanstructure = TRUE)
   for (method in c("EBM", "ML")) {
     out <- mdist_cat(lavobject = fit, type = "resid", method = method)[[1]]
@@ -3147,3 +3264,58 @@ for (level in 1:2) {
     check(abs(diff(sqrt(d2))) * sqrt(v_s), abs(a[1]), 1e-08)
   }
 }
+
+## 70. assemble = TRUE: groups that were not selected, deleted cases ----------
+
+# one row per row of the data: the scores (or predictions) are those of the
+# separate analyses of the groups, in the rows of the cases of the group; the
+# rows of the other groups and of the deleted cases are NA
+local({
+  d <- HolzingerSwineford1939
+  d$g <- rep(c("a", "b", "c"), length.out = nrow(d))
+  d$z <- d$ageyr
+  d$z[20:31] <- NA
+  d$x1[1:9] <- NA
+  # (the last rows belong to a group that is not selected)
+  d <- rbind(d[d$g != "b", ], d[d$g == "b", ])
+  fit_group <- function(k, ...) {
+    suppressWarnings(sem("f =~ x1 + x2 + x3 \n f ~ z", d[d$g %in% k, ], ...))
+  }
+  y <- c("x1", "x2")
+  for (labels in list(c("a", "c"), c("c", "a"), c("b", "c"),
+                      c("c", "a", "b"))) {
+    for (missing in c("listwise", "ml")) {
+      used <- d$g %in% labels & !is.na(d$z) &
+        (missing == "ml" | !is.na(d$x1))
+      scores <- rep(NA_real_, nrow(d))
+      pred <- matrix(NA_real_, nrow(d), 2)
+      for (k in labels) {
+        one <- fit_group(k, missing = missing, meanstructure = TRUE)
+        scores[used & d$g == k] <- lavPredict(one)
+        if (missing == "listwise") {
+          pred[used & d$g == k, ] <-
+            lavPredictY(one, ynames = y, xnames = c("x3", "z"))
+        }
+      }
+      fit <- suppressWarnings(sem("f =~ x1 + x2 + x3 \n f ~ z", d,
+                                  group = "g", group.label = labels,
+                                  missing = missing))
+      out <- lavPredict(fit, assemble = TRUE)
+      check(out$f, scores, 1e-04)
+      stopifnot(identical(out$g, ifelse(used, d$g, NA)))
+      if (missing == "listwise") {
+        out <- lavPredictY(fit, ynames = y, xnames = c("x3", "z"))
+        check(as.matrix(out[y]), pred, 1e-04)
+        # newdata: the rows of newdata, with all the labels
+        rows <- which(used | !d$g %in% labels)
+        rows <- rows[order(d$x5[rows])]
+        out <- lavPredict(fit, newdata = d[rows, ], assemble = TRUE)
+        check(out$f, scores[rows], 1e-04)
+        stopifnot(identical(out$g, d$g[rows]))
+        out <- lavPredictY(fit, newdata = d[rows, ], ynames = y,
+                           xnames = c("x3", "z"))
+        check(as.matrix(out[y]), pred[rows, ], 1e-04)
+      }
+    }
+  }
+})

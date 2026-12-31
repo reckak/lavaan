@@ -106,6 +106,7 @@ lavTestWald <- function(object, constraints = NULL, verbose = FALSE) { # nolint
     add_class = FALSE,
     remove_duplicated = FALSE
   )
+  lav_inspect_vcov_check(object, vcov_1) # se = "none"
 
   # the constraint jacobian is in the compact (nx.free) space; when
   # ceq.simple.only, vcov_1 is in the larger 'unco' space, so reduce it

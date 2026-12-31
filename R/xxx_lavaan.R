@@ -76,13 +76,6 @@ lavaan <- function(
   cluster <- lavmc$cluster
   rm(mc)
 
-  # store current random seed (if any)
-  if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
-    temp_seed <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
-  } else {
-    temp_seed <- NULL
-  }
-
   # ------------- handling of warn/debug/verbose switches ----------
   if (!is.null(dotdotdot$debug)) {
     current_debug <- lav_debug()
@@ -128,6 +121,18 @@ lavaan <- function(
   nacov <- temp$nacov
   wls_v <- temp$wls_v
   ov_order <- temp$ov_order
+
+  # store current random seed (if any); not earlier: the arguments are only
+  # evaluated above, and they may need random numbers themselves, for example
+  # data = d[sample(nrow(d), replace = TRUE), ]. If these were 'given back',
+  # every call would use the same sample
+  force(model)
+  force(constraints)
+  if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
+    temp_seed <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+  } else {
+    temp_seed <- NULL
+  }
 
   timing <- lav_add_timing(timing, "init")
 
@@ -287,6 +292,7 @@ lavaan <- function(
   )
   flat_model <- temp$flat_model
   ov_names_l <- temp$ov_names_l
+  ov_names_l_condx <- temp$ov_names_l_condx
 
   # ------------ ov.names 6 ------ sanity check ordered --------------
   ordered_orig <- ordered
@@ -314,7 +320,10 @@ lavaan <- function(
       if (!is.null(dotdotdot$missing)) dotdotdot$missing else "")
     user_estimator <- toupper(
       if (!is.null(dotdotdot$estimator)) dotdotdot$estimator else "ML")
-    is_fiml <- user_missing %in% c("ml", "fiml", "direct", "direct.ml")
+    # (the '.x' versions are the same estimator once the covariates are
+    # random, which is the case here: we set fixed.x = FALSE below)
+    is_fiml <- user_missing %in% c("ml", "fiml", "direct", "direct.ml",
+                                   "ml.x", "fiml.x", "direct.x")
     is_ml_estimator <- user_estimator %in%
       c("", "DEFAULT", "ML", "MLR", "MLM", "MLMV", "MLMVS", "MLF")
     if (is_fiml && is_ml_estimator) {
@@ -322,10 +331,47 @@ lavaan <- function(
       aux_names <- lav_aux_clean_names(
         aux = aux, data = data, ov_names = ov_names, ordered = ordered
       )
+      if (length(aux_names) > 0L && isTRUE(dotdotdot$conditional.x)) {
+        # the saturated correlates need random covariates (fixed.x = FALSE)
+        lav_msg_stop(gettext(
+          "auxiliary (aux) variables with missing = \"ml\" are not available
+           if conditional_x = TRUE."))
+      }
       if (length(aux_names) > 0L) {
         aux_satcor <- TRUE
         # add the saturated-correlates block to the (flat) model
-        flat_model <- lav_aux_satcor_flat(flat_model, aux_names, ov_names)
+        # (two-level: an auxiliary variable that does not vary within the
+        # clusters is a between-level variable)
+        aux_between <- character(0L)
+        if (length(ov_names_l) > 0L && is.data.frame(data) &&
+          is.character(cluster) && all(cluster %in% names(data))) {
+          cluster_id <- interaction(data[cluster], drop = TRUE)
+          for (a in aux_names) {
+            within_var <- tapply(data[[a]], cluster_id, function(x) {
+              x <- x[!is.na(x)]
+              if (length(x) > 1L) max(x) - min(x) else 0
+            })
+            if (all(within_var == 0)) {
+              aux_between <- c(aux_between, a)
+            }
+          }
+        }
+        flat_model <- lav_aux_satcor_flat(flat_model, aux_names, ov_names,
+          ov_names_l = ov_names_l, aux_between = aux_between
+        )
+        # the observed variables per level
+        if (length(ov_names_l) > 0L) {
+          ov_names_l <- lapply(ov_names_l, function(x) {
+            nl <- length(x)
+            lapply(seq_len(nl), function(l) {
+              if (l == nl) {
+                unique(c(x[[l]], aux_names))
+              } else {
+                unique(c(x[[l]], setdiff(aux_names, aux_between)))
+              }
+            })
+          })
+        }
         # add the auxiliary variables to the observed variable names, so they
         # are read from the data and enter the FIML likelihood (endogenous)
         if (is.list(ov_names)) {
@@ -496,6 +542,7 @@ lavaan <- function(
     cluster          = cluster,
     ov_names_x       = ov_names_x,
     ov_names_l       = ov_names_l,
+    ov_names_l_condx = ov_names_l_condx,
     ov_names_aux     = ov_names_aux,
     ov_names_dv      = dv_data_names_all,
     ordered          = ordered,

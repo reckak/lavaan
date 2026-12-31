@@ -553,18 +553,19 @@ lav_object_summary <- function(object, header = TRUE,
     res$residuals <- res_list
 
     # for local sam objects, lavResiduals() delegated to the structural part
-    res_pt <- object@ParTable
+    res_object <- object
     if (lav_sam_local_flag(object)) {
-      res_pt <- lav_sam_struc_object(object)@ParTable
+      res_object <- lav_sam_struc_object(object)
     }
 
     # pre-build the text representation used by lav_summary_print()
     res_text <- lav_residuals_list_to_text(
       res_list, type = res_args$type,
-      nblocks = lav_pt_nblocks(res_pt), drop_single = TRUE,
+      nblocks = lav_pt_nblocks(res_object@ParTable), drop_single = TRUE,
       n_largest = res_args$n.largest, show_se = isTRUE(res_args$se),
       show_z = isTRUE(res_args$zstat), ci_level = res_args$usrmr.ci.level,
-      combine = isTRUE(res_args$combine), do_summary = TRUE, do_largest = TRUE
+      combine = isTRUE(res_args$combine), do_summary = TRUE, do_largest = TRUE,
+      units_list = lav_residuals_units_type(res_object, type = res_args$type)
     )
     attr(res$residuals, "text") <- res_text
 

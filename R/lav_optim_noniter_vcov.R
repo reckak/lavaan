@@ -1737,6 +1737,9 @@ lav_noniter_vcov <- function(lavmodel = NULL, lavsamplestats = NULL,
         gg <- lav_mvn_mi_h1_omega_sw(
           y = lavdata@X[[b]], mp = lavdata@Mp[[b]],
           wt = lavdata@weights[[b]],
+          cluster_idx = if (length(lavdata@cluster) > 0L) {
+            lavdata@Lp[[b]]$cluster.idx[[2]]
+          },
           yp = lavsamplestats@missing[[b]],
           mu = mu_b, sigma_1 = sig_b,
           x_idx = integer(0L), information = "observed"
@@ -1759,6 +1762,9 @@ lav_noniter_vcov <- function(lavmodel = NULL, lavsamplestats = NULL,
         m_y = lavdata@X[[b]],
         meanstructure = lavmodel@meanstructure,
         wt = lavdata@weights[[b]],
+        cluster_idx = if (length(lavdata@cluster) > 0L) {
+          lavdata@Lp[[b]]$cluster.idx[[2]]
+        },
         sampling_weights_type = swt_type
       )
       vcov <- vcov + (jac_b %*% gg %*% t(jac_b)) / lavsamplestats@nobs[[b]]

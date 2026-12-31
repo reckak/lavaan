@@ -185,8 +185,9 @@ lav_test_scaled_label <- function(test = "satorra.bentler",
 # all the other cases, nothing changes
 lav_test_ug_units <- function(m_gamma = NULL, lavsamplestats = NULL,
                               lavdata = NULL, lavmodel = NULL) {
-  nobs <- unlist(lavsamplestats@nobs)
-  ntotal <- lavsamplestats@ntotal
+  # (wishart likelihood, least-squares estimators: n_g - 1)
+  nobs <- lav_samp_group_nobs(lavsamplestats)
+  ntotal <- sum(nobs)
   if (lavdata@nlevels > 1L &&
       !lavmodel@estimator %in% c("WLS", "DWLS", "ULS")) {
     nclusters <- vapply(lavdata@Lp, function(lp) {

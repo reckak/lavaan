@@ -51,9 +51,8 @@ lavTestNET <- function(object, ..., crit = 1e-7, npoints = 1L,          # nolint
   if (!is.null(model_names)) {
     names(mods) <- model_names
   } else {
-    names(mods) <- sapply(
-      as.list(mcall)[which(c(FALSE, TRUE, modp))],
-      function(x) deparse(x)
+    names(mods) <- lav_test_lrt_model_names(
+      as.list(mcall)[which(c(FALSE, TRUE, modp))]
     )
   }
   names(mods) <- make.unique(names(mods))

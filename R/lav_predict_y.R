@@ -259,32 +259,9 @@ lav_predict_y_assemble <- function(out, ynames, lavdata,
     if (!is.null(newdata)) {
       lavdata <- new_data
     }
-    data_1 <- matrix(as.numeric(NA),
-      nrow = sum(unlist(lavdata@norig)),
-      ncol = ncol(out[[1L]])
-    ) # assume == per g
-    colnames(data_1) <- colnames(out[[1L]])
-    for (g in seq_len(lavdata@ngroups)) {
-      data_1[lavdata@case.idx[[g]], ] <- out[[g]]
-    }
-    data_1 <- as.data.frame(data_1, stringsAsFactors = FALSE)
-
-    if (!is.null(newdata)) {
-      data_1[, lavdata@group] <- newdata[, lavdata@group]
-    } else {
-      # add group
-      data_1[, lavdata@group] <- rep(as.character(NA), nrow(data_1))
-      if (lavdata@missing == "listwise") {
-        # we will lose the group label of omitted variables!
-        data_1[unlist(lavdata@case.idx), lavdata@group] <-
-          rep(lavdata@group.label, unlist(lavdata@nobs))
-      } else {
-        data_1[unlist(lavdata@case.idx), lavdata@group] <-
-          rep(lavdata@group.label, unlist(lavdata@norig))
-      }
-    }
-
-    res <- data_1
+    res <- lav_predict_assemble(
+      out = out, lavdata = lavdata, newdata = newdata
+    )
   }
 
   res

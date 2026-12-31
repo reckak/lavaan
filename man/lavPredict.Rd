@@ -39,9 +39,10 @@ values minus the predicted values of the indicators) are computed. If
 indicator, given the user-specified values for the latent variables provided
 by the \code{eta} argument. The predicted value of an observed dependent
 variable (for example \code{y} in \code{y ~ f + x}) is its expected value
-given the latent variables and the exogenous covariates; if it depends on
-another observed dependent variable, the predicted value of the latter is used
-(and for \code{type = "fy"}, the variance includes its residual variance).
+given the latent variables and the observed values of its other predictors. If
+a predictor is ordered, or if the value of a predictor that is a dependent
+variable itself is missing, the predicted value of this predictor is used (and
+for \code{type = "fy"}, the variance includes its residual variance).
 The predicted value of an indicator of a composite (\code{<~}) is its expected
 value given the score of the composite: the mean of the indicator, plus the
 slope of its regression on the composite times the (centered) score. For
@@ -293,11 +294,13 @@ the original data (or the data provided
 in the newdata argument) is appended to the factor scores.}
 \item{assemble}{Logical. If TRUE,
 the separate groups are reassembled into a single data.frame
-with a group column, having the same dimensions as the original (or
-newdata) dataset. For two-level models and \code{level = 2}, the result is a
-single data.frame (also if there is only one group) with one row per cluster, in
-the order of the groups and the clusters (within each group, the order in which
-the clusters appear in the data); the last columns are the group variable (if
+with a group column, having the same number of rows as the original
+(or newdata) dataset; the rows of deleted cases, and of groups that were not
+selected (\code{group.label}), are \code{NA}. For two-level models and
+\code{level = 2}, the result is a single data.frame (also if there is
+only one group) with one row per cluster, in the order of the groups
+and the clusters (within each group, the order in which the clusters appear in
+the data); the last columns are the group variable (if
 there are multiple groups) and the cluster variable.}
 \item{level}{Integer. Only used in a multilevel SEM.
 If \code{level = 1}, only factor scores for latent variable

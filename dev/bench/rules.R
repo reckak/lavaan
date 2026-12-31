@@ -259,7 +259,8 @@ rule_scores <- function(model, data, ...) {
 # integer weights are the same as replicated rows (not for the standard errors
 # and weight matrices of the WLS family: there they are sampling weights)
 rule_weights <- function(model, ..., test = FALSE, tolerance = 1e-4) {
-  standard <- if (test) list(se = "standard")
+  # (with weights, a mean structure is the default)
+  standard <- c(list(meanstructure = TRUE), if (test) list(se = "standard"))
   fit <- function(data, ...) {
     do.call(quiet_fit, c(list(model, bench_data(data), ...), standard))
   }
@@ -360,8 +361,9 @@ all_tests <- function(fit) {
 rule_frequency <- function(model, ..., errors = TRUE, tolerance = 1e-3) {
   a <- quiet_fit(model, bench_data("one"), sampling.weights = "k",
                  sampling.weights.normalization = "none",
-                 sampling.weights.type = "frequency", ...)
-  b <- quiet_fit(model, bench_data("one_replicated"), ...)
+                 sampling.weights.type = "frequency", meanstructure = TRUE, ...)
+  b <- quiet_fit(model, bench_data("one_replicated"), meanstructure = TRUE,
+                 ...)
   out <- list(
     estimates = check(apart(estimates(a), estimates(b)), tolerance),
     tests = check(apart(all_tests(a), all_tests(b)), tolerance))
@@ -471,8 +473,8 @@ rule_condx <- function(model, data, ...) {
   out
 }
 
-# the units of the variables do not change the fit, nor the standardized
-# solution
+# the units of the variables do not change the fit, the standardized solution,
+# nor the z values of the residuals and the correlation residuals
 rule_units <- function(model, data, factors, ...) {
   d <- e <- bench_data(data)
   for (v in names(factors)) e[[v]] <- d[[v]] * factors[[v]]
@@ -483,11 +485,48 @@ rule_units <- function(model, data, factors, ...) {
     s <- s[s$op != "~1", ]
     stats::setNames(s$est.std, parameter_names(s))
   }
+  # (with many observations, a z value depends on small differences of the
+  # estimates)
+  residuals <- function(f) {
+    out <- lapply(c("raw", "cor.bentler"), function(type) {
+      r <- lavResiduals(f, type = type, summary = FALSE)
+      if (!is.null(r$type)) r <- list(r)
+      lapply(r, function(x) x[grepl("[.]z$", names(x))])
+    })
+    out <- unlist(out)
+    replace(out, is.na(out), 0)
+  }
   list(`chi-square` = check(apart(chisq(a), chisq(b)), 1e-3),
-       standardized = check(apart(std(a), std(b)), 1e-3))
+       standardized = check(apart(std(a), std(b)), 1e-3),
+       residuals = check(apart(residuals(a), residuals(b)), 0.05))
 }
 
 # the order of the rows and of the columns changes nothing
+# likelihood = "wishart" (S has the divisor n - 1) is the normal likelihood
+# (divisor n) for data where the deviations from the mean are multiplied by
+# sqrt(n / (n - 1)); the test statistic and the information have the factor
+# n - 1, not n
+rule_wishart <- function(model, data, ...) {
+  d <- e <- bench_data(data)
+  n <- nrow(d)
+  num <- vapply(d, function(x) is.numeric(x) && length(unique(x)) > 5, NA)
+  num[c("k", "w", "g")] <- FALSE
+  for (v in names(d)[num[names(d)]]) {
+    e[[v]] <- mean(d[[v]]) + (d[[v]] - mean(d[[v]])) * sqrt(n / (n - 1))
+  }
+  a <- quiet_fit(model, d, likelihood = "wishart", meanstructure = TRUE, ...)
+  b <- quiet_fit(model, e, meanstructure = TRUE, ...)
+  scaling <- function(f) {
+    out <- unlist(lapply(lavInspect(f, "test"), "[[", "scaling.factor"))
+    c(one = 1, out)
+  }
+  list(estimates = check(apart(estimates(a), estimates(b)), 1e-3),
+       `standard errors` = check(apart(estimates(a, "se") * sqrt((n - 1) / n),
+                                       estimates(b, "se")), 1e-3),
+       `chi-square` = check(apart(chisq(a) * c(n / (n - 1), 1), chisq(b)),
+                            1e-3),
+       `scaling factor` = check(apart(scaling(a), scaling(b)), 1e-3))
+}
 rule_order <- function(model, data, ...) {
   d <- bench_data(data)
   set.seed(1)
@@ -503,6 +542,11 @@ rule_order <- function(model, data, ...) {
 
 # without equal parameters, several groups are the same as separate models
 # (model: one for both groups, or one for each group)
+# groups with a different size (300 and 30)
+data_one_unequal <- function(seed = 1) {
+  d <- data_one(seed, n = 600)
+  d[d$g == "b" | cumsum(d$g == "a") <= 30, ]
+}
 rule_groups <- function(model, data, labels = c("b", "a"), ...) {
   d <- bench_data(data)
   joint <- if (length(model) > 1 || grepl("level:", model)) {
@@ -954,6 +998,22 @@ rule_update <- function(model, data, add) {
                          chisq(cfa(paste(model, "\n", add), d))), 1e-3))
 }
 
+# data that are drawn in the call: every call has a new sample, the same as if
+# it was drawn before the call
+rule_random_data <- function(model, data) {
+  d <- bench_data(data)
+  draw <- function() d[sample(nrow(d), replace = TRUE), ]
+  fit <- function(data) coef(cfa(model, data = data, se = "none"))
+  set.seed(1)
+  inside <- c(replicate(2, fit(draw())))
+  set.seed(1)
+  before <- c(replicate(2, {
+    x <- draw()
+    fit(x)
+  }))
+  list(estimates = check(apart(inside, before), 1e-4))
+}
+
 # cases with a sampling weight of zero (all the cases without y1, so that whole
 # missing patterns have no weight) are ignored: as after deleting them
 rule_zero_weights <- function(model, data, ..., tolerance = 1e-4) {
@@ -982,7 +1042,7 @@ rule_clusters <- function(model, data, ..., tolerance = 1e-3) {
   b <- quiet_fit(model, d[rep(d$row, each = 2), ], cluster = "row", ...)
   n <- nrow(d)
   factor <- sqrt(n / (n - 1))
-  if (a@Model@estimator != "ML") {
+  if (a@Model@estimator %in% c("GLS", "WLS", "ULS")) {
     factor <- factor * sqrt(2 * (n - 1) / (2 * n - 1))
   }
   residual_se <- function(fit) {
@@ -994,7 +1054,8 @@ rule_clusters <- function(model, data, ..., tolerance = 1e-3) {
     `standard errors` = check(apart(estimates(a, "se") * factor,
                                     estimates(b, "se")), tolerance))
   # (not available for estimator ML and missing = "robust.two.stage")
-  if (lavInspect(a, "options")$se != "robust.two.stage") {
+  if (lavInspect(a, "options")$se != "robust.two.stage" &&
+      a@Model@estimator %in% c("ML", "GLS", "WLS", "ULS")) {
     out$residuals <- check(max(abs(residual_se(b) - residual_se(a))), 0.01)
   }
   out
@@ -1002,7 +1063,8 @@ rule_clusters <- function(model, data, ..., tolerance = 1e-3) {
 
 # lavScores(): the columns add up to zero, also for some of the groups; the
 # rows are the cases of these groups, and those of a separate model
-rule_casewise <- function(model, data, ..., group = NULL, labels = NULL) {
+rule_casewise <- function(model, data, ..., group = NULL, labels = NULL,
+                          sandwich = FALSE) {
   d <- bench_data(data)
   fit <- quiet_fit(model, d, group = group, group.label = labels, ...)
   scores <- lavScores(fit, remove_empty_cases = FALSE)
@@ -1019,7 +1081,33 @@ rule_casewise <- function(model, data, ..., group = NULL, labels = NULL) {
     out$`separate model` <- check(c(anyNA(own) - anyNA(single),
                                      (own - single)[!is.na(single)]), 1e-3)
   }
+  # the scores are the meat of the robust standard errors
+  if (sandwich) {
+    scores <- lavScores(fit, ignore_constraints = TRUE)
+    influence <- scores %*% lavInspect(fit, "inverted.information")
+    out$`standard errors` <- check(
+      sqrt(colSums(influence^2) / diag(vcov(fit))) / nrow(scores) - 1, 0.01)
+  }
   out
+}
+
+# the test statistics do not depend on se =
+rule_se_none <- function(model, data, ...) {
+  d <- bench_data(data)
+  a <- quiet_fit(model, d, ...)
+  b <- quiet_fit(model, d, se = "none", ...)
+  list(tests = check(apart(all_tests(a), all_tests(b)), 1e-6))
+}
+
+# ceq.simple = TRUE: the same as with explicit equality constraints
+rule_ceq_simple <- function(model, data, ...) {
+  d <- bench_data(data)
+  a <- quiet_fit(model, d, ...)
+  b <- quiet_fit(model, d, ceq.simple = TRUE, ...)
+  list(estimates = check(apart(estimates(a), estimates(b)), 1e-3),
+       `standard errors` = check(apart(estimates(a, "se"),
+                                       estimates(b, "se")), 1e-3),
+       tests = check(apart(all_tests(a), all_tests(b)), 0.01))
 }
 
 # std.ov = TRUE: the same as standardizing the items (not the covariates)
@@ -1171,13 +1259,32 @@ rule_cases <- function() {
     add(paste0("clusters.two.stage.", e), FALSE, "rule_clusters", f4,
         "one_missing", missing = "robust.two.stage", estimator = e)
   }
+  for (e in c("IV", "MGM")) {
+    add(paste0("clusters.two.stage.", e), FALSE, "rule_clusters", f4,
+        "one_missing", missing = "robust.two.stage", estimator = e,
+        meanstructure = TRUE)
+    add(paste0("clusters.", e), FALSE, "rule_clusters", f4, "one",
+        estimator = e, se = "robust", meanstructure = TRUE, tolerance = 0.01)
+  }
+  # the tests without standard errors
+  add("se.none.MLR", TRUE, "rule_se_none", f4, "one", estimator = "MLR")
+  add("se.none.cluster", FALSE, "rule_se_none", f4, "one", cluster = "id",
+      test = "satorra.bentler")
+  add("se.none.weights", FALSE, "rule_se_none", f4, "one",
+      sampling.weights = "w")
+  add("se.none.FIML", FALSE, "rule_se_none", f4, "one_missing",
+      cluster = "id", missing = "ml")
+  # equality constraints
+  add("ceq.simple.PML", FALSE, "rule_ceq_simple", "f =~ u1 + a*u2 + a*u3 + u4",
+      "one", estimator = "PML", ordered = paste0("u", 1:4))
   # casewise scores
   add("casewise.FIML", FALSE, "rule_casewise", f4, "one_missing",
       missing = "ml", group = "g", labels = "b")
   add("casewise.ML", TRUE, "rule_casewise", f4, "one", group = "g",
       labels = c("b", "a"))
   add("casewise.WLS", FALSE, "rule_casewise", u[["cfa1"]], "one", group = "g",
-      labels = c("a", "b"), estimator = "WLS", ordered = paste0("u", 1:3))
+      labels = c("a", "b"), estimator = "WLS", ordered = paste0("u", 1:3),
+      sandwich = TRUE)
   # std.ov
   add("std.ov.ML", FALSE, "rule_std_ov", one[["mimic"]], "one",
       paste0("y", 1:9))
@@ -1209,12 +1316,30 @@ rule_cases <- function() {
         paste0(sub("y2 + y3", "y2 + a*y3", two[["two"]], fixed = TRUE),
                "\na == 0.9")), "two", cluster = "id", estimator = "MLR",
       lrt = exact)
+  to_y <- function(x) gsub("u([1-4])", "y\\1", x)
   u4 <- c("f =~ NA*u1 + a*u1 + a*u2 + u3 + u4\nf ~~ 1*f",
           "f =~ 1*u1 + 1*u2 + u3 + u4", "f =~ u4 + u3 + a*u2 + a*u1")
   u_names <- paste0("u", 1:4)
   larger <- c("f =~ u1 + u2 + u3 + u4", "f =~ NA*u1 + u2 + u3 + u4\nf ~~ 1*f",
               "f =~ u4 + u2 + u3 + u1",
               "f =~ NA*u1 + a*u1 + b*u2 + c*u3 + d*u4\na + b + c + d == 4")
+  # the test of Satorra and Bentler (2010), and another order of the variables
+  sb2010 <- list(method = "satorra.bentler.2010")
+  add("difference.sb2010", TRUE, "rule_difference", to_y(larger), to_y(u4),
+      "one", estimator = "MLM", lrt = sb2010)
+  add("difference.sb2010.groups", FALSE, "rule_difference", to_y(larger[1:3]),
+      to_y(u4[1]), "one", estimator = "MLM", group = "g", lrt = sb2010)
+  add("difference.sb2010.WLSM", FALSE, "rule_difference", larger, u4, "one",
+      estimator = "WLSM", ordered = u_names, lrt = sb2010)
+  add("difference.sb2010.FIML", FALSE, "rule_difference", to_y(larger),
+      to_y(u4), "one_missing", estimator = "MLR", missing = "ml",
+      information = "expected", lrt = sb2010)
+  add("difference.order", TRUE, "rule_difference", to_y(larger[c(1, 3)]),
+      to_y(u4), "one", estimator = "MLM",
+      lrt = list(method = "satorra.2000"))
+  add("difference.order.WLSMV", FALSE, "rule_difference", larger[c(1, 3)],
+      u4, "one", estimator = "WLSMV", ordered = u_names,
+      lrt = list(method = "satorra.2000"))
   pml <- function(id, quick, model, restricted, ...) {
     add(paste0("difference.PML", id), quick, "rule_difference", model,
         restricted, "one", estimator = "PML", ...)
@@ -1266,6 +1391,14 @@ rule_cases <- function() {
       estimator = "GLS")
   add("units.two", TRUE, "rule_units", two[["two_x"]], "two",
       list(y1 = 10, y3 = 0.2, z = 5, w = 0.5), cluster = "id")
+  # the Wishart likelihood
+  add("wishart.ML", FALSE, "rule_wishart", one[["mimic"]], "one")
+  add("wishart.MLM", FALSE, "rule_wishart", one[["mimic"]], "one",
+      estimator = "MLM")
+  add("wishart.MLR", TRUE, "rule_wishart", one[["mimic"]], "one",
+      estimator = "MLR")
+  add("wishart.condx", FALSE, "rule_wishart", one[["mimic"]], "one",
+      estimator = "MLR", conditional.x = TRUE)
   # order
   add("order.cfa3", TRUE, "rule_order", one[["direct"]], "one",
       estimator = "MLR")
@@ -1282,6 +1415,12 @@ rule_cases <- function() {
   add("groups.ML", TRUE, "rule_groups", one[["mimic"]], "one")
   add("groups.MLR", FALSE, "rule_groups", one[["mimic"]], "one", c("a", "b"),
       estimator = "MLR")
+  add("groups.wishart", TRUE, "rule_groups", one[["mimic"]], "one_unequal",
+      likelihood = "wishart")
+  add("groups.wishart.MLR", FALSE, "rule_groups", one[["mimic"]],
+      "one_unequal", likelihood = "wishart", estimator = "MLR")
+  add("groups.GLS", FALSE, "rule_groups", one[["cfa3"]], "one_unequal",
+      estimator = "GLS")
   add("groups.FIML", FALSE, "rule_groups", one[["mimic"]], "one_missing",
       missing = "ml")
   add("groups.condx", FALSE, "rule_groups", one[["mimic"]], "one",
@@ -1459,6 +1598,7 @@ rule_cases <- function() {
   add("names.groups", TRUE, "rule_group_names", one[["cfa3"]], "one",
       paste0("y", 1:9))
   add("update.model", TRUE, "rule_update", one[["cfa3"]], "one", "y1 ~~ y4")
+  add("random.data", TRUE, "rule_random_data", one[["cfa3"]], "one")
   # integration
   add("integration.MML", TRUE, "rule_integration")
   add("integration.EAP", TRUE, "rule_eap")

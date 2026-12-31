@@ -60,6 +60,22 @@ lav_sam_wls_delta <- function(wls_v_g, delta_g, cols = NULL) {
   }
 }
 
+# the denominator of the step 2 vcov: n, or N - G if the (single-level) model
+# is fitted with the wishart likelihood, or with a least-squares estimator (but
+# n for categorical data if mimic = "Mplus"); see also lav_model_vcov_n()
+lav_sam_step2_se_n <- function(fit = NULL, n = NULL) {
+  if (fit@Data@nlevels > 1L || lav_samp_mplus_cat(fit@SampleStats)) {
+    return(n)
+  }
+  estimator <- fit@Model@estimator
+  if (estimator %in% c("GLS", "WLS", "DWLS", "ULS", "DLS") ||
+      (estimator == "ML" &&
+       isTRUE(fit@Options$likelihood %in% c("wishart", "default")))) {
+    n <- fit@SampleStats@ntotal - fit@SampleStats@ngroups
+  }
+  n
+}
+
 # Case B local SEs: across-group (equality) constraints in the measurement
 # model couple vech(VETA_g) across groups, so the NACOV of the stacked
 # structural statistics (step1$Gamma.eta.full) has nonzero cross-group blocks
@@ -101,7 +117,11 @@ lav_sam_step2_se_local_caseB <- function(fit_pa, step1) {
 # structural parameters
 lav_sam_step2_bread <- function(fit_pa) {
   ngroups <- fit_pa@Data@ngroups
-  nobs_g  <- unlist(fit_pa@SampleStats@nobs)
+  # (wishart likelihood: n_g - 1 and N - G instead of n_g and N)
+  nobs_g  <- lav_samp_group_nobs(fit_pa@SampleStats)
+  ntotal  <- sum(nobs_g)
+
+  # structural model Delta, WLS.V (weight) and augmented E.inv
   tmp <- lav_model_nvcov_robust_sem(
     lavmodel = fit_pa@Model, lavsamplestats = fit_pa@SampleStats,
     lavcache = fit_pa@cache, lavdata = fit_pa@Data,
@@ -120,7 +140,7 @@ lav_sam_step2_bread <- function(fit_pa) {
     dn_list[[g]] <- rep.int(nobs_g[g], nrow(wd))
   }
   list(e_inv = e_inv, wd = do.call(rbind, wd_list), dn = unlist(dn_list),
-       ntotal = fit_pa@SampleStats@ntotal)
+       ntotal = ntotal)
 }
 
 # Casewise (huber.white) building blocks for the two-step sandwich
@@ -204,6 +224,16 @@ lav_sam_step2_se_hw_v <- function(joint = NULL, step1 = NULL,
   # center (see note above) and build the V pieces
   g2c <- t(t(g2) - colMeans(g2))
   h1c <- t(t(h_full) - colMeans(h_full))
+  # wishart likelihood, multiple groups: the scores (and the information)
+  # contain the group weights (n_g - 1)/(N - G); see lav_samp_group_w_ratio()
+  w_ratio <- lav_samp_group_w_ratio(joint@SampleStats)
+  if (!is.null(w_ratio)) {
+    for (g in seq_along(w_ratio)) {
+      wi <- joint@Data@case.idx[[g]]
+      g2c[wi, ] <- g2c[wi, ] / sqrt(w_ratio[g])
+      h1c[wi, ] <- h1c[wi, ] / sqrt(w_ratio[g])
+    }
+  }
   list(
     g2c = g2c, # the centered casewise rows (information.meat.hc)
     h1c = h1c, # idem, cols = FULL joint numbering
@@ -687,6 +717,9 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
   } else {
     n <- nobs(fit)
   }
+  # the denominator of the vcov: n, but N - G for the wishart likelihood and
+  # the least-squares estimators (as for the step 1 vcov, and the vcov of FIT.PA)
+  n_vcov <- lav_sam_step2_se_n(fit = fit, n = n)
 
   # total number of free parameters STRUC
   if (fit_pa@Model@ceq.simple.only) {
@@ -733,7 +766,7 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
 
   # se = "standard"
   if (lavoptions$se == "standard") {
-    vcov_1 <- 1 / n * i_22_inv
+    vcov_1 <- 1 / n_vcov * i_22_inv
     # (for the intercepts, see lav_sam_int_vcov())
     cov_21 <- -1 * i_22_inv %*% i_21 %*% sigma_11
     out$cov_21 <- cov_21[seq_len(n_step2_orig), , drop = FALSE]
@@ -940,14 +973,15 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
       v12 <- t(v21)
 
       a_inv <- -1 * i_22_inv
-      v2 <- 1 / n * (a_inv %*% v22 %*% a_inv)
-      v1 <- 1 / n * (a_inv %*%
+      v2 <- 1 / n_vcov * (a_inv %*% v22 %*% a_inv)
+      v1 <- 1 / n_vcov * (a_inv %*%
         (m_b %*% v12 + v21 %*% t(m_b) + m_b %*% v11 %*% t(m_b)) %*% a_inv)
-      cov_21 <- -1 / n * (a_inv %*% (v21 + m_b %*% v11))
-      cov_11 <- v11 / n
+      cov_21 <- -1 / n_vcov * (a_inv %*% (v21 + m_b %*% v11))
+      cov_11 <- v11 / n_vcov
       # information.meat.hc (new in 0.7-3): the casewise influence rows of
       # the stacked sandwich are IF_i = a_inv (g2_i + M_b h_i), and
-      # V2 + V1 = crossprod(IF) / n^2; HC2/HC3 leverage-adjust the columns
+      # V2 + V1 = crossprod(IF) / n^2 (or / (n * (N - G)) for the wishart
+      # likelihood); HC2/HC3 leverage-adjust the columns
       # of the structural regression coefficients (see lav_vcov_hc.R)
       hc <- lavoptions$information.meat.hc
       if (is.null(hc)) {
@@ -965,7 +999,7 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
           lavpartable = joint@ParTable, npar = ncol(if_rows),
           free_map = free_map, ntot = nrow(if_rows)
         )
-        hc_adj <- lav_hc_crossprod_diff(if_rows, w) / (n * n)
+        hc_adj <- lav_hc_crossprod_diff(if_rows, w) / (n * n_vcov)
         if (length(step2_free_idx) > n_step2_orig) {
           hc_adj <- hc_adj[seq_len(n_step2_orig), seq_len(n_step2_orig),
                            drop = FALSE]
@@ -975,7 +1009,7 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
           n = n, npar = lav_hc_npar_struc(fit_pa@ParTable)) - 1) * (v2 + v1)
       }
     } else if (!robust) {
-      v2 <- 1 / n * i_22_inv # not the same as FIT.PA@vcov$vcov!!
+      v2 <- 1 / n_vcov * i_22_inv # not the same as FIT.PA@vcov$vcov!!
       v1 <- i_22_inv %*% i_21 %*% sigma_11 %*% i_12 %*% i_22_inv
       cov_21 <- -1 * i_22_inv %*% i_21 %*% sigma_11
     } else {
@@ -1044,11 +1078,11 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
         gamma <- lavTech(joint, "gamma")
       }
       ngroups <- joint@Data@ngroups
-      ntot <- joint@SampleStats@ntotal
+      group_w <- lav_samp_group_w(joint@SampleStats)
       v11 <- matrix(0, nrow(p), nrow(p))
       v21 <- matrix(0, length(step2_free_idx), nrow(p))
       for (g in seq_len(ngroups)) {
-        fg <- joint@SampleStats@nobs[[g]] / ntot
+        fg <- group_w[g]
         gamma_g <- gamma[[g]]
         if (is.null(stat_offset)) {
           p_g <- p
@@ -1062,11 +1096,11 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
       v12 <- t(v21)
 
       a_inv <- -1 * i_22_inv
-      v2 <- 1 / n * (a_inv %*% v22 %*% a_inv)
-      v1 <- 1 / n * (a_inv %*%
+      v2 <- 1 / n_vcov * (a_inv %*% v22 %*% a_inv)
+      v1 <- 1 / n_vcov * (a_inv %*%
         (m_b %*% v12 + v21 %*% t(m_b) + m_b %*% v11 %*% t(m_b)) %*% a_inv)
-      cov_21 <- -1 / n * (a_inv %*% (v21 + m_b %*% v11))
-      cov_11 <- v11 / n
+      cov_21 <- -1 / n_vcov * (a_inv %*% (v21 + m_b %*% v11))
+      cov_11 <- v11 / n_vcov
     }
 
     # only keep the original step 2 parameters (see above)

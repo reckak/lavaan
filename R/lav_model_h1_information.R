@@ -806,6 +806,10 @@ lav_model_h1_info_firstorder <- function(lavobject = NULL,
           x_idx = lavsamplestats@x.idx[[g]]
         )
       } else {
+        # wishart likelihood: use the scale of the sample covariance matrix
+        y_g <- lav_samp_wishart_y(lavdata@X[[g]],
+          lavoptions = lavoptions, wt = wt
+        )
         if (lavmodel@conditional.x) {
           # mvreg
           if (lavmodel@meanstructure && structured) {
@@ -817,8 +821,10 @@ lav_model_h1_info_firstorder <- function(lavobject = NULL,
           }
 
           b1[[g]] <- lav_mvreg_info_firstorder(
-            y              = lavdata@X[[g]],
-            exo            = lavdata@eXo[[g]],
+            y              = y_g,
+            exo            = lav_samp_wishart_y(lavdata@eXo[[g]],
+                                                lavoptions = lavoptions,
+                                                wt = wt),
             wt             = wt,
             cluster_idx    = cluster_idx,
             res_int        = res_int,
@@ -842,7 +848,7 @@ lav_model_h1_info_firstorder <- function(lavobject = NULL,
 
           if (structured) {
             b1[[g]] <- lav_mvn_info_firstorder(
-              y = lavdata@X[[g]],
+              y = y_g,
               mu = mean_1, sigma_1 = lavimplied$cov[[g]],
               wt = wt,
               cluster_idx = cluster_idx,
@@ -852,7 +858,7 @@ lav_model_h1_info_firstorder <- function(lavobject = NULL,
             )
           } else {
             b1[[g]] <- lav_mvn_h1_info_firstorder(
-              y = lavdata@X[[g]],
+              y = y_g,
               sample_cov = lavsamplestats@cov[[g]],
               sample_cov_inv = lavsamplestats@icov[[g]],
               gamma_1 = lavsamplestats@NACOV[[g]],
@@ -917,7 +923,7 @@ lav_model_h1_info_firstorder_gamma <- function(lavmodel = NULL,
   gamma_group <- vector("list", length = lavdata@ngroups)
   for (g in seq_len(lavdata@ngroups)) {
     gamma_group[[g]] <- lav_mvn_h1_info_firstorder_gamma(
-      y = lavdata@X[[g]],
+      y = lav_samp_wishart_y(lavdata@X[[g]], lavoptions = lavoptions),
       x_idx = lavsamplestats@x.idx[[g]],
       cluster_idx = if (length(lavdata@cluster) > 0L) {
         lavdata@Lp[[g]]$cluster.idx[[2]]
@@ -961,6 +967,19 @@ lav_model_h1_acov <- function(lavobject = NULL,
     lavoptions$se <- se
   }
 
+  # two-stage estimation: the ACOV of the (EM) estimates of stage 1, as used
+  # for the standard errors
+  if (lavoptions$missing %in% c("two.stage", "robust.two.stage") &&
+      lavmodel@estimator == "ML") {
+    lavoptions$se <- lavoptions$missing
+    nvar_cov <- lav_model_nvcov_two_stage(
+      lavmodel = lavmodel, lavsamplestats = lavsamplestats,
+      lavoptions = lavoptions, lavimplied = lavimplied, lavh1 = lavh1,
+      lavdata = lavdata, use_ginv = TRUE
+    )
+    return(Map("/", attr(nvar_cov, "Gamma"), lavsamplestats@nobs))
+  }
+
 
   # compute information matrix (dispatch on lavoptions$information[1])
   i1 <- lav_model_h1_info(
@@ -1002,26 +1021,23 @@ lav_model_h1_acov <- function(lavobject = NULL,
     # we drop them before inverting and reinsert zeros afterwards (a zero
     # asymptotic variance for fixed statistics). For single-level models there
     # are no such columns and this reduces to the plain inverse.
+    # (a small, but nonzero, information only shows that the units of a
+    # variable are large; the matrix is inverted with ones on the diagonal)
     diag_i1 <- diag(i1[[g]])
-    keep <- which(abs(diag_i1) > sqrt(.Machine$double.eps) * max(abs(diag_i1)))
-    if (length(keep) < nrow(i1[[g]])) {
-      i1_g_inv <- matrix(0, nrow(i1[[g]]), ncol(i1[[g]]))
-      inv_keep <- try(
-        lav_mat_sym_inverse(i1[[g]][keep, keep, drop = FALSE]),
-        silent = TRUE
-      )
-      if (inherits(inv_keep, "try-error")) {
-        lav_msg_stop(gettext(
-          "could not invert h1 information matrix in group"), g)
-      }
-      i1_g_inv[keep, keep] <- inv_keep
-    } else {
-      i1_g_inv <- try(lav_mat_sym_inverse(i1[[g]]), silent = TRUE)
-      if (inherits(i1_g_inv, "try-error")) {
-        lav_msg_stop(gettext(
-          "could not invert h1 information matrix in group"), g)
-      }
+    keep <- which(diag_i1 != 0)
+    scale <- sqrt(abs(diag_i1[keep]))
+    inv_keep <- try(
+      lav_mat_sym_inverse(
+        i1[[g]][keep, keep, drop = FALSE] / tcrossprod(scale)
+      ),
+      silent = TRUE
+    )
+    if (inherits(inv_keep, "try-error")) {
+      lav_msg_stop(gettext(
+        "could not invert h1 information matrix in group"), g)
     }
+    i1_g_inv <- matrix(0, nrow(i1[[g]]), ncol(i1[[g]]))
+    i1_g_inv[keep, keep] <- inv_keep / tcrossprod(scale)
 
     # which type of se?
     if (lavoptions$se %in% c("standard", "none")) {

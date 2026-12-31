@@ -347,6 +347,13 @@ lav_step01_ovnames_grouporder <- function(flat_model = NULL,
       (!syntax_flag && is.null(flat_model$group))) {
     return(flat_model)
   }
+  if (syntax_flag) {
+    # the 'old' parser keeps the quotes of a label
+    header_idx <- which(flat_model$op == ":" &
+                        tolower(flat_model$lhs) == "group")
+    flat_model$rhs[header_idx] <- gsub("^[\"']|[\"']$", "",
+                                       flat_model$rhs[header_idx])
+  }
   values <- lav_pt_group_values(flat_model)
   position_flag <- all(values %in% seq_along(values))
   # the group column of a parameter table: numbers may be labels, but the
@@ -498,12 +505,18 @@ lav_step01_ovnames_group <- function(flat_model = NULL,
               variables; check your syntax."))
   }
 
-  # two-level models: a covariate at one level that is a dependent variable at
-  # the other level is a dependent variable (see lav_model_pt())
-  if (is.list(ov_names_x)) {
-    ov_names_x <- Map(setdiff, ov_names_x, ov_names_y)
-  } else {
-    ov_names_x <- setdiff(ov_names_x, ov_names_y)
+  # multilevel: a variable that is a covariate at one level, but endogenous
+  # at another level, is not a covariate for the data (it would be part of
+  # both ov_names_y and ov_names_x)
+  if (any(flat_model$op == ":" & flat_model$lhs == "level")) {
+    if (is.list(ov_names_x)) {
+      for (g in seq_along(ov_names_x)) {
+        ov_names_x[[g]] <-
+          ov_names_x[[g]][!ov_names_x[[g]] %in% ov_names_y[[g]]]
+      }
+    } else {
+      ov_names_x <- ov_names_x[!ov_names_x %in% ov_names_y]
+    }
   }
 
   list(
@@ -652,6 +665,8 @@ lav_step01_ovnames_namesl <- function(data = NULL,
       )
     }
     ov_names_l <- vector("list", length = tmp_ngroups) # per group
+    pt_l <- tmp_lav
+    nlevels <- tmp_nlevels
 
     for (g in seq_len(tmp_ngroups)) {
       ov_names_l[[g]] <- vector("list", length = tmp_nlevels)
@@ -681,6 +696,7 @@ lav_step01_ovnames_namesl <- function(data = NULL,
         lav_msg_stop(gettext("cluster argument is missing."))
       }
 
+      pt_l <- flat_model
       ngroups <- lav_pt_ngroups(flat_model)
       group_values <- lav_pt_group_values(flat_model)
       ov_names_l <- vector("list", length = ngroups)
@@ -695,9 +711,20 @@ lav_step01_ovnames_namesl <- function(data = NULL,
     }
   }
 
+  # per group and per level: the 'y' variables and the covariates; only
+  # needed if conditional.x = TRUE (see lav_step03_data())
+  ov_names_l_condx <- lapply(seq_along(ov_names_l), function(g) {
+    lapply(seq_len(nlevels), function(l) {
+      lav_pt_vnames_condx_2l(pt_l,
+        block = (g - 1L) * nlevels + l, nlevels = nlevels
+      )
+    })
+  })
+
   list(
     flat_model = flat_model,
-    ov_names_l = ov_names_l
+    ov_names_l = ov_names_l,
+    ov_names_l_condx = ov_names_l_condx
   )
 }
 

@@ -37,7 +37,11 @@ Model features:
 \describe{
     \item{\code{meanstructure}:}{If \code{TRUE}, the means of the observed
       variables enter the model. If \code{"default"}, the value is set based
-      on the user-specified model, and/or the values of other arguments.}
+      on the user-specified model, and/or the values of other arguments;
+      for example, the means enter the model if the model syntax contains
+      intercepts, if there are multiple groups, if \code{missing = "ml"},
+      or if sampling weights are used (and \code{int_ov_free = TRUE}, as
+      in \code{cfa()} and \code{sem()}).}
     \item{\code{int_ov_free}:}{If \code{FALSE}, the intercepts of the 
       observed variables are fixed to zero.}
     \item{\code{int_lv_free}:}{If \code{FALSE}, the intercepts of the latent 
@@ -468,7 +472,11 @@ Data summary options:
       with a factor (N-1)/N.  If \code{"default"}, the value is set depending 
       on the estimator and the likelihood option: it is set to \code{TRUE} if 
       maximum likelihood estimation is used and \code{likelihood="normal"}, 
-      and \code{FALSE} otherwise.}
+      and \code{FALSE} otherwise. For the least-squares estimators (GLS, ULS
+      and WLS), the default is to combine the N-1 version of the covariance
+      matrix with a Gamma matrix that is computed from the raw data using N
+      (as EQS and LISREL do); set \code{sample_cov_rescale = TRUE} to use N
+      for both.}
     \item{\code{ridge}:}{Logical. If \code{TRUE}, a small constant value is
       added to the diagonal elements of the covariance (or correlation)
       matrix before analysis. The value can be set using the
@@ -928,6 +936,16 @@ Estimation options:
       and test statistics are based on N. If \code{"default"}, it depends
       on the mimic option: if \code{mimic="lavaan"} or \code{mimic="Mplus"},
       normal likelihood is used; otherwise, Wishart likelihood is used.
+      For two-level models, or if \code{missing = "ml"} (or \code{"ml.x"}),
+      there is no Wishart version of the likelihood, and the normal
+      likelihood is always used. For robust standard errors and scaled
+      test statistics, the matrix Gamma (and the first-order information) is
+      rescaled to match the N-1 version of the covariance matrix, unless
+      \code{mimic = "EQS"}: EQS (and LISREL) do not rescale Gamma. If there are
+      multiple groups, the weight of a group is based on n_g - 1 (instead of
+      n_g), where n_g is the sample size of the group. The loglikelihood, AIC
+      and BIC are always based on the normal likelihood of the data, evaluated
+      at the estimates.
       For \code{estimator = "MML"}, the standard errors are always based on
       N, and \code{"wishart"} is ignored (with a warning).}
     \item{\code{link}:}{Only used if \code{estimator = "MML"}: the model for
@@ -1065,7 +1083,8 @@ Estimation options:
       consistent when the model does not fit perfectly. When the model
       fits well, both versions are virtually identical; the classic
       standard errors remain available with
-      \code{information_bread = "expected"}. The point estimates and all
+      \code{information_bread = "expected"} (this is the default if
+      \code{mimic = "Mplus"}). The point estimates and all
       test statistics are not affected. Second, for the structural part
       of a \code{\link{sam}} model with \code{se = "local"},
       \code{"default"} resolves to \code{"observed"} as well; see the
@@ -1161,7 +1180,8 @@ Estimation options:
       computed using standard bootstrapping (unless Bollen-Stine bootstrapping
       is requested for the test statistic; in this case bootstrap standard
       errors are computed using model-based bootstrapping).
-      If \code{"none"}, no standard errors are computed.}
+      If \code{"none"}, no standard errors are computed; the test statistics
+      are the same as with the default value of \code{se}.}
    \item{\code{test}:}{Character vector. See the documentation of
       the \code{\link{lavTest}} function for a full list. Multiple names
       of test statistics can be provided. If \code{"default"}, the value

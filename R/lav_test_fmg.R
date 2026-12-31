@@ -325,7 +325,8 @@ lav_test_fmg_browne_nt_model <- function(lavobject = NULL,
 
   if (!is.logical(lavoptions$gamma.n.minus.one)) {
     n_minus_one <- !(lavoptions$estimator == "ML" &&
-      lavoptions$likelihood == "normal")
+      lavoptions$likelihood == "normal") &&
+      !lav_samp_mplus_cat(lavsamplestats)
   } else {
     n_minus_one <- lavoptions$gamma.n.minus.one
   }
@@ -600,7 +601,8 @@ lav_test_fmg_gamma_unbiased <- function(lavdata = NULL, lavmodel = NULL,
   }
   lapply(seq_len(lavdata@ngroups), function(g) {
     lav_samp_gamma(
-      m_y = lavdata@X[[g]],
+      m_y = lav_samp_wishart_y(lavdata@X[[g]], lavoptions = lavoptions,
+                               wt = lavdata@weights[[g]]),
       # (not available for clustered data: lav_samp_gamma() stops)
       cluster_idx = if (length(lavdata@cluster) > 0L) {
         lavdata@Lp[[g]]$cluster.idx[[2]]
@@ -697,7 +699,7 @@ lav_test_fmg_ugamma <- function(lavobject = NULL,
     }
 
     # Rescale gamma by group weights
-    fg <- unlist(lavsamplestats@nobs) / lavsamplestats@ntotal
+    fg <- lav_samp_group_w(lavsamplestats)
     Gamma_scaled <- vector("list", length(gamma))
     for (g in seq_along(gamma)) {
       Gamma_scaled[[g]] <- gamma[[g]] / fg[g]

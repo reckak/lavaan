@@ -232,7 +232,8 @@ The option names use snake_case. For backward compatibility, dot.case names
     errors of all the parameters are then delta-method standard errors
     (\code{iv_vcov_stage1} is set to \code{"gamma"}), and the default test
     statistic is \code{"browne.residual.adf"}. The ADF version is the default
-    if sampling weights are used, and it is implied by \code{se = "robust"}.
+    if sampling weights are used, or if the data are clustered (it is then
+    cluster-robust), and it is implied by \code{se = "robust"}.
     It requires the raw data and \code{iv_samplestats = TRUE}, and it is not
     (yet) available in combination with external instruments. This argument
     is ignored for categorical data (always ADF) and for two-stage missing
@@ -354,6 +355,8 @@ If sampling weights are used (the \code{sampling_weights} argument), the
 parameters are estimated from the weighted sample statistics, and the ADF
 version (which then reflects the sampling weights) is used by default; the
 normal-theory standard errors ignore the sampling weights and are too small.
+The same holds for clustered data (the \code{cluster} argument): the ADF version
+is then cluster-robust.
 For categorical data, the standard errors and the test statistic are always
 based on the (weighted) ADF covariance matrix of the sample statistics.
 }

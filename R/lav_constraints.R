@@ -575,7 +575,8 @@ lav_con_r2k <- function(lavmodel = NULL) {
   m_k
 }
 
-lav_con_lambda_pre <- function(lavobject = NULL, method = "Don") {
+lav_con_lambda_pre <- function(lavobject = NULL, method = "Don",
+                               info = NULL) {
   # compute factor 'pre' so that pre %*% g = lambda
   method <- tolower(method)
 
@@ -585,7 +586,10 @@ lav_con_lambda_pre <- function(lavobject = NULL, method = "Don") {
     return(numeric(0L))
   }
 
-  info <- lavTech(lavobject, "information.first.order")
+  # info: the first-order information, if it is known
+  if (is.null(info)) {
+    info <- lavTech(lavobject, "information.first.order")
+  }
   npar <- nrow(info)
 
   # Don 1985

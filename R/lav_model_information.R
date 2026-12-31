@@ -113,6 +113,8 @@ lav_model_info_cols <- function(information = NULL, col_idx = NULL) {
 #
 # - single-level (and two-level least-squares): the unit is the observation,
 #   and the weight of a group is N_g / N
+#   (wishart likelihood, and the least-squares estimators:
+#   (N_g - 1) / (N - G), see lav_samp_group_nobs())
 # - two-level ML: the unit information of a group is expressed per CLUSTER
 #   (total information of the group divided by its number of clusters J_g),
 #   and the combined information is later scaled by the total number of
@@ -128,7 +130,7 @@ lav_model_info_group_w <- function(lavsamplestats = NULL, lavdata = NULL,
     }, numeric(1L))
     return(nclusters / sum(nclusters))
   }
-  unlist(lavsamplestats@nobs) / lavsamplestats@ntotal
+  lav_samp_group_w(lavsamplestats)
 }
 
 # sum a list of per-group information blocks
@@ -407,8 +409,9 @@ lav_model_info_expected <- function(lavmodel = NULL,
     }
     info_group <- vector("list", length = lavsamplestats@ngroups)
     diag_group <- vector("list", length = lavsamplestats@ngroups)
+    group_w <- lav_samp_group_w(lavsamplestats)
     for (g in 1:lavsamplestats@ngroups) {
-      fg <- lavsamplestats@nobs[[g]] / lavsamplestats@ntotal
+      fg <- group_w[g]
       v11_scale <- 1.0
       if (gls_stream) {
         w_inv <- lavsamplestats@icov[[g]]
@@ -684,6 +687,18 @@ lav_model_info_observed <- function(lavmodel = NULL,
       }
       information <- information * lavsamplestats@ntotal / nc
     }
+
+    # least-squares estimators: the factor (n_g - 1)/N is part of the
+    # gradient (see group_w in lav_model_grad()); the weight of a group must
+    # be (n_g - 1)/(N - G), as for the expected information: the vcov is
+    # already divided by N - G, and (n_g - 1)/n_g would be counted twice
+    ls_flag <- lavmodel@estimator %in% c("GLS", "WLS", "DWLS", "ULS") ||
+      (lavmodel@estimator == "DLS" &&
+        isTRUE(lavmodel@estimator.args$dls_ftimes_nminus1))
+    if (ls_flag && group_weight && !lav_samp_mplus_cat(lavsamplestats)) {
+      information <- information * lavsamplestats@ntotal /
+        (lavsamplestats@ntotal - lavsamplestats@ngroups)
+    }
   }
 
   # using 'observed h1 information'
@@ -867,7 +882,8 @@ lav_model_info_firstorder <- function(lavmodel = NULL,
 
     # >>>>>>>> HJ/MK PML CODE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 
-    if (is.null(lavdata@weights[[g]])) {
+    if (is.null(lavdata@weights[[g]]) ||
+        !is.null(lav_samp_group_w_ratio(lavsamplestats))) {
       # (two-level ML: J_g / J, see lav_model_info_group_w())
       fg <- lav_model_info_group_w(
         lavsamplestats = lavsamplestats, lavdata = lavdata,
@@ -1033,10 +1049,12 @@ lav_model_info_augment_invert <- function(lavmodel = NULL,
   # diagonal, the constraint jacobian transforms as h_p = h P (the
   # restricted inverse transforms covariantly), and the result maps
   # back as V = P V_p P. Only activated for extreme diagonal spreads,
-  # so well-scaled problems take the exact same path as before.
+  # so well-scaled problems take the exact same path as before, and always
+  # for the generalized inverse: it drops the small eigenvalues, and these
+  # should not depend on the units of the variables.
   d_pre <- sqrt(abs(diag(information)))
   d_pre[!is.finite(d_pre) | d_pre < .Machine$double.eps] <- 1
-  precondition <- (max(d_pre) / min(d_pre)) > 1e6
+  precondition <- use_ginv || (max(d_pre) / min(d_pre)) > 1e6
   if (precondition) {
     info_p <- information / tcrossprod(d_pre)
     h_p <- NULL
