@@ -39,9 +39,10 @@ values minus the predicted values of the indicators) are computed. If
 indicator, given the user-specified values for the latent variables provided
 by the \code{eta} argument. The predicted value of an observed dependent
 variable (for example \code{y} in \code{y ~ f + x}) is its expected value
-given the latent variables and the exogenous covariates; if it depends on
-another observed dependent variable, the predicted value of the latter is used
-(and for \code{type = "fy"}, the variance includes its residual variance).
+given the latent variables and the observed values of its other predictors. If
+a predictor is ordered, or if the value of a predictor that is a dependent
+variable itself is missing, the predicted value of this predictor is used (and
+for \code{type = "fy"}, the variance includes its residual variance).
 The predicted value of an indicator of a composite (\code{<~}) is its expected
 value given the score of the composite: the mean of the indicator, plus the
 slope of its regression on the composite times the (centered) score. For

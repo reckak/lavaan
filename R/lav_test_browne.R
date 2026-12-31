@@ -106,6 +106,8 @@ lav_test_browne <- function(lavobject = NULL,
     if (lavoptions$estimator == "ML" &&
       lavoptions$likelihood == "normal") {
       n_minus_one <- FALSE
+    } else if (lav_samp_mplus_cat(lavsamplestats)) {
+      n_minus_one <- FALSE
     } else {
       n_minus_one <- TRUE
     }
@@ -517,6 +519,7 @@ lav_test_browne_2l <- function(lavobject = NULL,
       fold$b_idx <- length(s_h1_w) + fold$b_idx
       res[[g]][fold$b_idx] <- res[[g]][fold$b_idx] + res[[g]][fold$w_idx]
       res[[g]][fold$w_idx] <- 0
+      # (Delta is already folded, see lav_model_delta())
     }
   }
 

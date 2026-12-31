@@ -370,6 +370,8 @@ lav_options_set <- function(opt = NULL) {
     test = !identical(opt$test[1], "default"),
     information = !identical(opt$information[1], "default")
   )
+  # did the user ask for the wishart likelihood (or is it implied by mimic=)?
+  wishart_user <- opt$likelihood == "wishart"
   opt <- lav_options_mimic(opt)
 
   # store opt$estimator as estimator.orig in upper case
@@ -1272,6 +1274,16 @@ lav_options_set <- function(opt = NULL) {
     # by default: no meanstructure!
     if (opt$estimator == "pml") {
       opt$meanstructure <- TRUE
+    } else if (isTRUE(opt$.sampling.weights) && isTRUE(opt$int.ov.free) &&
+      !any(opt$estimator == c("iv", "js", "jsa", "mgm"))) {
+      # sampling weights: the robust (sandwich) results depend on the mean
+      # structure (the weighted crossproducts of the centered data are no
+      # longer the sample covariance matrix); with a mean structure, the
+      # results are the same as with missing = "ml", conditional.x = TRUE
+      # or cluster=, where it is always switched on
+      # (not if int.ov.free = FALSE, the default of lavaan(): the intercepts
+      #  would be fixed to zero; and not for the noniterative estimators)
+      opt$meanstructure <- TRUE
     } else {
       opt$meanstructure <- FALSE
     }
@@ -1441,6 +1453,17 @@ lav_options_set <- function(opt = NULL) {
     if (any(lav_options_estimatorgroup(opt$estimator) == c("PML", "FML"))) {
       opt$likelihood <- "normal"
     } else if (opt$likelihood == "default") {
+      opt$likelihood <- "normal"
+    } else if (opt$likelihood == "wishart" &&
+      (isTRUE(opt$.multilevel) || any(opt$missing == c("ml", "ml.x")))) {
+      # there is no wishart version of the two-level or the casewise (fiml)
+      # likelihood; no warning if wishart was only implied by mimic=
+      if (wishart_user) {
+        lav_msg_warn(gettextf(
+          "likelihood = %1$s is not available for two-level models or if
+           missing = %2$s; likelihood will be set to %3$s.",
+          dQuote("wishart"), dQuote("ml"), dQuote("normal")))
+      }
       opt$likelihood <- "normal"
     }
 
@@ -2189,7 +2212,9 @@ lav_options_set <- function(opt = NULL) {
   # the classic bread for a perfectly fitting model. The classic behavior
   # remains available via information.bread = "expected". Also applies to
   # the two-level case (since 0.7-2); the test statistics are not affected.
+  # (not if mimic = "Mplus": Mplus uses the expected information)
   if (opt$information.bread == "default" && opt$.categorical &&
+    opt$mimic != "Mplus" &&
       opt$se == "robust.sem" &&
       opt$estimator %in% c("DWLS", "ULS")) {
     opt$information.bread <- "observed"

@@ -1265,6 +1265,8 @@ lav_samp_from_data <- function(lavdata = NULL,        # nolint start
         } else {
           y <- x[[g]]
         }
+        # wishart likelihood: use the scale of the sample covariance matrix
+        y <- lav_samp_wishart_y(y, lavoptions = lavoptions, wt = wt[[g]])
 
         if (length(lavdata@cluster) > 0L) {
           cluster_idx <- lavdata@Lp[[g]]$cluster.idx[[2]][used_idx]
@@ -1684,6 +1686,15 @@ lav_samp_from_data <- function(lavdata = NULL,        # nolint start
   # remove 'CAT', unless debug -- this is to save memory
   if (!lav_debug()) {
     cat_1 <- list()
+  }
+
+  # are the group weights based on n_g or n_g - 1?
+  group_w <- lav_samp_group_w_flags(group_w, lavoptions = lavoptions,
+                                    ngroups = ngroups)
+  # ULS + categorical + mimic = "Mplus": all the groups have the same weight
+  if (!wls_v_user) {
+    wls_vd <- lav_samp_mplus_uls_w(wls_vd, nobs = nobs,
+                                   lavoptions = lavoptions)
   }
 
   # construct SampleStats object
@@ -2629,6 +2640,15 @@ lav_samp_from_moments <- function(sample_cov = NULL,
       }
     }
   } # ngroups
+
+  # are the group weights based on n_g or n_g - 1?
+  group_w <- lav_samp_group_w_flags(group_w, lavoptions = lavoptions,
+                                    ngroups = ngroups)
+  # ULS + categorical + mimic = "Mplus": all the groups have the same weight
+  if (!wls_v_user) {
+    wls_vd <- lav_samp_mplus_uls_w(wls_vd, nobs = nobs,
+                                   lavoptions = lavoptions)
+  }
 
   # construct SampleStats object
   lav_sample_stats <- new("lavSampleStats",

@@ -1021,6 +1021,7 @@ lav_sam_gamma_eta_g <- function(fit = NULL, jac_g = NULL, g = 1L,
   if (anyNA(m_y)) {
     return(NULL) # missing data: leave it to the (pairwise) NACOV path
   }
+  m_y <- lav_samp_wishart_y(m_y, lavoptions = lavoptions)
   n <- nrow(m_y)
   p <- ncol(m_y)
   meanstr <- lavmodel@meanstructure
@@ -1679,7 +1680,8 @@ lav_sam_step1_local_jac <- function(step1 = NULL, fit = NULL, p_only = FALSE,
         mm_inv_observed <- lavTech(lav_sam_block_unbound(fit_mm_block),
                                    "inverted.information.observed")
       }
-      mm_jac <- t(mm_h1_expected[[g]] %*% mm_delta[[g]] %*% mm_inv_observed)
+      mm_jac <- t(lav_sam_wls_delta(mm_h1_expected[[g]], mm_delta[[g]]) %*%
+          mm_inv_observed)
     }
     # full (unfiltered) influence: needed for the psi channel below
     mm_jac_full <- mm_jac
@@ -2160,7 +2162,8 @@ lav_sam_gamma_eta_2l <- function(step1 = NULL, fit = NULL) {
     mm_delta <- lavTech(fit_mm_block, "Delta")
     mm_inv_observed <- lavTech(lav_sam_block_unbound(fit_mm_block),
                                "inverted.information.observed")
-    mm_jac <- t(mm_h1_expected[[g]] %*% mm_delta[[g]] %*% mm_inv_observed)
+    mm_jac <- t(lav_sam_wls_delta(mm_h1_expected[[g]], mm_delta[[g]]) %*%
+          mm_inv_observed)
 
     # keep only rows that are also in FIT@ParTable
     mm_keep_idx <- fit_mm_block@ParTable$free[step1$block.ptm.idx[[mm]]]
@@ -2457,11 +2460,11 @@ lav_sam_step1_local_jac_mg <- function(step1 = NULL, fit = NULL,
     # its inverse is therefore (N/n_g) times the inverse one would obtain from
     # group g alone, while Delta[[g]] and h1.information.expected[[g]] are
     # unweighted. To recover the per-group influence d(theta.mm_g)/d(s_g) we
-    # undo this normalization with the group proportion w_g = n_g / N.
-    mm_ntotal <- fit_mm_block@SampleStats@ntotal
+    # undo this normalization with the group proportion w_g = n_g / N
+    # (wishart likelihood: (n_g - 1) / (N - G)).
 
     for (g in seq_len(ngroups)) {
-      w_g <- fit_mm_block@SampleStats@nobs[[g]] / mm_ntotal
+      w_g <- lav_samp_group_w(fit_mm_block@SampleStats)[g]
       # influence of group g's sample statistics on ALL block parameters
       # (in the no-across-group-constraint case, only group g's parameters
       #  have nonzero rows; with across-group constraints, other groups'
@@ -2481,7 +2484,8 @@ lav_sam_step1_local_jac_mg <- function(step1 = NULL, fit = NULL,
           (mm_stat_offset[g] + 1L):mm_stat_offset[g + 1L], drop = FALSE]
       } else {
         mm_jac <- w_g *
-          t(mm_h1_expected[[g]] %*% mm_delta[[g]] %*% mm_inv_observed)
+          t(lav_sam_wls_delta(mm_h1_expected[[g]], mm_delta[[g]]) %*%
+          mm_inv_observed)
       }
       # full (unfiltered) influence: needed for the psi channel below
       mm_jac_full <- mm_jac

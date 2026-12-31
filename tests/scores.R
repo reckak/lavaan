@@ -106,7 +106,10 @@ check_ordered <- function(models) {
     single <- quiet(cfa(models[g], Ordered[own, ], estimator = "WLS",
                         ordered = paste0("x", 1:4)))
     par <- start + seq_along(coef(single))
-    near(scores[own, par], lavScores(single), 1e-4)
+    # (the weight of a group is n_g - 1)
+    nobs <- lavInspect(fit, "nobs")
+    w_g <- (nobs[g] - 1) / (sum(nobs) - 2) / (nobs[g] / sum(nobs))
+    near(scores[own, par], w_g * lavScores(single), 1e-4)
     stopifnot(all(abs(scores[own, -par]) < 1e-10))
     start <- max(par)
   }

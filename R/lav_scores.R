@@ -362,7 +362,14 @@ lav_sc_ml <- function(ntab = 0L,
     if (lavmodel@conditional.x) {
       if (!lavsamplestats@missing.flag) { # complete data
         sc <- lav_mvreg_sc_beta_sigma(
-          y = lavdata@X[[g]], exo = lavdata@eXo[[g]],
+          y = lav_samp_wishart_y(lavdata@X[[g]],
+            lavoptions = lavoptions, wt = lavdata@weights[[g]],
+            gradient = TRUE
+          ),
+          exo = lav_samp_wishart_y(lavdata@eXo[[g]],
+            lavoptions = lavoptions, wt = lavdata@weights[[g]],
+            gradient = TRUE
+          ),
           res_int = moments$res.int, res_slopes = moments$res.slopes,
           res_cov = moments$res.cov
         )
@@ -401,23 +408,15 @@ lav_sc_ml <- function(ntab = 0L,
     }
 
     if (!lavsamplestats@missing.flag) { # complete data
+      # (wishart likelihood: use the scale of the sample covariance matrix,
+      #  so that the scores sum to zero)
       sc <- lav_mvn_sc_mu_sigma(
-        y = lavdata@X[[g]], mu = mu_hat, sigma_1 = sigma_hat
+        y = lav_samp_wishart_y(lavdata@X[[g]],
+          lavoptions = lavoptions, wt = lavdata@weights[[g]],
+          gradient = TRUE
+        ),
+        mu = mu_hat, sigma_1 = sigma_hat
       )
-
-      # wishart likelihood: the second-order (vech(Sigma)) block uses the
-      # unbiased cross-product, i.e. tcrossprod(y - mu) is scaled by n/(n-1).
-      # This rescales the vech(Sigma) columns of the casewise score, and adds a
-      # (constant) shift proportional to vech(Sigma.inv).
-      if (lavoptions$likelihood == "wishart") {
-        nobs1 <- lavsamplestats@nobs[[g]] / (lavsamplestats@nobs[[g]] - 1)
-        j2 <- matrix(1, nvar, nvar)
-        diag(j2) <- 0.5
-        d_row <- lav_mat_vech(-j2 * chol2inv(chol(sigma_hat)))
-        sig_idx <- seq.int(nvar + 1L, ncol(sc))
-        sc[, sig_idx] <- nobs1 * sc[, sig_idx, drop = FALSE] -
-          matrix((nobs1 - 1) * d_row, nrow(sc), length(d_row), byrow = TRUE)
-      }
     } else { # incomplete data
       sc <- lav_mvn_mi_sc_mu_sigma(
         y = lavdata@X[[g]], mp = lavdata@Mp[[g]],
@@ -447,6 +446,15 @@ lav_sc_ml <- function(ntab = 0L,
       score_matrix[wi, ] <- (-1 / ntot) * score_matrix[wi, ]
     }
   } # g
+
+  # wishart likelihood, multiple groups: the weight of a group is n_g - 1 (and
+  # not n_g), otherwise the scores do not sum to zero if there are equality
+  # constraints across groups
+  w_ratio <- lav_samp_group_w_ratio(lavsamplestats)
+  for (g in seq_along(w_ratio)) {
+    wi <- lavdata@case.idx[[g]]
+    score_matrix[wi, ] <- w_ratio[g] * score_matrix[wi, ]
+  }
 
   score_matrix
 }
@@ -602,6 +610,13 @@ lav_sc_wls <- function(ntab = 0L,
     score_matrix[wi, ] <- e %*% lavsamplestats@WLS.V[[g]] %*% delta[[g]]
   } # g
 
+  # the weight of a group is n_g - 1 (see lav_samp_group_w_ratio())
+  w_ratio <- lav_samp_group_w_ratio(lavsamplestats)
+  for (g in seq_along(w_ratio)) {
+    wi <- lavdata@case.idx[[g]]
+    score_matrix[wi, ] <- w_ratio[g] * score_matrix[wi, ]
+  }
+
   score_matrix
 }
 
@@ -693,6 +708,12 @@ lav_sc_ls <- function(ntab = 0L,
     } else {
       m_w <- lavsamplestats@WLS.V[[g]]
       score_matrix[wi, ] <- zc %*% m_w %*% delta[[g]]
+    }
+
+    # the weight of a group is n_g - 1 (see lav_samp_group_w_ratio())
+    w_ratio <- lav_samp_group_w_ratio(lavsamplestats)
+    if (!is.null(w_ratio)) {
+      score_matrix[wi, ] <- w_ratio[g] * score_matrix[wi, ]
     }
   } # g
 

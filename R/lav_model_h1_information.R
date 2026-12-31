@@ -806,6 +806,10 @@ lav_model_h1_info_firstorder <- function(lavobject = NULL,
           x_idx = lavsamplestats@x.idx[[g]]
         )
       } else {
+        # wishart likelihood: use the scale of the sample covariance matrix
+        y_g <- lav_samp_wishart_y(lavdata@X[[g]],
+          lavoptions = lavoptions, wt = wt
+        )
         if (lavmodel@conditional.x) {
           # mvreg
           if (lavmodel@meanstructure && structured) {
@@ -817,8 +821,10 @@ lav_model_h1_info_firstorder <- function(lavobject = NULL,
           }
 
           b1[[g]] <- lav_mvreg_info_firstorder(
-            y              = lavdata@X[[g]],
-            exo            = lavdata@eXo[[g]],
+            y              = y_g,
+            exo            = lav_samp_wishart_y(lavdata@eXo[[g]],
+                                                lavoptions = lavoptions,
+                                                wt = wt),
             wt             = wt,
             cluster_idx    = cluster_idx,
             res_int        = res_int,
@@ -842,7 +848,7 @@ lav_model_h1_info_firstorder <- function(lavobject = NULL,
 
           if (structured) {
             b1[[g]] <- lav_mvn_info_firstorder(
-              y = lavdata@X[[g]],
+              y = y_g,
               mu = mean_1, sigma_1 = lavimplied$cov[[g]],
               wt = wt,
               cluster_idx = cluster_idx,
@@ -852,7 +858,7 @@ lav_model_h1_info_firstorder <- function(lavobject = NULL,
             )
           } else {
             b1[[g]] <- lav_mvn_h1_info_firstorder(
-              y = lavdata@X[[g]],
+              y = y_g,
               sample_cov = lavsamplestats@cov[[g]],
               sample_cov_inv = lavsamplestats@icov[[g]],
               gamma_1 = lavsamplestats@NACOV[[g]],
@@ -917,7 +923,7 @@ lav_model_h1_info_firstorder_gamma <- function(lavmodel = NULL,
   gamma_group <- vector("list", length = lavdata@ngroups)
   for (g in seq_len(lavdata@ngroups)) {
     gamma_group[[g]] <- lav_mvn_h1_info_firstorder_gamma(
-      y = lavdata@X[[g]],
+      y = lav_samp_wishart_y(lavdata@X[[g]], lavoptions = lavoptions),
       x_idx = lavsamplestats@x.idx[[g]],
       cluster_idx = if (length(lavdata@cluster) > 0L) {
         lavdata@Lp[[g]]$cluster.idx[[2]]

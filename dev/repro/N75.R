@@ -14,4 +14,5 @@ weighted <- quiet(sem(model, d, estimator = "WLS", correlation = TRUE,
 replicated <- quiet(sem(model, twice, estimator = "WLS", correlation = TRUE,
                         conditional.x = FALSE))
 # frequency weights are the same as replicated rows
-differs(coef(weighted), coef(replicated), tol = 1e-3)
+# (with sampling weights, the model has a mean structure)
+differs(coef(weighted)[names(coef(replicated))], coef(replicated), tol = 1e-3)
