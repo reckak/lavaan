@@ -11,4 +11,4 @@ df <- sapply(c("local", "global"), function(method) {
   quiet(fitMeasures(fits[[2]], "df") - fitMeasures(fits[[1]], "df"))
 })
 print(df)
-df[1] == 0
+df[[1]] == 0
