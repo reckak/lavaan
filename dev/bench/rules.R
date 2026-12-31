@@ -361,8 +361,9 @@ all_tests <- function(fit) {
 rule_frequency <- function(model, ..., errors = TRUE, tolerance = 1e-3) {
   a <- quiet_fit(model, bench_data("one"), sampling.weights = "k",
                  sampling.weights.normalization = "none",
-                 sampling.weights.type = "frequency", ...)
-  b <- quiet_fit(model, bench_data("one_replicated"), ...)
+                 sampling.weights.type = "frequency", meanstructure = TRUE, ...)
+  b <- quiet_fit(model, bench_data("one_replicated"), meanstructure = TRUE,
+                 ...)
   out <- list(
     estimates = check(apart(estimates(a), estimates(b)), tolerance),
     tests = check(apart(all_tests(a), all_tests(b)), tolerance))

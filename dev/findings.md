@@ -13,19 +13,19 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 
 | Type | Open | Fixed | Fixed in the fork only |
 |---|---|---|---|
-| wrong result | 6 | 81 | 63 |
+| wrong result | 6 | 81 | 62 |
 | wrong inference | 10 | 25 | 20 |
 | crash | 7 | 33 | 25 |
 | unclear message | 2 | 15 | 10 |
 | inaccuracy | 5 | 6 | 4 |
 | slow | 0 | 11 | 4 |
-| **Total** | 30 | 171 | 126 |
+| **Total** | 30 | 171 | 125 |
 
 | Official version | Findings |
 |---|---|
-| present | 156 |
+| present | 155 |
 | absent | 7 |
-| fixed | 38 |
+| fixed | 39 |
 | unverified | 0 |
 
 "Present" means that the official version has the problem,
@@ -212,7 +212,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N1 | type = "yhat" ignores the direct effect of a covariate on an observed dependent variable | wrong result | PR [18](https://github.com/reckak/lavaan/pull/18) | fixed | U14 |
 | N2 | type = "yhat", "resid" and "fy" for two-level models use the scores of level 1 only | wrong result | PR [18](https://github.com/reckak/lavaan/pull/18) | present | U14 |
 | N9 | type = "fy": probabilities below 2.2e-16 are rounded up | inaccuracy | PR [19](https://github.com/reckak/lavaan/pull/19) | present | U14 |
-| N12 | chains of observed dependent variables: the prediction does not depend on the factor | wrong result | PR [18](https://github.com/reckak/lavaan/pull/18) | present | U14 |
+| N12 | chains of observed dependent variables: the prediction is the same for all the cases | wrong result | PR [18](https://github.com/reckak/lavaan/pull/18) | fixed | U14 |
 | N14 | ML: predictions are NA for items that do not depend on the missing factor | wrong result | PR [19](https://github.com/reckak/lavaan/pull/19) | present | U14 |
 | N15 | type = "fy" in a chain: if a predictor is missing or ordered, the variance does not contain its residual variance | wrong result | PR [18](https://github.com/reckak/lavaan/pull/18) | present | U14 |
 | N21 | type = "fy" for an infinite value of eta | wrong result | PR [22](https://github.com/reckak/lavaan/pull/22) | present | U14 |
@@ -384,7 +384,7 @@ The official version still has these problems. "Unit" is the planned pull reques
 | U10 | N51 |
 | U12 | N59, N64, N65, N66 |
 | U13 | L23, L27 |
-| U14 | N2, N9, N12, N14, N15, N21, N32, N42 |
+| U14 | N2, N9, N14, N15, N21, N32, N42 |
 | U15 | L9, L17, L18, N5, N50 |
 | U16 | L16, N3, N4, N60 |
 | U17 | L19, N8, N13, N20, N23, N36, N37, N39, N49 |

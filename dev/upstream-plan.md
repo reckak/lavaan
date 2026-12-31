@@ -451,7 +451,7 @@ variables.
 - **Needs:** U05, U13
 - **Source in the fork:** pull requests 18, 19, 22, 23, 24
 - **State:** ready to be prepared
-- **Done:** the official version (0bfaa717) has own fixes for N1, N33. Leave
+- **Done:** the official version (0bfaa717) has own fixes for N1, N12, N33. Leave
   them out, and write the unit for its new code
 - **Note:** Two pull requests if it is too large: 1 to 3, and 4 to 7. The
   official version defines the prediction in a chain (y ~ f + w; w ~ x) with
