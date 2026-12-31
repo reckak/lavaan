@@ -24,7 +24,7 @@ official version moves.
 | [cases.R](cases.R) | 224 fitted models: 23 one-level and 10 two-level models with 51 settings (estimators, missing values, weights, clusters, covariates, groups) | 99 | all outputs are the same in two versions |
 | [scores.R](scores.R) | 372 models with known parameters for `lavPredict()`: a grid of structures and types of items, awkward parameters, random models | 25 | the scores (EBM, ML, EAP) are the same; the EBM scores of eight cases are those of [reference.R](reference.R) |
 | [rules.R](rules.R) | 240 checks with an independent computation or a rule | 68 | the result is right |
-| `../repro/` | 215 examples of known bugs | 0 | the bug does not show |
+| `../repro/` | 216 examples of known bugs | 0 | the bug does not show |
 
 [data.R](data.R) simulates the data, and [outputs.R](outputs.R) collects the
 results of a model: estimates, standard errors, tests, fit measures, implied and
@@ -99,7 +99,7 @@ standard errors, predictions, reliabilities, distances, warnings and errors.
 
 `original` (7c16d80c) against the fork after pull request 70: 2750 outputs of
 581 cases are different, and `known.csv` explains all of them. `original`
-breaks 436 rules (the fork: 26, of which 24 are the examples of the bugs that
+breaks 437 rules (the fork: 27, of which 25 are the examples of the bugs that
 are still open). Without the examples, the fork breaks two: N109 and N110.
 After a merge of the official version, remove the rows of `known.csv` for bugs
 that are fixed there: they could hide other differences.

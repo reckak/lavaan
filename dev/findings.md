@@ -14,16 +14,16 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | Type | Open | Fixed | Fixed in the fork only |
 |---|---|---|---|
 | wrong result | 6 | 90 | 58 |
-| wrong inference | 10 | 35 | 26 |
+| wrong inference | 11 | 35 | 26 |
 | crash | 2 | 42 | 25 |
 | unclear message | 1 | 17 | 10 |
 | inaccuracy | 4 | 8 | 6 |
 | slow | 1 | 11 | 4 |
-| **Total** | 24 | 203 | 129 |
+| **Total** | 25 | 203 | 129 |
 
 | Official version | Findings |
 |---|---|
-| present | 153 |
+| present | 154 |
 | absent | 8 |
 | fixed | 66 |
 | unverified | 0 |
@@ -51,6 +51,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N185 | wrong inference | sam | local sam() with equal intercepts in several groups: wrong standard errors if the equal intercepts do not fit | the standard error of a slope is 0.34 instead of 0.18 (bootstrap); it is the default of local sam(), se = "twostep" gives 0.16 | present |
 | N186 | wrong inference | sam | local sam() with constraints across the groups: the test slot has another scaled test than fitMeasures() | lavInspect(fit, "test") gives 1.26, fitMeasures() the corrected value 2.00 | present |
 | N187 | wrong inference | sam | local sam(): one degree of freedom too many with a free mean of a factor in the syntax | df 1 instead of 0; the estimates of the slopes do not change | present |
+| N188 | wrong inference | other | lavTestLRT(method = "satorra.bentler.2010") depends on the order of the factors in the larger model | -2.18 instead of 27.21 (MLR), 27.02 instead of 27.51 (MLM), without a message with MLM | present |
 | N131 | crash | lavPredict: ordered data | lavPredict() stops if a covariate is missing for a single case | no scores at all: "initial value in 'vmmin' is not finite" | present |
 | N178 | crash | other | lavResiduals() stops for a model with se = "bootstrap" | "h1 ACOV not available for se = bootstrap" | present |
 | N179 | unclear message | weights and clusters | continuous data with cluster= and GLS, WLS, ULS or DLS stops with an obscure message | "invalid value(s) in test= argument", or "information = first.order not available", although the user set neither of them | present |
@@ -253,7 +254,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | E5 | EM for the saturated model: a loop over the patterns | slow | PR [4](https://github.com/reckak/lavaan/pull/4) | present | U27 |
 | E8 | cross products of casewise scores with missing values loop over the columns | slow | PR [6](https://github.com/reckak/lavaan/pull/6) | fixed |  |
 | N184 | se = "none" is ignored with clusters (MLR) and with two-stage missing data | slow | **open** | present |  |
-| N193 | missing = "two.stage" and "pairwise": the first-order information is too large | wrong result | PR [69](https://github.com/reckak/lavaan/pull/69) | present | U78 |
+| N193 | missing = "two.stage" and "pairwise": the first-order information is too large | wrong result | PR [70](https://github.com/reckak/lavaan/pull/70) | present | U78 |
 
 ### MML
 
@@ -302,6 +303,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N178 | lavResiduals() stops for a model with se = "bootstrap" | crash | **open** | present |  |
 | E9 | full matrix products with a sparse Jacobian | slow | PR [8](https://github.com/reckak/lavaan/pull/8) | present | U29 |
 | E10 | DESCRIPTION is read from disk for every call; full products for the loadings | slow | PR [9](https://github.com/reckak/lavaan/pull/9) | present | U29 |
+| N188 | lavTestLRT(method = "satorra.bentler.2010") depends on the order of the factors in the larger model | wrong inference | **open** | present |  |
 
 ### PML
 
@@ -314,7 +316,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N119 | PML: the mean and the variance of the test statistic are only approximated | wrong inference | **open** | present |  |
 | N125 | PML: lavTestLRT() depends on how the larger model is written | wrong inference | PR [56](https://github.com/reckak/lavaan/pull/56), [58](https://github.com/reckak/lavaan/pull/58) | present | U48 |
 | N135 | estimator = "PML" with ceq.simple = TRUE can not be estimated | crash | PR [66](https://github.com/reckak/lavaan/pull/66) | fixed | U67 |
-| N190 | PML with numeric and ordered items: the test statistic uses the intercepts of the numeric items with the wrong sign | wrong inference | PR [69](https://github.com/reckak/lavaan/pull/69) | present | U76 |
+| N190 | PML with numeric and ordered items: the test statistic uses the intercepts of the numeric items with the wrong sign | wrong inference | PR [70](https://github.com/reckak/lavaan/pull/70) | present | U76 |
 
 ### sam
 
@@ -339,8 +341,8 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N185 | local sam() with equal intercepts in several groups: wrong standard errors if the equal intercepts do not fit | wrong inference | **open** | present |  |
 | N186 | local sam() with constraints across the groups: the test slot has another scaled test than fitMeasures() | wrong inference | **open** | present |  |
 | N187 | local sam(): one degree of freedom too many with a free mean of a factor in the syntax | wrong inference | **open** | present |  |
-| N189 | local sam() with equal intercepts in the groups and another estimator than ML, or missing data: the means of the factors are slightly wrong | wrong result | PR [69](https://github.com/reckak/lavaan/pull/69) | present | U75 |
-| N191 | local sam() with an ordered outcome, equal thresholds in the groups and a covariate with a nonzero mean: wrong thresholds and slopes | wrong result | PR [69](https://github.com/reckak/lavaan/pull/69) | present | U77 |
+| N189 | local sam() with equal intercepts in the groups and another estimator than ML, or missing data: the means of the factors are slightly wrong | wrong result | PR [70](https://github.com/reckak/lavaan/pull/70) | present | U75 |
+| N191 | local sam() with an ordered outcome, equal thresholds in the groups and a covariate with a nonzero mean: wrong thresholds and slopes | wrong result | PR [70](https://github.com/reckak/lavaan/pull/70) | present | U77 |
 | N192 | local sam() with estimator = "PML" and equal thresholds in the groups: the means of the factors are slightly wrong | wrong result | **open** | present |  |
 
 ### two levels
@@ -361,7 +363,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N172 | two levels: wrong estimates if all the variables have large units | wrong result | **open** | present |  |
 | N175 | two levels, estimator = "WLS": no standard errors if the variables have different units | wrong inference | **open** | present |  |
 | N181 | two levels: a covariate at the within level that is a dependent variable at the between level is fixed at a wrong within variance | inaccuracy | PR [62](https://github.com/reckak/lavaan/pull/62) | present | U71 |
-| N183 | two levels, conditional.x = TRUE and baseline.type = "nested": the baseline model can not be estimated | crash | PR [69](https://github.com/reckak/lavaan/pull/69) | fixed |  |
+| N183 | two levels, conditional.x = TRUE and baseline.type = "nested": the baseline model can not be estimated | crash | PR [70](https://github.com/reckak/lavaan/pull/70) | fixed |  |
 
 ### two levels: conditional.x
 
@@ -595,7 +597,7 @@ The official version still has these problems. "Unit" is the planned pull reques
 | `lav_samp_wishart_y()` | N180 |
 | `lav_sc()` | N142, N156 |
 | `lav_sc_wls()` | N137, N143 |
-| `lav_start()` | N25, N44, N46, N116 |
+| `lav_start()` | N25, N44, N46, N116, N188 |
 | `lav_step01_ovnames_group()` | N57, N61 |
 | `lav_step01_ovnames_grouporder()` | N182 |
 | `lav_step03_data()` | L32 |
@@ -604,8 +606,8 @@ The official version still has these problems. "Unit" is the planned pull reques
 | `lav_step11_estoptim()` | N89, N101 |
 | `lav_test_browne()` | N52 |
 | `lav_test_diff_a()` | N122, N134 |
-| `lav_test_diff_h1_h0()` | N171 |
-| `lav_test_diff_m10()` | N133 |
+| `lav_test_diff_h1_h0()` | N171, N188 |
+| `lav_test_diff_m10()` | N133, N188 |
 | `lav_test_diff_satorra2000()` | N71 |
 | `lav_test_diff_sb2010()` | N79, N133, N171, N176 |
 | `lav_test_fmg()` | N76, N128 |

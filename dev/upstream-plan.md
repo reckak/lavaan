@@ -128,7 +128,7 @@ explicitly asks.
 | [U78](#u78-two-stage-missing-data-the-first-order-information) | two-stage missing data: the first-order information | N193 | none | ready to be prepared |
 
 The findings N109, N110, N112, N119, N129, N131, N146, N151, N152, N158, N171
-to N179, N184 to N187 and N192 are still open in the fork and have no unit yet.
+to N179, N184 to N188 and N192 are still open in the fork and have no unit yet.
 
 ## Units
 
