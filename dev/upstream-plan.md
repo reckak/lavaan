@@ -105,11 +105,26 @@ explicitly asks.
 | [U55](#u55-local-sam-latent-means-and-intercepts) | local sam(): latent means and intercepts | N126, N127, N132 | U34 | ready to be prepared |
 | [U56](#u56-two-levels-with-ordered-items-implied-between-moments) | two levels with ordered items: implied between moments | N147 | U40 | ready to be prepared |
 | [U57](#u57-manlavoptionsrd-non_pd_action) | man/lavOptions.Rd: non_pd_action | N149 | none | ready to be prepared |
+| [U58](#u58-satorrabentler2010-the-larger-model-at-the-moments-of-the-smaller-one) | satorra.bentler.2010: the larger model at the moments of the smaller one | N133 | U48 | ready to be prepared |
+| [U59](#u59-satorra2000-another-order-of-the-variables) | satorra.2000: another order of the variables | N134 | U48 | ready to be prepared |
+| [U60](#u60-lavtestlrt-and-lavtestwald-names-of-the-models-se--none) | lavTestLRT() and lavTestWald(): names of the models, se = "none" | N136, N166 | none | ready to be prepared |
+| [U61](#u61-lavresiduals-the-units-of-the-variables) | lavResiduals(): the units of the variables | N138, N139, N165 | U54 | ready to be prepared |
+| [U62](#u62-lavresiduals-two-stage-missing-data) | lavResiduals(): two-stage missing data | N155 | none | ready to be prepared |
+| [U63](#u63-lavscores-ordered-data-and-estimator--wls) | lavScores(): ordered data and estimator = "WLS" | N137, N156 | U52 | ready to be prepared |
+| [U64](#u64-lavpredictassemble--true-some-of-the-groups) | lavPredict(assemble = TRUE): some of the groups | N153 | none | ready to be prepared |
+| [U65](#u65-iv-js-and-mgm-clusters) | IV, JS and MGM: clusters | N154 | none | ready to be prepared |
+| [U66](#u66-se--none-the-same-test-statistics) | se = "none": the same test statistics | N157 | none | ready to be prepared |
+| [U67](#u67-estimator--pml-with-ceqsimple--true) | estimator = "PML" with ceq.simple = TRUE | N135 | none | ready to be prepared |
+| [U68](#u68-local-sam-conditionalx--true-and-equal-latent-means) | local sam(): conditional.x = TRUE and equal latent means | N159, N160 | U55 | ready to be prepared |
+| [U69](#u69-two-levels-with-ordered-items-means-in-the-structural-part) | two levels with ordered items: means in the structural part | N161 | U56 | ready to be prepared |
 | [U70](#u70-parallel--snow-the-version-of-lavaan-in-the-processes) | parallel = "snow": the version of lavaan in the processes | L12 | none | ready to be prepared |
 | [U71](#u71-two-levels-a-covariate-that-is-dependent-at-the-other-level) | two levels: a covariate that is dependent at the other level | N181 | none | ready to be prepared |
+| [U72](#u72-sam-two-levels-with-several-groups-or-missing-data) | sam(): two levels with several groups or missing data | N163, N164, N167 | U34 | ready to be prepared |
+| [U73](#u73-sam-parameters-of-both-steps) | sam(): parameters of both steps | N162, N169, N170 | U68 | ready to be prepared |
+| [U74](#u74-random-numbers-in-the-arguments-of-lavaan) | random numbers in the arguments of lavaan() | N168 | none | ready to be prepared |
 
-The findings N109, N110, N112, N119, N129, N131, N133 to N139, N146 and N151 to
-N166 are still open in the fork and have no unit yet.
+The findings N109, N110, N112, N119, N129, N131, N146, N151, N152, N158, N171
+to N179 and N183 to N187 are still open in the fork and have no unit yet.
 
 ## Units
 
@@ -1339,7 +1354,7 @@ ordered data with several groups or deleted cases.
 - **Needs:** none
 - **Source in the fork:** pull request 55
 - **State:** ready to be prepared
-- **Note:** N137 (sign and scale of the WLS scores) is not part of it.
+- **Note:** the WLS scores themselves (N137) are U63.
 
 Draft:
 
@@ -1447,6 +1462,255 @@ Draft:
 
 > The default of non_pd_action is "warn".
 
+### U58 satorra.bentler.2010: the larger model at the moments of the smaller one
+
+The difference test depends on how the larger model is written, and it can be
+negative.
+
+- **Findings:** N133
+- **Example:** `dev/repro/N133.R`
+- **Commits:** one
+- **Files:** R/lav_test_diff.R, R/lav_pml_test_plrt.R, man/lavTestLRT.Rd
+- **Size:** about 125 lines
+- **Needs:** U48
+- **Source in the fork:** pull request 64
+- **State:** ready to be prepared
+- **Note:** N171 (MLR, the same parameters) is not part of it: ask.
+
+Draft:
+
+> The method evaluates the larger model at the estimates of the smaller one.
+> The estimates were copied by parameter name, which is wrong if the models
+> have other parameters (a fixed variance instead of a fixed loading). Now
+> the parameter values are used that give the implied moments of the smaller
+> model.
+
+### U59 satorra.2000: another order of the variables
+
+The difference test is wrong if the observed variables have another order in
+the two models.
+
+- **Findings:** N134
+- **Example:** `dev/repro/N134.R`
+- **Commits:** one
+- **Files:** R/lav_test_diff.R
+- **Size:** about 10 lines
+- **Needs:** U48
+- **Source in the fork:** pull request 64
+- **State:** ready to be prepared
+
+Draft:
+
+> The rows of the two Jacobians are now matched by name. Example: 7.68 for
+> both orders; before 7.68 and 4.86.
+
+### U60 lavTestLRT() and lavTestWald(): names of the models, se = "none"
+
+`lavTestLRT()` stops if a model is a long expression, and `lavTestWald()` has
+an obscure error if there are no standard errors.
+
+- **Findings:** N136, N166
+- **Example:** `dev/repro/N166.R`
+- **Commits:** 1. the names of the models; 2. the message
+- **Files:** R/lav_test_LRT.R, R/lav_test_net.R, R/lav_object_methods.R,
+  R/lav_test_Wald.R
+- **Size:** about 25 lines
+- **Needs:** none
+- **Source in the fork:** pull request 64
+- **State:** ready to be prepared
+
+Draft:
+
+> A model that is given as a long expression now has a short name, also in
+> anova() and lavTestNET().
+
+### U61 lavResiduals(): the units of the variables
+
+The z values, the SRMR and the CRMR change if the variables have other units,
+because of fixed limits.
+
+- **Findings:** N138, N139, N165
+- **Example:** `dev/repro/N139.R`
+- **Commits:** 1. limits for small residuals; 2. statistics with a small
+  information; 3. the generalized inverse
+- **Files:** R/lav_residuals.R, R/lav_model_h1_information.R,
+  R/lav_model_information.R, R/lav_object_summary.R
+- **Size:** about 130 lines
+- **Needs:** U54
+- **Source in the fork:** pull request 64
+- **State:** ready to be prepared
+- **Note:** z values of residuals below 1e-4 change (they were almost zero).
+
+Draft:
+
+> Residuals below 1e-5 were set to zero, and statistics with a relatively
+> small information were treated as fixed. All the limits are now relative to
+> the units of the variables.
+
+### U62 lavResiduals(): two-stage missing data
+
+`lavResiduals()` stops for `missing = "two.stage"` and `"robust.two.stage"`.
+
+- **Findings:** N155
+- **Example:** `dev/repro/N155.R`
+- **Commits:** one
+- **Files:** R/lav_model_h1_information.R
+- **Size:** about 15 lines
+- **Needs:** none
+- **Source in the fork:** pull request 64
+- **State:** ready to be prepared
+
+Draft:
+
+> The covariance matrix of the stage 1 estimates is already computed for the
+> standard errors of the parameters. It is now used for the residuals too.
+
+### U63 lavScores(): ordered data and estimator = "WLS"
+
+The scores are not the derivatives of the fit function, and the message for
+other estimators is wrong.
+
+- **Findings:** N137, N156
+- **Example:** `dev/repro/N137.R`
+- **Commits:** 1. the scores; 2. the message
+- **Files:** R/lav_scores.R, R/lav_constraints.R, man/lav_scores.Rd
+- **Size:** about 80 lines
+- **Needs:** U52
+- **Source in the fork:** pull request 66
+- **State:** ready to be prepared
+- **Note:** Changes all the values: ask first, the original code has another
+  author.
+
+Draft:
+
+> The score of a case now uses its influence on the thresholds and polychoric
+> correlations. The sandwich that is made of these scores gives the reported
+> standard errors.
+
+### U64 lavPredict(assemble = TRUE): some of the groups
+
+If `group.label` selects some of the groups, `assemble = TRUE` stops or gives a
+wrong number of rows.
+
+- **Findings:** N153
+- **Example:** `dev/repro/N153.R`
+- **Commits:** one
+- **Files:** R/lav_data.R, R/lav_predict.R, R/lav_predict_y.R,
+  man/lavPredict.Rd, man/lavPredictY.Rd, man/lavResidualsY.Rd
+- **Size:** about 50 lines
+- **Needs:** none
+- **Source in the fork:** pull request 66
+- **State:** ready to be prepared
+
+Draft:
+
+> The result has one row for each row of the data; the rows of the other
+> groups are NA.
+
+### U65 IV, JS and MGM: clusters
+
+The clusters are ignored without a message, so that the standard errors are too
+small.
+
+- **Findings:** N154
+- **Example:** `dev/repro/N154.R`
+- **Commits:** one
+- **Files:** R/lav_options.R, R/lav_options_estimator.R, R/lav_options_se.R,
+  R/lav_optim_noniter_vcov.R, R/lav_sem_js.R, R/lav_sem_miiv.R,
+  man/estimator_iv.Rd, man/estimator_js.Rd
+- **Size:** about 90 lines
+- **Needs:** none
+- **Source in the fork:** pull request 66
+- **State:** ready to be prepared
+- **Note:** MGM with weights and clusters stops with a message.
+
+Draft:
+
+> With clusters, these estimators now use the cluster-robust covariance
+> matrix of the sample statistics for the standard errors and the test, as
+> with sampling weights.
+
+### U66 se = "none": the same test statistics
+
+With `se = "none"`, other defaults for the test and the information are used,
+so that the test statistic changes.
+
+- **Findings:** N157
+- **Example:** `dev/repro/N157.R`
+- **Commits:** one
+- **Files:** R/lav_options.R, R/lav_lavaan_step02_options.R, man/lavOptions.Rd
+- **Size:** about 40 lines
+- **Needs:** none
+- **Source in the fork:** pull request 66
+- **State:** ready to be prepared
+- **Note:** With sampling weights, the default test becomes the robust one,
+  which takes longer: ask first.
+
+Draft:
+
+> The options that belong to the test are now those of the default standard
+> errors, whether or not these are computed.
+
+### U67 estimator = "PML" with ceq.simple = TRUE
+
+The model does not converge.
+
+- **Findings:** N135
+- **Example:** `dev/repro/N135.R`
+- **Commits:** one
+- **Files:** R/lav_model_gradient.R, R/lav_pml_plrt.R, R/lav_test.R
+- **Size:** about 15 lines
+- **Needs:** none
+- **Source in the fork:** pull request 66
+- **State:** ready to be prepared
+
+Draft:
+
+> The gradient is now reduced to the free parameters.
+
+### U68 local sam(): conditional.x = TRUE and equal latent means
+
+A factor that does not depend on the covariates is forced to be unrelated to
+them. Latent means that are fixed to be equal are ignored.
+
+- **Findings:** N159, N160
+- **Example:** `dev/repro/N159.R`
+- **Commits:** 1. free relations with the covariates in the structural part; 2.
+  latent means
+- **Files:** R/lav_partable_subset.R, R/lav_sam_step2.R, R/lav_sam_step2_int.R,
+  R/lav_sam_step2_se.R, man/sam.Rd
+- **Size:** about 260 lines
+- **Needs:** U55
+- **Source in the fork:** pull request 67
+- **State:** ready to be prepared
+
+Draft:
+
+> The relations of an exogenous factor with the covariates are not restricted
+> in the structural part, as with conditional.x = FALSE. With equal
+> intercepts of the indicators, fixed latent means are a restriction of the
+> structural part.
+
+### U69 two levels with ordered items: means in the structural part
+
+The thresholds ignore the means that are implied by the structural part, so
+that the estimates are wrong, for example if a covariate has a mean.
+
+- **Findings:** N161
+- **Example:** `dev/repro/N161.R`
+- **Commits:** one
+- **Files:** R/lav_model_wls_2l_cat.R
+- **Size:** about 40 lines
+- **Needs:** U56
+- **Source in the fork:** pull request 67
+- **State:** ready to be prepared
+
+Draft:
+
+> The implied means of both levels are now subtracted from the thresholds,
+> and they are part of the means of the continuous variables. Adding a
+> constant to a covariate no longer changes the slopes and the test.
+
 ### U70 parallel = "snow": the version of lavaan in the processes
 
 With `optim_method = "bfgs"` or `"nlminb"`, the processes load the lavaan of the
@@ -1492,6 +1756,71 @@ Draft:
 > between level. The estimates and standard errors of this variable were
 > slightly different from those with fixed.x = FALSE. The variance is now
 > a free parameter in these models.
+
+### U72 sam(): two levels with several groups or missing data
+
+Local `sam()` stops for two levels with several groups, `sam()` stops with
+`missing = "ml"`, and the standard errors of the global method are too large.
+
+- **Findings:** N163, N164, N167
+- **Example:** `dev/repro/N167.R`
+- **Commits:** 1. local method, several groups; 2. the number of clusters; 3.
+  missing values
+- **Files:** R/lav_sam_step2.R, R/lav_sam_step2_se.R, R/lav_data_update.R
+- **Size:** about 15 lines
+- **Needs:** U34
+- **Source in the fork:** pull request 67
+- **State:** ready to be prepared
+
+Draft:
+
+> The number of clusters is now that of all the groups, and the missing
+> patterns of a measurement block contain the cluster structure.
+
+### U73 sam(): parameters of both steps
+
+The covariances between the estimates of the two steps are zero in `vcov()`,
+and defined parameters that use both steps are zero.
+
+- **Findings:** N162, N169, N170
+- **Example:** `dev/repro/N169.R`
+- **Commits:** 1. defined parameters within a block; 2. defined parameters and
+  constraints of both steps; 3. the covariances
+- **Files:** R/lav_sam_step1.R, R/lav_sam_step2.R, R/lav_sam_step2_int.R,
+  R/lav_sam_step2_se.R, R/xxx_sam.R, man/sam.Rd
+- **Size:** about 250 lines
+- **Needs:** U68
+- **Source in the fork:** pull request 67
+- **State:** ready to be prepared
+- **Note:** Constraints that involve both steps now stop: ask first.
+
+Draft:
+
+> Defined parameters are now computed from the final estimates of both steps.
+> The covariances between the steps come from the two-step correction, or
+> from the influence functions. They agree with a bootstrap.
+
+### U74 random numbers in the arguments of lavaan()
+
+`cfa(model, d[sample(n, replace = TRUE), ])` in a loop uses the same sample in
+every call.
+
+- **Findings:** N168
+- **Example:** `dev/repro/N168.R`
+- **Commits:** one
+- **Files:** R/xxx_lavaan.R
+- **Size:** about 12 lines
+- **Needs:** none
+- **Source in the fork:** pull request 61
+- **State:** ready to be prepared
+- **Note:** Send it early: it can invalidate simulations of users, and it is in
+  the version on CRAN.
+
+Draft:
+
+> lavaan() stores the seed at the start and restores it at the end. As R
+> evaluates arguments later, the data were drawn after the seed was stored.
+> The arguments are now evaluated first.
 
 ## Fixed in both versions
 
