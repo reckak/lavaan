@@ -473,8 +473,8 @@ rule_condx <- function(model, data, ...) {
   out
 }
 
-# the units of the variables do not change the fit, nor the standardized
-# solution
+# the units of the variables do not change the fit, the standardized solution,
+# nor the z values of the residuals and the correlation residuals
 rule_units <- function(model, data, factors, ...) {
   d <- e <- bench_data(data)
   for (v in names(factors)) e[[v]] <- d[[v]] * factors[[v]]
@@ -485,8 +485,20 @@ rule_units <- function(model, data, factors, ...) {
     s <- s[s$op != "~1", ]
     stats::setNames(s$est.std, parameter_names(s))
   }
+  # (with many observations, a z value depends on small differences of the
+  # estimates)
+  residuals <- function(f) {
+    out <- lapply(c("raw", "cor.bentler"), function(type) {
+      r <- lavResiduals(f, type = type, summary = FALSE)
+      if (!is.null(r$type)) r <- list(r)
+      lapply(r, function(x) x[grepl("[.]z$", names(x))])
+    })
+    out <- unlist(out)
+    replace(out, is.na(out), 0)
+  }
   list(`chi-square` = check(apart(chisq(a), chisq(b)), 1e-3),
-       standardized = check(apart(std(a), std(b)), 1e-3))
+       standardized = check(apart(std(a), std(b)), 1e-3),
+       residuals = check(apart(residuals(a), residuals(b)), 0.05))
 }
 
 # the order of the rows and of the columns changes nothing
@@ -1228,12 +1240,30 @@ rule_cases <- function() {
         paste0(sub("y2 + y3", "y2 + a*y3", two[["two"]], fixed = TRUE),
                "\na == 0.9")), "two", cluster = "id", estimator = "MLR",
       lrt = exact)
+  to_y <- function(x) gsub("u([1-4])", "y\\1", x)
   u4 <- c("f =~ NA*u1 + a*u1 + a*u2 + u3 + u4\nf ~~ 1*f",
           "f =~ 1*u1 + 1*u2 + u3 + u4", "f =~ u4 + u3 + a*u2 + a*u1")
   u_names <- paste0("u", 1:4)
   larger <- c("f =~ u1 + u2 + u3 + u4", "f =~ NA*u1 + u2 + u3 + u4\nf ~~ 1*f",
               "f =~ u4 + u2 + u3 + u1",
               "f =~ NA*u1 + a*u1 + b*u2 + c*u3 + d*u4\na + b + c + d == 4")
+  # the test of Satorra and Bentler (2010), and another order of the variables
+  sb2010 <- list(method = "satorra.bentler.2010")
+  add("difference.sb2010", TRUE, "rule_difference", to_y(larger), to_y(u4),
+      "one", estimator = "MLM", lrt = sb2010)
+  add("difference.sb2010.groups", FALSE, "rule_difference", to_y(larger[1:3]),
+      to_y(u4[1]), "one", estimator = "MLM", group = "g", lrt = sb2010)
+  add("difference.sb2010.WLSM", FALSE, "rule_difference", larger, u4, "one",
+      estimator = "WLSM", ordered = u_names, lrt = sb2010)
+  add("difference.sb2010.FIML", FALSE, "rule_difference", to_y(larger),
+      to_y(u4), "one_missing", estimator = "MLR", missing = "ml",
+      information = "expected", lrt = sb2010)
+  add("difference.order", TRUE, "rule_difference", to_y(larger[c(1, 3)]),
+      to_y(u4), "one", estimator = "MLM",
+      lrt = list(method = "satorra.2000"))
+  add("difference.order.WLSMV", FALSE, "rule_difference", larger[c(1, 3)],
+      u4, "one", estimator = "WLSMV", ordered = u_names,
+      lrt = list(method = "satorra.2000"))
   pml <- function(id, quick, model, restricted, ...) {
     add(paste0("difference.PML", id), quick, "rule_difference", model,
         restricted, "one", estimator = "PML", ...)

@@ -171,8 +171,10 @@ setMethod(
 # lhs/op/rhs components, used by the output = "text" largest-residuals tables.
 # Structurally fixed moments (zero or unavailable se) are dropped. If the block
 # list carries '.se'/'.z' companions (se = TRUE / zstat = TRUE), the 'se'/'z'
-# columns are filled; otherwise they are NA.
-lav_residuals_table_rows <- function(block_list, cov_diagonal = TRUE) {
+# columns are filled; otherwise they are NA. units: the units of the elements
+# (see lav_residuals_units()), if they are not standardized.
+lav_residuals_table_rows <- function(block_list, cov_diagonal = TRUE,
+                                     units = NULL) {
   sym_names   <- c("cov", "res.cov")     # symmetric (co)variance matrices
   int_names   <- c("mean", "res.int")    # means / intercepts
   th_names    <- c("th", "res.th")       # thresholds
@@ -236,11 +238,13 @@ lav_residuals_table_rows <- function(block_list, cov_diagonal = TRUE) {
     }
 
     n_el <- length(name)
+    units_el <- units[[nm]]
     parts[[nm]] <- data.frame(
       group = grp, lhs = lhs, op = op, rhs = rhs, name = name,
       res = sel(res_el),
       se = if (!is.null(se_el)) sel(se_el) else rep(NA_real_, n_el),
       z = if (!is.null(z_el)) sel(z_el) else rep(NA_real_, n_el),
+      unit = if (length(units_el) > 1L) sel(units_el) else 1,
       stringsAsFactors = FALSE
     )
   }
@@ -249,7 +253,8 @@ lav_residuals_table_rows <- function(block_list, cov_diagonal = TRUE) {
     rows <- data.frame(
       group = character(0), lhs = character(0), op = character(0),
       rhs = character(0), name = character(0), res = numeric(0),
-      se = numeric(0), z = numeric(0), stringsAsFactors = FALSE
+      se = numeric(0), z = numeric(0), unit = numeric(0),
+      stringsAsFactors = FALSE
     )
   } else {
     rows <- do.call(rbind, parts)
@@ -263,11 +268,11 @@ lav_residuals_table_rows <- function(block_list, cov_diagonal = TRUE) {
   # available (e.g. the gated multigroup + multilevel case), fall back to the
   # residual magnitude.
   if (any(is.finite(rows$se))) {
-    keep <- is.finite(rows$se) & abs(rows$se) > 1e-08
+    keep <- is.finite(rows$se) & abs(rows$se) > 1e-08 * rows$unit
   } else {
-    keep <- is.finite(rows$res) & abs(rows$res) > 1e-06
+    keep <- is.finite(rows$res) & abs(rows$res) > 1e-06 * rows$unit
   }
-  rows <- rows[keep, , drop = FALSE]
+  rows <- rows[keep, names(rows) != "unit", drop = FALSE]
   rownames(rows) <- NULL
 
   rows
@@ -275,8 +280,10 @@ lav_residuals_table_rows <- function(block_list, cov_diagonal = TRUE) {
 
 # the flat (name / res / [se] / [z]) data.frame used by output = "table"
 lav_residuals_table_block <- function(block_list, se = FALSE, zstat = FALSE,
-                                      cov_diagonal = TRUE) {
-  rows <- lav_residuals_table_rows(block_list, cov_diagonal = cov_diagonal)
+                                      cov_diagonal = TRUE, units = NULL) {
+  rows <- lav_residuals_table_rows(block_list,
+    cov_diagonal = cov_diagonal, units = units
+  )
   tab <- rows[, c("name", "res", "se", "z"), drop = FALSE]
   rownames(tab) <- NULL
 
@@ -291,8 +298,10 @@ lav_residuals_table_block <- function(block_list, se = FALSE, zstat = FALSE,
 # group (Covariances, Variances, Intercepts, Thresholds, Regressions). Returns
 # a data.frame with the group order preserved (used by output = "text").
 lav_residuals_largest_block <- function(block_list, cov_diagonal = TRUE,
-                                        n_largest = 5L) {
-  rows <- lav_residuals_table_rows(block_list, cov_diagonal = cov_diagonal)
+                                        n_largest = 5L, units = NULL) {
+  rows <- lav_residuals_table_rows(block_list,
+    cov_diagonal = cov_diagonal, units = units
+  )
   if (nrow(rows) == 0L) {
     return(rows)
   }
@@ -426,6 +435,12 @@ lavResiduals <- function(object, type = "cor_bentler", h1 = NULL,         # noli
     summary_blocks_combined = combine, acov = acov
   )
 
+  # the units of the raw residuals and their standard errors
+  units_list <- NULL
+  if (table_output || text_output) {
+    units_list <- lav_residuals_units_type(object, type = type)
+  }
+
   if (output == "table") {
     # variance (diagonal) residuals are informative for the raw-style metrics
     # but structurally zero in the correlation metrics, so we only list them
@@ -439,7 +454,8 @@ lavResiduals <- function(object, type = "cor_bentler", h1 = NULL,         # noli
     for (block in seq_len(nblocks)) {
       block_list <- if (nblocks == 1L) out else out[[block]]
       tab <- lav_residuals_table_block(block_list,
-        se = se, zstat = zstat, cov_diagonal = cov_diagonal
+        se = se, zstat = zstat, cov_diagonal = cov_diagonal,
+        units = units_list[[block]]
       )
 
       # round the numeric columns
@@ -473,7 +489,7 @@ lavResiduals <- function(object, type = "cor_bentler", h1 = NULL,         # noli
       drop_single = drop_list_single_group, n_largest = n_largest,
       show_se = isTRUE(se), show_z = isTRUE(zstat), ci_level = usrmr_ci_level,
       combine = isTRUE(combine), do_summary = isTRUE(summary),
-      do_largest = isTRUE(elementwise)
+      do_largest = isTRUE(elementwise), units_list = units_list
     )
   } else if (!elementwise) {
     # output = "list" but only the summary information is requested: return the
@@ -505,7 +521,8 @@ lav_residuals_list_to_text <- function(out, type, nblocks, drop_single = TRUE,
                                        n_largest = 5L, show_se = FALSE,
                                        show_z = TRUE, ci_level = 0.90,
                                        combine = FALSE, do_summary = TRUE,
-                                       do_largest = TRUE) {
+                                       do_largest = TRUE,
+                                       units_list = NULL) {
   # per-block residual lists
   if (nblocks == 1L) {
     blk <- if (drop_single) out else out[[1]]
@@ -542,9 +559,10 @@ lav_residuals_list_to_text <- function(out, type, nblocks, drop_single = TRUE,
   if (do_largest) {
     cov_diagonal <- lav_keyword_canonical(type)[1] %in%
       c("raw", "rmr", "normalized", "standardized", "standardized.mplus")
-    largest <- lapply(block_lists, function(b) {
-      lav_residuals_largest_block(b, cov_diagonal = cov_diagonal,
-        n_largest = n_largest
+    largest <- lapply(seq_along(block_lists), function(b) {
+      lav_residuals_largest_block(block_lists[[b]],
+        cov_diagonal = cov_diagonal, n_largest = n_largest,
+        units = units_list[[b]]
       )
     })
     names(largest) <- block_labels
@@ -1007,6 +1025,7 @@ lav_residuals <- function(object, type = "raw", h1 = TRUE,
 
   # pre-scale?
   if (type %in% c("cor.bentler", "cor.bollen")) {
+    units_raw <- lav_residuals_units(object, obs_list)
     for (b in seq_len(nblocks)) {
       var_obs <- if (condx_flag) {
         diag(obs_list[[b]][["res.cov"]])
@@ -1020,16 +1039,18 @@ lav_residuals <- function(object, type = "raw", h1 = TRUE,
       }
 
       # rescale obsList
-      obs_list[[b]] <-
-        lav_residuals_rescale(x = obs_list[[b]], diag_cov = var_obs)
+      obs_list[[b]] <- lav_residuals_rescale(
+        x = obs_list[[b]], diag_cov = var_obs, units = units_raw[[b]]
+      )
       # rescale estList
       if (type == "cor.bentler") { # use obsList
-        est_list[[b]] <-
-          lav_residuals_rescale(x = est_list[[b]], diag_cov = var_obs)
+        est_list[[b]] <- lav_residuals_rescale(
+          x = est_list[[b]], diag_cov = var_obs, units = units_raw[[b]]
+        )
       } else if (type == "cor.bollen") { # use estList for COV only
         est_list[[b]] <- lav_residuals_rescale(
           x = est_list[[b]],
-          diag_cov = var_est, diag_cov2 = var_obs
+          diag_cov = var_est, diag_cov2 = var_obs, units = units_raw[[b]]
         )
       }
 
@@ -1295,8 +1316,8 @@ lav_residuals <- function(object, type = "raw", h1 = TRUE,
 # from rounding, can have a standard error of zero too, and stays zero; both are
 # compared to the units of the residual
 lav_residuals_z <- function(res, se, units = 1, tol = 1e-04) {
-  zero_idx <- which(abs(res) < tol * pmin(units, 1) |
-                      (abs(res) < tol * units & se < 1e-06 * units))
+  zero_idx <- which(abs(res) < tol * units &
+                      (is.na(se) | se < 1e-06 * units))
   if (length(zero_idx) > 0L) {
     se[] <- replace(se, zero_idx, (res * 0 + units)[zero_idx])
   }
@@ -1342,6 +1363,17 @@ lav_residuals_units <- function(object, obs_list) {
       )
     })
   })
+}
+
+# the same for a type of residuals: NULL if they have no units
+lav_residuals_units_type <- function(object, type = "raw") {
+  if (!lav_keyword_canonical(type)[1] %in%
+        c("raw", "rmr", "normalized", "standardized", "standardized.mplus")) {
+    return(NULL)
+  }
+  obs_list <- lav_inspect_sampstat(object, h1 = TRUE,
+                                   drop_list_single_group = FALSE)
+  lav_residuals_units(object, obs_list)
 }
 
 # the joint (stacked over the groups) ACOV of the residuals, as returned by
@@ -2521,14 +2553,27 @@ lav_residuals_summary <- function(object, type = c("rmr", "srmr", "crmr"),
   }
 
   # compute one RMS summary column (captures the various reporting flags)
-  do_rms <- function(stats, acov, pstar, type_name) {
+  do_rms <- function(stats, acov, pstar, type_name, column) {
     lav_residuals_summary_rms(
       stats = stats, acov = acov, se = se, zstat = zstat, pvalue = pvalue,
       unbiased = unbiased, unbiased_se = unbiased_se,
       unbiased_ci = unbiased_ci, unbiased_ci_level = unbiased_ci_level,
       unbiased_zstat = unbiased_zstat, unbiased_test_val = unbiased_test_val,
-      unbiased_pvalue = unbiased_pvalue, pstar = pstar, type = type_name
+      unbiased_pvalue = unbiased_pvalue, pstar = pstar, type = type_name,
+      unit = if (type_name == "rmr") rmr_unit(column) else 1
     )
+  }
+  # RMR: the units of the residuals, from the mean of the (observed) variances
+  rmr_unit <- function(column) {
+    if (column %in% c("cor", "thresholds", "res.th", "res.slopes")) {
+      return(1)
+    }
+    obs <- lav_inspect_sampstat(object, h1 = TRUE,
+                                drop_list_single_group = FALSE)
+    var_mean <- mean(unlist(lapply(obs, function(x) {
+      diag(x[[if (is.null(x[["res.cov"]])) "cov" else "res.cov"]])
+    })))
+    if (column %in% c("cov", "res.cov")) var_mean else sqrt(var_mean)
   }
 
   # The per-block summary is built from a list of "column specs". A column spec
@@ -2719,13 +2764,14 @@ lav_residuals_summary <- function(object, type = c("rmr", "srmr", "crmr"),
     if (length(specs[["res.slopes"]]$stats) == 0L) {
       specs[["res.slopes"]] <- NULL
     }
-    cols <- lapply(specs, function(sp) {
+    cols <- lapply(stats::setNames(nm = names(specs)), function(cn) {
+      sp <- specs[[cn]]
       acov <- if (!is.null(block_acov)) {
         block_acov[sp$lidx, sp$lidx, drop = FALSE]
       } else {
         NULL
       }
-      do_rms(sp$stats, acov, sp$pstar, ty)
+      do_rms(sp$stats, acov, sp$pstar, ty, cn)
     })
     table_1 <- as.data.frame(do.call(cbind, cols))
     colnames(table_1) <- names(specs)
@@ -2773,7 +2819,7 @@ lav_residuals_summary <- function(object, type = c("rmr", "srmr", "crmr"),
           }
         }
       }
-      do_rms(stats, acov, pstar, ty)
+      do_rms(stats, acov, pstar, ty, cn)
     })
     table_1 <- as.data.frame(do.call(cbind, cols))
     colnames(table_1) <- col_names
@@ -2986,7 +3032,7 @@ lav_residuals_summary_rms <- function(stats = NULL, acov = NULL,
                                       unbiased_zstat = FALSE,
                                       unbiased_test_val = 0.05,
                                       unbiased_pvalue = FALSE,
-                                      pstar = 0, type = "rms") {
+                                      pstar = 0, type = "rms", unit = 1) {
   out <- vector("list", length = 0L)
 
 
@@ -2997,6 +3043,9 @@ lav_residuals_summary_rms <- function(stats = NULL, acov = NULL,
     rms <- 0
     se <- unbiased <- zstat <- FALSE
   }
+
+  # a variance that is zero, compared to the units of the residuals
+  avar_limit <- .Machine$double.eps * min(1, unit^2)
 
   # default is NULL
   rms_se <- rms_z <- rms_pvalue <- NULL
@@ -3011,7 +3060,7 @@ lav_residuals_summary_rms <- function(stats = NULL, acov = NULL,
     tr1 <- sum(diag(acov))
     if (se) {
       rms_avar <- tr2 / (tr1 * 2 * pstar)
-      if (!is.finite(rms_avar) || rms_avar < .Machine$double.eps) {
+      if (!is.finite(rms_avar) || rms_avar < avar_limit) {
         rms_se <- as.numeric(NA)
       } else {
         rms_se <- sqrt(rms_avar)
@@ -3035,7 +3084,7 @@ lav_residuals_summary_rms <- function(stats = NULL, acov = NULL,
     if (unbiased_se) {
       urms_avar <- (1 / (k_cov * k_cov) * (tr2 + 2 * e_ve) /
                                                (2 * pstar * t_cov))
-      if (!is.finite(urms_avar) || urms_avar < .Machine$double.eps) {
+      if (!is.finite(urms_avar) || urms_avar < avar_limit) {
         urms_se <- as.numeric(NA)
       } else {
         urms_se <- sqrt(urms_avar)
@@ -3099,50 +3148,36 @@ lav_residuals_summary_rms <- function(stats = NULL, acov = NULL,
 # x is a list with sample statistics (eg output of lavInspect(fit, "sampstat")
 # y is another (possibly the same) list with sample statistics
 #
-# to avoid many 'NAs', we set the scale-factor to 1
-# if the to-be-scaled value is < 1e-05 (in absolute value)
-lav_residuals_rescale <- function(x, diag_cov = NULL, diag_cov2 = NULL) {
+# to avoid many 'NAs' (or arbitrary values), if a variance is (nearly) zero, a
+# value that is zero compared to the units of the variables (see
+# lav_residuals_units()) is divided by these units
+lav_residuals_rescale <- function(x, diag_cov = NULL, diag_cov2 = NULL,
+                                  units = NULL) {
   if (is.null(diag_cov2)) {
     diag_cov2 <- diag_cov
   }
 
   # make sure we can take the sqrt and invert
-  diag_cov[!is.finite(diag_cov)] <- NA
-  diag_cov[diag_cov < .Machine$double.eps] <- NA
-  scale_cov <- tcrossprod(1 / sqrt(diag_cov))
-
+  one_over_sd <- function(variance) {
+    variance[!is.finite(variance)] <- NA
+    limit <- .Machine$double.eps * min(1, max(0, variance, na.rm = TRUE))
+    variance[variance <= limit] <- NA
+    1 / sqrt(variance)
+  }
+  scale_cov <- tcrossprod(one_over_sd(diag_cov))
   # for the mean, we use diag.cov2
-  diag_cov2[!is.finite(diag_cov2)] <- NA
-  diag_cov2[diag_cov2 < .Machine$double.eps] <- NA
-  scale_mean <- 1 / sqrt(diag_cov2)
+  scale_mean <- one_over_sd(diag_cov2)
 
-  # rescale cov
-  if (!is.null(x[["cov"]])) {
-    # catch (near) zero elements in x$cov
-    near_zero_idx <- which(abs(x[["cov"]]) < 1e-05)
-    scale_cov[near_zero_idx] <- 1
-    x[["cov"]][] <- x[["cov"]] * scale_cov
+  rescale <- function(el, scale) {
+    near_zero_idx <- which(abs(x[[el]]) < 1e-05 * units[[el]])
+    scale[near_zero_idx] <- (1 / units[[el]])[near_zero_idx]
+    x[[el]] * scale
   }
-  if (!is.null(x[["res.cov"]])) {
-    # catch (near) zero elements in x$res.cov
-    near_zero_idx <- which(abs(x[["res.cov"]]) < 1e-05)
-    scale_cov[near_zero_idx] <- 1
-    x[["res.cov"]][] <- x[["res.cov"]] * scale_cov
+  for (el in intersect(c("cov", "res.cov"), names(x))) {
+    x[[el]][] <- rescale(el, scale_cov)
   }
-
-  # rescale int/mean
-  if (!is.null(x[["res.int"]])) {
-    # catch (near) zero elements in x$res.int
-    near_zero_idx <- which(abs(x[["res.int"]]) < 1e-05)
-    scale_mean[near_zero_idx] <- 1
-    x[["res.int"]] <- x[["res.int"]] * scale_mean
-  }
-
-  if (!is.null(x[["mean"]])) {
-    # catch (near) zero elements in x$mean
-    near_zero_idx <- which(abs(x[["mean"]]) < 1e-05)
-    scale_mean[near_zero_idx] <- 1
-    x[["mean"]] <- x[["mean"]] * scale_mean
+  for (el in intersect(c("res.int", "mean"), names(x))) {
+    x[[el]] <- rescale(el, scale_mean)
   }
 
   # FIXME: do something sensible for th, slopes, ...

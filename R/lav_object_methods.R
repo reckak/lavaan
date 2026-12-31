@@ -1842,7 +1842,9 @@ setMethod(
     } else {
       logical(0)
     }
-    tmp_names <- sapply(as.list(mcall)[c(FALSE, TRUE, modp)], deparse)
+    tmp_names <- lav_test_lrt_model_names(
+      as.list(mcall)[c(FALSE, TRUE, modp)]
+    )
 
     # the user may have supplied model_names (or model.names) as well; this
     # would clash with the model_names argument we pass to lavTestLRT(), so

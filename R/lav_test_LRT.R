@@ -149,9 +149,8 @@ lavTestLRT <- function(object, ..., method = "default", test = "default",   # no
     }
     names(mods) <- as.character(model_names)
   } else {
-    names(mods) <- sapply(
-      as.list(mcall)[which(c(FALSE, TRUE, modp))],
-      function(x) deparse(x)
+    names(mods) <- lav_test_lrt_model_names(
+      as.list(mcall)[which(c(FALSE, TRUE, modp))]
     )
   }
   # TDJ: Add user-supplied h1 model, if it exists
@@ -1230,4 +1229,20 @@ lav_test_lrt_loglik <- function(mods, casewise_flags = NULL,
   attr(val, "scaled") <- FALSE
   class(val) <- c("anova", class(val))
   val
+}
+
+# the names of the models: the text of the arguments (expressions). If this has
+# more than one line, only the first one is used; an argument that is not an
+# expression, but the object itself (eg with do.call()), has no useful text
+lav_test_lrt_model_names <- function(args) {
+  vapply(seq_along(args), function(i) {
+    if (isS4(args[[i]])) {
+      return(paste("Model", i))
+    }
+    text <- deparse(args[[i]])
+    if (length(text) > 1L) {
+      text <- paste(trimws(text[1L]), "...")
+    }
+    text
+  }, character(1L))
 }

@@ -262,6 +262,86 @@ h0 <- mlr2(two(within, within))
 near(exact(h1, h0),
      hand(h1, h0, rbind(Aw, Ab, restrict(h1, c("f=~y2", "f=~y2.b2")))), 1e-3)
 
+## the observed variables of the two models have another order (N134) -------
+
+delta <- function(fit1, fit0) exact(fit1, fit0, "delta")
+# the derivatives of the moments with names (the group, the two variables, and
+# the level); one column for the parameters with the same label
+named_delta <- function(fit) {
+  D <- lavInspect(fit, "delta")
+  if (!is.list(D)) D <- list(D)
+  D <- do.call(rbind, lapply(seq_along(D), function(g) {
+    x <- unclass(D[[g]])
+    name <- sapply(strsplit(rownames(x), "~~"), function(y) {
+      paste(sort(y), collapse = "~~")
+    })
+    rownames(x) <- paste(g, name, duplicated(name))
+    x
+  }))
+  M <- sapply(unique(colnames(D)), function(x) as.numeric(colnames(D) == x))
+  list(D = D %*% M, M = M)
+}
+# hand(), but the restrictions follow from these derivatives
+hand2 <- function(fit1, fit0) {
+  D1 <- named_delta(fit1)
+  D0 <- named_delta(fit0)$D
+  stopifnot(setequal(rownames(D1$D), rownames(D0)))
+  D0 <- D0[rownames(D1$D), ]
+  H <- solve(crossprod(D1$D), crossprod(D1$D, D0))
+  A <- t(qr.Q(qr(H), complete = TRUE)[, -seq_len(ncol(H)), drop = FALSE])
+  M <- D1$M
+  hand(fit1, fit0, A %*% solve(crossprod(M), t(M)), M)
+}
+# (another order of the factors: also another order of the variables)
+turned <- function(i, j, k) {
+  paste("s =~", s[k], "\n t =~", t_[j], "\n v =~", v[i])
+}
+h1 <- mlm(turned(1, 1, 1))
+h0 <- mlm(three(2, 1, 1))
+near(delta(h1, h0), hand2(h1, h0), 1e-4)
+near(delta(h1, h0), delta(mlm(three(1, 1, 1)), h0), 1e-3)
+h1 <- mlm(turned(1, 2, 1))
+h0 <- mlm(three(2, 2, 1))
+near(delta(h1, h0), hand2(h1, h0), 1e-4)
+h1 <- mlm(turned(1, 1, 1), group = "school")
+near(delta(h1, gl), hand2(h1, gl), 1e-3)
+# thresholds, and thresholds with means and variances
+cats <- HS
+for (x in paste0("x", 1:5)) {
+  cats[[x]] <- findInterval(HS[[x]], quantile(HS[[x]], c(0.3, 0.7)))
+}
+for (ordered in list(paste0("x", 1:5), c("x1", "x4"))) {
+  for (condx in c(FALSE, TRUE)) {
+    dwls <- function(model) {
+      sem(model, cats, ordered = ordered, estimator = "WLSM",
+          conditional.x = condx)
+    }
+    h1 <- dwls("f =~ x1 + x5 + x4 + x3 + x2 \n f ~ agemo + ageyr")
+    h0 <- dwls("f =~ x1 + a*x2 + a*x3 + x4 + x5 \n f ~ ageyr + agemo")
+    near(delta(h1, h0), hand2(h1, h0), 1e-3)
+  }
+}
+# two levels: another order in each level; the covariates also have another one
+turn <- paste("level: 1 \n f =~ y1 + y4 + y3 + y2 \n f ~ x2 + x1 \n",
+              "level: 2 \n f =~ y1 + y3 + y2 + y4 \n f ~ w2 + w1")
+for (condx in c(FALSE, TRUE)) {
+  mlrx <- function(model) {
+    sem(model, Demo.twolevel, cluster = "cluster", estimator = "MLR",
+        conditional.x = condx)
+  }
+  h1 <- mlrx(turn)
+  h0 <- mlrx(sub("f ~ x1", "f ~ x1 + x2", two(within, between)))
+  # (conditional.x = TRUE uses the same, unconditional, moments)
+  if (!condx) expected <- hand2(h1, h0)
+  near(delta(h1, h0), expected, 1e-3)
+}
+# the FMG tests: the same model, the variables in two orders
+fmg <- function(fit1, fit0) {
+  lavTestLRT(fit1, fit0, test = "pall_ug_ml")[2, "Chisq diff"]
+}
+h0 <- mlm(three(2, 1, 1))
+near(fmg(mlm(turned(1, 1, 1)), h0), fmg(mlm(three(1, 1, 1)), h0), 1e-3)
+
 ## PML: the larger model is written in another way (N125) -------------------
 
 # two data sets: with and without two equal loadings (of u1 and u2)
@@ -438,3 +518,128 @@ for (loading in c(0.9, 1.5)) {
   same(covariate, conditional.x = FALSE)
   same(function(x) gsub("u([12])", "y\\1", x), ordered = c("u3", "u4"))
 }
+
+## lavTestWald() without standard errors (N136) -----------------------------
+
+model <- "f =~ x1 + a*x2 + b*x3 + x4"
+fails(lavTestWald(cfa(model, HS, se = "none"), "a == b"), "vcov not available")
+fails(lavTestWald(cfa(model, HS, do.fit = FALSE), "a == b"),
+      "vcov not available")
+
+## the names of the models (N166) -------------------------------------------
+
+fit1 <- cfa("f =~ x1 + x2 + x3 + x4", HS)
+fit0 <- cfa("f =~ x1 + a*x2 + a*x3 + x4", HS)
+fits <- list(fit1, fit0)
+model_names <- function(x) rownames(x)
+stopifnot(
+  identical(model_names(lavTestLRT(fit1, fit0)), c("fit1", "fit0")),
+  identical(model_names(lavTestLRT(fits[[1]], fits[[2]])),
+            c("fits[[1]]", "fits[[2]]")),
+  identical(model_names(do.call(lavTestLRT, fits)), c("Model 1", "Model 2")),
+  identical(model_names(do.call(anova, fits)), c("Model 1", "Model 2"))
+)
+# expressions with two lines, that start in the same way
+long <- lavTestLRT(
+  cfa(data = HS, estimator = "ML", meanstructure = TRUE, std.lv = FALSE,
+      model = "f =~ x1 + x2 + x3 + x4"),
+  cfa(data = HS, estimator = "ML", meanstructure = TRUE, std.lv = FALSE,
+      model = "f =~ x1 + a*x2 + a*x3 + x4")
+)
+stopifnot(nrow(long) == 2L, all(nchar(model_names(long)) < 100L),
+          !anyDuplicated(model_names(long)))
+near(long[, "Chisq"], lavTestLRT(fit1, fit0)[, "Chisq"], 1e-3)
+net <- do.call(lavTestNET, fits)
+stopifnot(identical(colnames(net$nested), c("Model 1", "Model 2")))
+
+## satorra.bentler.2010: the larger model is written in another way (N133) --
+
+bdiag <- function(x) {
+  Reduce(function(a, b) {
+    rbind(cbind(a, matrix(0, nrow(a), ncol(b))),
+          cbind(matrix(0, nrow(b), ncol(a)), b))
+  }, x)
+}
+sb2010 <- function(fit1, fit0) {
+  lavTestLRT(fit1, fit0, method = "satorra.bentler.2010")[2, "Chisq diff"]
+}
+# the formula of Satorra and Bentler (2010): both scaling factors are computed
+# with the matrices of the smaller model. The columns of M are the derivatives
+# of the moments of the larger model with respect to its parameters
+sb_hand <- function(fit1, fit0, M1) {
+  M0 <- named_delta(fit0)$D
+  as_list <- function(x) if (is.list(x)) x else list(x)
+  V <- as_list(lavInspect(fit0, "wls.v"))
+  Gamma <- as_list(lavInspect(fit0, "gamma"))
+  nobs <- unlist(fit0@SampleStats@nobs)
+  W <- bdiag(Map("*", V, nobs / sum(nobs)))
+  G <- bdiag(Map("/", Gamma, nobs / sum(nobs)))
+  trace <- function(D) {
+    WD <- W %*% D
+    sum((W - WD %*% solve(t(D) %*% WD, t(WD))) * G)
+  }
+  m <- fitMeasures(fit0, "df") - fitMeasures(fit1, "df")
+  scaling <- (trace(M0) - trace(M1)) / m
+  (fit0@test[[1]]$stat - fit1@test[[1]]$stat) / scaling
+}
+# one factor with loadings l, variances e of the residuals (and means): the
+# derivatives in the order (means,) vech(covariance matrix)
+one_factor <- function(l, means = FALSE) {
+  p <- length(l)
+  ij <- which(lower.tri(diag(p), diag = TRUE), arr.ind = TRUE)
+  out <- cbind(sapply(1:p, function(k) {
+    (ij[, 1] == k) * l[ij[, 2]] + (ij[, 2] == k) * l[ij[, 1]]
+  }), sapply(1:p, function(k) as.numeric(ij[, 1] == k & ij[, 2] == k)))
+  if (means) bdiag(list(diag(p), out)) else out
+}
+small <- "f =~ NA*x1 + a*x1 + a*x2 + x3 + x4 + x5 \n f ~~ 1*f"
+large <- c("f =~ NA*x1 + x2 + x3 + x4 + x5 \n f ~~ 1*f",
+           "f =~ x1 + x2 + x3 + x4 + x5",
+           "f =~ x4 + x5 + x3 + x1 + x2",
+           "f =~ NA*x1 + l1*x1 + l2*x2 + l3*x3 + x4 + x5 \n l1 + l2 + l3 == 3")
+h0 <- mlm(small)
+l <- coef(h0)[1:5]
+expected <- sb_hand(mlm(large[1]), h0, one_factor(l))
+for (model in large) near(sb2010(mlm(model), h0), expected, 1e-3)
+# groups, with intercepts
+h0 <- mlm(small, group = "school")
+l2 <- lavInspect(h0, "est")[[2]]$lambda[, 1]
+l1 <- lavInspect(h0, "est")[[1]]$lambda[, 1]
+M1 <- bdiag(list(one_factor(l1, TRUE), one_factor(l2, TRUE)))
+expected <- sb_hand(mlm(large[1], group = "school"), h0, M1)
+for (model in large[1:3]) {
+  near(sb2010(mlm(model, group = "school"), h0), expected, 1e-3)
+}
+# other units
+units <- HS
+units[paste0("x", 1:5)] <- t(t(HS[paste0("x", 1:5)]) * 10^c(4, 4, 0, -4, 2))
+h0 <- cfa(small, units, estimator = "MLM")
+expected <- sb2010(mlm(large[1]), mlm(small))
+for (model in large[1:3]) {
+  near(sb2010(cfa(model, units, estimator = "MLM"), h0), expected, 0.01)
+}
+# missing values, categorical data, covariates, two levels
+same <- function(large, small, ...) {
+  h0 <- sem(small, ...)
+  test <- sapply(large, function(model) sb2010(sem(model, ...), h0))
+  stopifnot(test > 0)
+  near(test, rep(test[1], length(test)), 1e-3 * max(1, test))
+}
+miss <- HS
+miss$x1[1:40] <- NA
+miss$x4[30:60] <- NA
+same(large[1:3], small, miss, missing = "ml", estimator = "MLR",
+     information = "expected")
+same(large[1:3], small, cats, ordered = paste0("x", 1:5), estimator = "WLSM")
+x <- "\n f ~ ageyr + agemo"
+same(paste(large[1:3], x), paste(small, x), HS, estimator = "MLM",
+     conditional.x = TRUE)
+# (the Hessian of MLR: if the parameters of H0 are not those of H1, it does not
+# depend on the parameters of H1)
+same(large[2:4], small, HS, estimator = "MLR")
+same(large[2:3], small, HS, estimator = "MLR", group = "school")
+same(large[2:3], small, miss, missing = "ml", estimator = "MLR")
+h0 <- two("NA*y1 + a*y1 + a*y2 + y3 + y4 \n f ~~ 1*f", free)
+x2 <- function(model) sub("f ~ x1", "f ~ x1 + x2", model)
+same(c(x2(two(free, free)), turn), x2(h0), Demo.twolevel, cluster = "cluster",
+     estimator = "MLR")

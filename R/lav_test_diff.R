@@ -324,7 +324,7 @@ lav_test_diff_sb2010 <- function(m1, m0, test = 2,
     # }
   } else {
     # M1 with M0 parameters (as in Satorra & Bentler 2010)
-    m10 <- lav_test_diff_m10(m1, m0, test = TRUE)
+    m10 <- lav_test_diff_h1_h0(m1, m0, test = TRUE)
     c10 <- m10@test[[test]]$scaling.factor
 
     # check if vcov is positive definite (new in 0.6)
@@ -351,6 +351,122 @@ lav_test_diff_sb2010 <- function(m1, m0, test = 2,
     T.delta = t_delta, scaling.factor = cd, df.delta = m,
     T.delta.unscaled = (t0 - t1)
   )
+}
+
+# the model 'm1', but with the parameter values that give the model-implied
+# statistics of 'm0'
+#
+# If the parameters of m0 are also those of m1, these are simply the estimates
+# of m0. Otherwise (for example a fixed loading instead of a fixed variance),
+# find the values with the method of Gauss-Newton. As the models are nested,
+# the solution is exact.
+lav_test_diff_h1_h0 <- function(m1, m0, test = FALSE) {
+  lavmodel <- m1@Model
+  stat_idx <- lav_test_diff_stat_idx(m1 = m1, m0 = m0, uncond = FALSE)
+  target <- unlist(lav_model_wls_est(m0@Model))[stat_idx]
+  # do not depend on the units of the variables
+  scale <- lav_test_diff_stat_scale(m1)
+  has_ceq <- !is.null(formals(lavmodel@ceq.function))
+
+  # the residuals: also for the equality constraints of m1
+  residuals <- function(x) {
+    lavmodel <- lav_model_set_parameters(lavmodel, x = x)
+    c((target - unlist(lav_model_wls_est(lavmodel))) / scale,
+      if (has_ceq) -1 * lavmodel@ceq.function(x))
+  }
+
+  # the estimates of m0; parameters that are not in m0 are zero
+  pt0 <- m0@ParTable
+  pt1 <- m1@ParTable
+  par_key <- function(pt) {
+    swap <- pt$op == "~~" & pt$lhs > pt$rhs
+    paste(ifelse(swap, pt$rhs, pt$lhs), pt$op, ifelse(swap, pt$lhs, pt$rhs),
+          pt$block, sep = "\r")
+  }
+  free_idx <- which(pt1$free > 0L & !duplicated(pt1$free))
+  x <- numeric(length(free_idx))
+  x[pt1$free[free_idx]] <- pt0$est[match(par_key(pt1), par_key(pt0))][free_idx]
+  x[is.na(x)] <- 0
+  res <- try(residuals(x), silent = TRUE)
+  if (!inherits(res, "try-error") && isTRUE(max(abs(res)) < 1e-6)) {
+    return(lav_test_diff_m10(m1 = m1, m0 = m0, test = test))
+  }
+
+  x <- lav_model_get_parameters(lavmodel)
+  res <- residuals(x)
+  for (i in seq_len(100L)) {
+    if (max(abs(res)) < 1e-10) {
+      break
+    }
+    jac <- do.call(rbind,
+                   lav_model_delta(lav_model_set_parameters(lavmodel, x = x)))
+    if (lavmodel@ceq.simple.only) {
+      jac <- jac %*% lavmodel@ceq.simple.K
+    }
+    jac <- jac / scale
+    if (has_ceq) {
+      jac <- rbind(jac, lav_func_jacobian_complex(lavmodel@ceq.function, x))
+    }
+    # (the units of the parameters can also be very different)
+    norm <- sqrt(colSums(jac * jac))
+    norm[norm == 0] <- 1
+    step <- drop(MASS::ginv(t(t(jac) / norm)) %*% res) / norm
+    # smaller steps, if needed
+    improved <- FALSE
+    for (j in seq_len(15L)) {
+      x_new <- x + step
+      res_new <- residuals(x_new)
+      if (isTRUE(sum(res_new^2) < sum(res^2))) {
+        improved <- TRUE
+        break
+      }
+      step <- step / 2
+    }
+    if (!improved) {
+      break
+    }
+    x <- x_new
+    res <- res_new
+  }
+  if (max(abs(res)) > 1e-6) {
+    lav_msg_warn(gettext(
+      "the less restricted model can not reproduce the model-implied
+       statistics of the more restricted model: the models are not nested, and
+       the difference test may be invalid."))
+  }
+
+  # the gradient is not zero at this point: the second derivatives with
+  # respect to the parameters (MLR) would depend on the parameterization of
+  # m1; use those with respect to the model-implied statistics
+  if (test) {
+    m1@Options$observed.information[] <- "h1"
+    m1@Options$.observed.information.test.default <- FALSE
+  }
+
+  # m1 with these values
+  m1_h0 <- m1
+  m1_h0@ParTable$est <- lav_model_get_parameters(
+    lav_model_set_parameters(lavmodel, x = x), type = "user", extra = TRUE
+  )
+  lav_test_diff_m10(m1 = m1, m0 = m1_h0, test = test)
+}
+
+# the units of the statistics (the rows of delta): products (y1 ~~ y2) or ratios
+# (y ~ x) of the standard deviations of the variables; 1 for the thresholds
+lav_test_diff_stat_scale <- function(object) {
+  ov <- object@Data@ov
+  ov_sd <- sqrt(as.numeric(ov$var))
+  ov_sd[ov$type == "ordered" | !is.finite(ov_sd) | ov_sd == 0] <- 1
+  one_sd <- function(x) {
+    out <- ov_sd[match(x, ov$name)]
+    ifelse(is.na(out), 1, out)
+  }
+  nm <- unlist(lav_inspect_delta_rownames(object), use.names = FALSE)
+  covs <- grepl("~~", nm, fixed = TRUE)
+  # (a mean or an intercept: there is no variable with the name "1")
+  lhs <- sub("~.*$", "", nm)
+  rhs <- one_sd(sub("^[^~]*~+", "", nm))
+  one_sd(lhs) * ifelse(covs, rhs, 1 / rhs)
 }
 
 # create a new model 'm10', where we use model 'm1', but we
@@ -429,11 +545,11 @@ lav_test_diff_m10 <- function(m1, m0, test = FALSE) {
 # compute the `A' matrix: the jacobian of the constraint function a(\delta)
 # (see Satorra 2000)
 #
-# stat_idx: the positions of the statistics (the rows of delta) of m1 in m0, if
+# stat_idx: the positions of the statistics (the rows of delta) of m1 in m0:
 # their order may be different (see lav_test_diff_stat_idx())
 #
 lav_test_diff_a <- function(m1, m0, method = "delta", reference = "H1",
-                            stat_idx = NULL) {
+                            stat_idx = lav_test_diff_stat_idx(m1, m0)) {
   # FIXME!!!!
 
   af <- NULL
@@ -482,9 +598,7 @@ lav_test_diff_a <- function(m1, m0, method = "delta", reference = "H1",
     }
     delta1 <- do.call(rbind, delta1_list)
     delta0 <- do.call(rbind, delta0_list)
-    if (!is.null(stat_idx)) {
-      delta0 <- delta0[stat_idx, , drop = FALSE]
-    }
+    delta0 <- delta0[stat_idx, , drop = FALSE]
 
     # take into account equality constraints m0
     # note: delta has one column per non-collapsed free parameter; the basis
@@ -511,15 +625,21 @@ lav_test_diff_a <- function(m1, m0, method = "delta", reference = "H1",
 
 # the positions of the statistics of m1 (the rows of delta) in m0: the order of
 # the observed variables, and so of their moments, may be different
-lav_test_diff_stat_idx <- function(m1, m0) {
+#
+# uncond: two-level ML: the unconditional statistics, as in lav_test_diff_a()
+lav_test_diff_stat_idx <- function(m1, m0, uncond = TRUE) {
   stat_names <- function(object) {
+    if (uncond && object@Model@estimator == "ML") {
+      object <- lav_residuals_uncond_2l_object(object)
+    }
     out <- lav_inspect_delta_rownames(object)
     unlist(lapply(seq_along(out), function(g) {
       # y1 ~~ y2 is the same as y2 ~~ y1
       nm <- vapply(strsplit(out[[g]], "~~", fixed = TRUE), function(x) {
         paste(sort(x), collapse = "~~")
       }, character(1L))
-      paste(g, nm)
+      # two levels: the first level, and the second one
+      paste(g, nm, stats::ave(seq_along(nm), nm, FUN = seq_along))
     }))
   }
   out <- match(stat_names(m1), stat_names(m0))
