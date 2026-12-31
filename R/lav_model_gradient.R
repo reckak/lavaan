@@ -99,13 +99,16 @@ lav_model_grad <- function(lavmodel = NULL,
   # FIXME --> block.weight
   if (group_weight) {
     if (estimator %in% c("ML", "PML", "FML", "MML", "REML", "NTRLS", "catML")) {
-      group_w <- (unlist(lavsamplestats@nobs) / lavsamplestats@ntotal)
+      # (wishart likelihood: (n_g - 1)/(N - G))
+      group_w <- lav_samp_group_w(lavsamplestats)
     } else if (estimator == "DLS") {
       if (estimator_args$dls_ftimes_nminus1) {
         group_w <- ((unlist(lavsamplestats@nobs) - 1) / lavsamplestats@ntotal)
       } else {
-        group_w <- (unlist(lavsamplestats@nobs) / lavsamplestats@ntotal)
+        group_w <- lav_samp_group_w(lavsamplestats)
       }
+    } else if (lav_samp_mplus_cat(lavsamplestats)) {
+      group_w <- (unlist(lavsamplestats@nobs) / lavsamplestats@ntotal)
     } else {
       # FIXME: double check!
       group_w <- ((unlist(lavsamplestats@nobs) - 1) / lavsamplestats@ntotal)
@@ -1269,9 +1272,16 @@ lav_model_delta <- function(lavmodel = NULL, glist = NULL,
 # shared by both levels (see lav_model_delta); empty if the mean folding
 # does not apply
 #
-# if conditional.x = TRUE, these are the rows of the (residual) intercepts;
+# if conditional.x = TRUE, the Jacobian is in the conditional statistic
+# space, with the rows vecr(cbind(res.int, res.slopes)), vech(res.cov) per
+# level; the same convention is used for the intercepts: the within-level
+# intercept of a shared variable is a function of the model parameters if
+# the variable depends on a covariate that is part of both levels (which
+# has a nonzero, fixed, within-level intercept if it is regressed on the
+# other covariates of the within level)
+#
 # cond2uncond = TRUE returns the indices that are needed to fold the
-# unconditional counterpart of Delta (see lav_model_delta_cond2uncond): the
+# unconditional counterpart (see lav_model_delta_cond2uncond): the
 # variables are then ordered as [y, x] per level, so that the positions of
 # the (shared) y variables are the same as in the conditional representation
 lav_model_delta_fold_idx <- function(lavmodel = NULL, g = 1L,
@@ -1298,25 +1308,25 @@ lav_model_delta_fold_idx <- function(lavmodel = NULL, g = 1L,
   }
   p_w <- length(ov_names[[1L]])
   p_b <- length(ov_names[[2L]])
-  # the number of coefficients (intercept, slopes) per variable
-  ncoef <- c(1L, 1L)
-  if (lavmodel@conditional.x && !cond2uncond) {
-    ncoef <- 1L + lavmodel@nexo[(g - 1L) * 2L + 1:2]
-  }
   # sanity check: means (coefficients) first, followed by vech(Sigma)
   if (is.null(ov_names[[1L]]) || is.null(ov_names[[2L]])) {
     return(empty)
   }
+  # (conditional.x: the intercepts and slopes of each variable)
+  nexo <- c(0L, 0L)
+  if (lavmodel@conditional.x && !cond2uncond) {
+    nexo <- lavmodel@nexo[(g - 1L) * 2L + 1:2]
+  }
   if (!cond2uncond &&
-      (nrow_w != p_w * ncoef[1L] + p_w * (p_w + 1L) / 2L ||
-       nrow_b != p_b * ncoef[2L] + p_b * (p_b + 1L) / 2L)) {
+      (nrow_w != p_w * (1L + nexo[1L]) + p_w * (p_w + 1L) / 2L ||
+       nrow_b != p_b * (1L + nexo[2L]) + p_b * (p_b + 1L) / 2L)) {
     return(empty)
   }
 
   shared <- ov_names[[1L]][ov_names[[1L]] %in% ov_names[[2L]]]
   list(
-    w_idx = (match(shared, ov_names[[1L]]) - 1L) * ncoef[1L] + 1L,
-    b_idx = (match(shared, ov_names[[2L]]) - 1L) * ncoef[2L] + 1L
+    w_idx = (match(shared, ov_names[[1L]]) - 1L) * (1L + nexo[1L]) + 1L,
+    b_idx = (match(shared, ov_names[[2L]]) - 1L) * (1L + nexo[2L]) + 1L
   )
 }
 

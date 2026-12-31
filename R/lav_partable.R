@@ -429,6 +429,7 @@ lav_model_pt  <- function(
 
       # multilevel: a covariate of this block may be part of the other level(s)
       # (of the same group) too
+      ov_names_x_endo <- NULL
       if ((fixed_x || conditional_x) && block_lhs == "level") {
         level_b <- which(tmp_blocks_lhs == "level")
         other_blocks <- Filter(function(k) {
@@ -448,15 +449,9 @@ lav_model_pt  <- function(
         # moments cannot be fixed, and it cannot be part of the covariates
         endo_flag <- ov_names_x_block %in% other_block_names &
           !ov_names_x_block %in% other_vnames("ov.x")
-        if (any(endo_flag) && conditional_x) {
-          lav_msg_stop(gettextf(
-            "Variable(s) that are exogenous at one level, but endogenous at
-            another level, are not supported when %1$s: %2$s. Please regress
-            them on (at least one of) the covariates at each level, or use
-            %3$s and %4$s.", "conditional_x = TRUE",
-            lav_msg_view(ov_names_x_block[endo_flag], "none"),
-            "conditional_x = FALSE", "fixed_x = FALSE"))
-        } else if (any(endo_flag)) {
+        if (any(endo_flag)) {
+          # (only used if conditional.x = TRUE)
+          ov_names_x_endo <- ov_names_x_block[endo_flag]
           # warn!
           lav_msg_warn(gettextf(
             "the variable(s) [%s] are exogenous at one level, but endogenous
@@ -501,7 +496,8 @@ lav_model_pt  <- function(
         var_table = var_table, group_equal = NULL,
         group_w_free = group_w_free, ngroups = 1L,
         nthresholds = nthresholds,
-        ov_names_x_block = ov_names_x_block
+        ov_names_x_block = ov_names_x_block,
+        ov_names_x_endo = ov_names_x_endo
       )
       list_block <- as.data.frame(list_block, stringsAsFactors = FALSE)
 

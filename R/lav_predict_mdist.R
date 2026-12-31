@@ -146,12 +146,15 @@ lav_predict_mdist_cat <- function(lavobject = NULL, # for convenience
       map <- fsc[[g]][reg_lv_idx, , drop = FALSE]
     } else if (length(reg_lv_idx) > 0L) {
       # (the dummies have their observed values)
+      # (the values of the ordered variables are unknown)
       lambda_g <- mm_lambda[[g]]
       fsc_g <- fsc[[g]]
       fsc_g[lv_dummy_idx, ] <- 0
       delta <- if (is.null(mlist$delta)) rep(1, p) else mlist$delta[, 1L]
       fsc_g[cbind(lv_dummy_idx, ov_dummy_idx)] <- 1 / delta[ov_dummy_idx]
-      map <- lambda_g %*% fsc_g
+      map <- lav_predict_endo_lambda(
+        lambda = lambda_g, endo = lav_predict_endo(lavmodel = lavmodel, b = g)
+      ) %*% fsc_g
     } else if (type == "resid") {
       # no latent variables: the residuals of the dependent variables, given
       # the covariates (see also lav_predict_mdist_path())

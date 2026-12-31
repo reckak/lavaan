@@ -773,7 +773,10 @@ lav_start <- function(start_method = "default",
         } else {
           start[exo_idx] <- lavsamplestats@cov[[g]][cbind(row_idx, col_idx)]
         }
-      } else {
+      } else if (nlevels == 1L) {
+        # (multilevel: see below, per level; there, ov_names_x may contain
+        #  covariates that are endogenous at another level, and that are
+        #  not part of cov.x)
         # cov.x
         row_idx <- match(lavpartable$lhs[exo_idx], ov_names_x)
         col_idx <- match(lavpartable$rhs[exo_idx], ov_names_x)
@@ -1046,16 +1049,11 @@ lav_start <- function(start_method = "default",
              lav_msg_stop(gettext(
                "lavh1 information is needed; please rerun with h1 = TRUE"))
             }
-            blocks_within_group <- (g - 1L) * nlevels + seq_len(nlevels)
-            other_block_names <- lav_pt_vnames(lavpartable, "ov",
-                                    block = blocks_within_group[-l])
-            ov_names_x_block <- this_block_x
-            idx <- which(ov_names_x_block %in% other_block_names)
-            if (length(idx) > 0L) {
-              ov_names_x_block <- ov_names_x_block[-idx]
-            }
-            ov_names_x1 <- this_block_x[!this_block_x %in% ov_names_x_block]
-            ov_names_x2 <- ov_names_x_block
+            condx_names <- lav_pt_vnames_condx_2l(lavpartable,
+              block = block, nlevels = nlevels
+            )
+            ov_names_x1 <- this_block_x[!this_block_x %in% condx_names$x]
+            ov_names_x2 <- condx_names$x
             nx1 <- length(ov_names_x1) # split x
             nx2 <- length(ov_names_x2) # regular  x
             if (nx1 > 0L && nx2 > 0L) {

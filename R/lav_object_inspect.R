@@ -230,6 +230,10 @@ lav_lavaan_lavinspect <- function(object,
     lav_inspect_sampstat(object, h1 = TRUE, std = TRUE,
       add_labels = add_labels, add_class = add_class,
       drop_list_single_group = drop_list_single_group)
+  } else if (what == "sampstat.mean") {
+    lav_inspect_sampstat_mean(object,
+      add_labels = add_labels, add_class = add_class,
+      drop_list_single_group = drop_list_single_group)
   } else if (what == "h1" || what == "missing.h1" || what == "sampstat.h1") {
     lav_inspect_sampstat(object, h1 = TRUE,
       add_labels = add_labels, add_class = add_class,
@@ -302,6 +306,8 @@ lav_lavaan_lavinspect <- function(object,
   } else if (what == "data") {
     lav_inspect_data(object, add_labels = add_labels,
       drop_list_single_group = drop_list_single_group)
+  } else if (what == "data.type") {
+    object@Data@data.type
   } else if (what == "case.idx") {
     lav_inspect_case_idx(object,
       drop_list_single_group = drop_list_single_group)
@@ -374,6 +380,9 @@ lav_lavaan_lavinspect <- function(object,
     lav_inspect_mi_patterns_freq(object,
       add_labels = add_labels, add_class = add_class,
       drop_list_single_group = drop_list_single_group)
+  } else if (what %in% c("patterns.case.idx", "pattern.case.idx")) {
+    lav_inspect_mi_patterns_case_idx(object,
+      drop_list_single_group = drop_list_single_group)
   } else if (what %in% c("patterns.stats", "pattern.stats",
                          "missing.stats")) {
     lav_inspect_mi_patterns_stats(object,
@@ -384,6 +393,9 @@ lav_lavaan_lavinspect <- function(object,
     lav_inspect_resp_patterns(object,
       add_labels = add_labels, add_class = add_class,
       drop_list_single_group = drop_list_single_group)
+  } else if (what %in% c("sampling.weights.name", "weights.name")) {
+    # the name of the sampling weights variable (character(0) if none)
+    as.character(object@Data@sampling.weights)
   } else if (what %in% c("sampling.weights", "weights")) {
     lav_inspect_sampling_weights(object,
       add_labels = add_labels, add_class = add_class,
@@ -529,6 +541,13 @@ lav_lavaan_lavinspect <- function(object,
     object@Model@categorical
   } else if (what == "fixed.x") {
     object@Model@fixed.x
+  } else if (what == "conditional.x") {
+    object@Model@conditional.x
+  } else if (what == "eq.constraints") {
+    # are there any equality constraints among the free parameters?
+    # (either the general ones, or the simple ones if ceq.simple = TRUE)
+    isTRUE(object@Model@eq.constraints) ||
+      isTRUE(object@Model@ceq.simple.only)
   } else if (what == "parameterization") {
     object@Model@parameterization
   } else if (what == "npar") {
@@ -585,6 +604,13 @@ lav_lavaan_lavinspect <- function(object,
 
 
     #### NACOV samplestats ####
+  } else if (what == "gamma.stored" || what == "nacov.stored") {
+    # is Gamma stored in the object (no computation needed)?
+    nacov <- object@SampleStats@NACOV
+    length(nacov) > 0L && !is.null(nacov[[1]]) && length(nacov[[1]]) > 0L
+  } else if (what == "gamma.user" || what == "nacov.user") {
+    # was Gamma provided by the user (the NACOV argument, or lavMoments)?
+    isTRUE(object@SampleStats@NACOV.user)
   } else if (what == "gamma" || what == "sampstat.nacov") {
     lav_inspect_sampstat_gamma(object,
       add_labels = add_labels, add_class = add_class,
@@ -660,6 +686,19 @@ lav_lavaan_lavinspect <- function(object,
       augmented = TRUE, inverted = TRUE,
       add_labels = add_labels, add_class = add_class)
 
+  } else if (grepl(paste0("^h1\\.information(\\.expected|\\.observed|",
+    "\\.first\\.order)?\\.(un)?structured$"), what)) {
+    # explicit type of h1 information, whatever the options of the fit
+    h1_type <- sub("^.*\\.", "", what)
+    info_type <- sub("\\.(un)?structured$", "", what)
+    info_type <- sub("^h1\\.information\\.?", "", info_type)
+    if (!nzchar(info_type)) {
+      info_type <- "default"
+    }
+    lav_inspect_h1_info(object, information = info_type,
+      h1_information = h1_type, inverted = FALSE,
+      add_labels = add_labels, add_class = add_class,
+      drop_list_single_group = drop_list_single_group)
   } else if (what == "h1.information") {
     lav_inspect_h1_info(object, information = "default",
       h1_information = "default", inverted = FALSE,
@@ -1228,7 +1267,7 @@ lav_inspect_sampstat <- function(object, h1 = TRUE,
     add_labels = FALSE, add_class = FALSE, drop_list_single_group = FALSE) {
 
   nblocks <- object@Model@nblocks
-  ov_names <- object@pta$vnames$ov
+  ov_names <- lav_object_ov_names_layout(object)
   ov_names_res <- object@pta$vnames$ov.nox
   ov_names_x   <- object@pta$vnames$ov.x
 
@@ -1797,7 +1836,7 @@ lav_inspect_implied <- function(object,
 
   lav_object_casewise_check(object, gettext("model-implied moments"))
   nblocks <- object@Model@nblocks
-  ov_names <- object@pta$vnames$ov
+  ov_names <- lav_object_ov_names_layout(object)
   ov_names_res <- object@pta$vnames$ov.nox
   ov_names_x   <- object@pta$vnames$ov.x
 
@@ -3060,12 +3099,18 @@ lav_inspect_vcov <- function(object, standardized = FALSE,
   }
 
   # alias?
-  if (remove_duplicated && lavmodel@eq.constraints) {
-    simple_flag <- lav_con_check_simple(lavmodel)
+  # (also if the simple equality constraints were absorbed, ceq.simple =
+  # TRUE: the vcov has one row for each free row of the parameter table, and
+  # lavScores(, remove_duplicated = TRUE) has one column for each label)
+  if (remove_duplicated &&
+      (lavmodel@eq.constraints || lavmodel@ceq.simple.only)) {
+    simple_flag <- lavmodel@ceq.simple.only || lav_con_check_simple(lavmodel)
     if (simple_flag) {
       tmp_lab <- lav_pt_labels(object@ParTable, type = "free")
       dup_flag <- duplicated(tmp_lab)
-      return_value <- return_value[!dup_flag, !dup_flag, drop = FALSE]
+      if (length(dup_flag) == nrow(return_value)) {
+        return_value <- return_value[!dup_flag, !dup_flag, drop = FALSE]
+      }
     } else {
       lav_msg_warn(
         gettext("alias is TRUE, but equality constraints do not appear
@@ -4012,6 +4057,9 @@ lav_inspect_mdist2 <- function(object, type = "resid", squared = TRUE,
 lav_inspect_ntotal <- function(object) {
   if (object@Options$estimator %in% c("ML", "PML", "FML", "MML", "catML") &&
     object@Options$likelihood %in% c("default", "normal")) {
+    n <- object@SampleStats@ntotal
+  } else if (lav_samp_mplus_cat(object@SampleStats)) {
+    # Mplus + categorical data: always N
     n <- object@SampleStats@ntotal
   } else {
     n <- object@SampleStats@ntotal - object@SampleStats@ngroups
