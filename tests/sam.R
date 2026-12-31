@@ -501,6 +501,11 @@ sem_diff <- fitMeasures(fits[[2]], c("chisq", "df")) -
   fitMeasures(fits[[1]], c("chisq", "df"))
 near(fitMeasures(fit, "df"), sem_diff[2], 1e-10)
 near(fitMeasures(fit, "chisq.scaled") / sem_diff[1], 1, 0.25)
+struc <- quiet_sam(latent, shift2, group = "grp", output = "list",
+                   group.equal = c(eq_int, "means"))$FIT.PA
+means <- parTable(struc)
+means <- means$est[means$lhs == "f" & means$op == "~1"]
+near(means[1], means[2], 1e-06)
 
 ## two-level models with conditional.x = TRUE --------------------------------
 
