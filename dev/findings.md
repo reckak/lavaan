@@ -15,15 +15,15 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 |---|---|---|---|
 | wrong result | 6 | 81 | 62 |
 | wrong inference | 10 | 26 | 20 |
-| crash | 7 | 34 | 25 |
+| crash | 8 | 34 | 25 |
 | unclear message | 2 | 15 | 10 |
 | inaccuracy | 5 | 7 | 5 |
 | slow | 0 | 11 | 4 |
-| **Total** | 30 | 174 | 126 |
+| **Total** | 31 | 174 | 126 |
 
 | Official version | Findings |
 |---|---|
-| present | 156 |
+| present | 157 |
 | absent | 8 |
 | fixed | 40 |
 | unverified | 0 |
@@ -58,6 +58,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N163 | crash | sam | sam() with two levels stops for several groups | "length(sample_nobs) = 2 but sample_cov implies ngroups = 4" | present |
 | N164 | crash | sam | sam() with two levels stops for missing = "ml" | "incorrect length for 'group'" | present |
 | N166 | crash | other | lavTestLRT() stops if the models are given as long expressions or with do.call() | "'names' attribute [4] must be the same length as the vector [2]" | present |
+| N183 | crash | two levels | two levels, conditional.x = TRUE and baseline.type = "nested": the baseline model can not be estimated | the chi-square of the baseline model, CFI and TLI are NA, with the warning "estimation of the baseline model failed" | present |
 | N136 | unclear message | other | lavTestWald() with se = "none" stops with an obscure message | "non-conformable arguments" | present |
 | N156 | unclear message | other | lavScores() for ordered data and ULSMV stops with an internal message | "FIXME: this should not happen" | present |
 | N109 | inaccuracy | two levels | two levels and a covariate of both levels: the log-likelihood contains the density of this covariate | logLik(), AIC and BIC depend on the units of x (-2021 or -2712), and models with another set of covariates can not be compared; chi-square and estimates are right | present |
@@ -346,6 +347,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N122 | lavTestLRT(method = "satorra.2000", A.method = "exact") stops for two levels | crash | PR [56](https://github.com/reckak/lavaan/pull/56) | present | U46 |
 | N161 | two levels and ordered items: the implied thresholds ignore the mean of a random covariate | wrong result | **open** | present |  |
 | N181 | two levels: a covariate at the within level that is a dependent variable at the between level is fixed at a wrong within variance | inaccuracy | PR [62](https://github.com/reckak/lavaan/pull/62) | present | U71 |
+| N183 | two levels, conditional.x = TRUE and baseline.type = "nested": the baseline model can not be estimated | crash | **open** | present |  |
 
 ### two levels: conditional.x
 
@@ -494,6 +496,7 @@ The official version still has these problems. "Unit" is the planned pull reques
 | `lav_mvn_mi_loglik_samp()` | N11 |
 | `lav_mvnorm_missing_logl_hessian_samplestats()` | E1 |
 | `lav_mvreg_cl_sc_2l()` | N47 |
+| `lav_object_baseline()` | N183 |
 | `lav_object_check_version()` | E10 |
 | `lav_object_fit_by_level()` | N63, E11 |
 | `lav_object_gamma()` | N78 |
@@ -525,6 +528,7 @@ The official version still has these problems. "Unit" is the planned pull reques
 | `lav_predict_solve()` | N29 |
 | `lav_predict_theta_block_logp()` | L2, N112 |
 | `lav_predict_yhat()` | N1, N2, N12, N16, N22, N42 |
+| `lav_pt_baseline()` | N183 |
 | `lav_pt_df()` | N146 |
 | `lav_pt_flat()` | N57, N61, N84 |
 | `lav_pt_ndat()` | N62 |

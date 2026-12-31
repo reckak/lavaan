@@ -3390,3 +3390,23 @@ Upstream: absent
 Upstream-Checked: 0bfaa717 (2026-12-31), example
 Note: only in the function of the fork for the labels
 
+ID: N183
+Title: two levels, conditional.x = TRUE and baseline.type = "nested": the baseline
+  model can not be estimated
+Type: crash
+Area: two levels
+Functions: lav_object_baseline, lav_pt_baseline
+Impact: the chi-square of the baseline model, CFI and TLI are NA, with the warning
+  "estimation of the baseline model failed"
+Trigger: ML, two levels, conditional.x = TRUE, baseline.type = "nested"; also
+  without a variable that is endogenous at one level only
+Repro: dev/repro/N183.R
+Fork: open
+Upstream: present
+Upstream-Checked: 0bfaa717 (2026-12-31), example
+Note: lav_object_baseline() sets conditional.x = FALSE for two levels, but the
+  parameter table of lav_pt_baseline() is that of the model with conditional.x =
+  TRUE. Without this change, the baseline model is estimated, but it keeps the
+  slopes of the covariates free (as with one level), so the right definition
+  should be discussed
+
