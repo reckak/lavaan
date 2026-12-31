@@ -144,7 +144,8 @@ converted.
   \item{\code{js_gamma}:}{Character. The asymptotic covariance matrix of
     the sample moments (Gamma) used in the standard errors: \code{"nt"}
     (normal-theory; the default) or \code{"adf"} (asymptotically
-    distribution-free; requires complete raw data).}
+    distribution-free; requires complete raw data). If the data are
+    clustered, \code{"adf"} is the default, and it is cluster-robust.}
   \item{\code{js_vcov_gamma_modelbased}:}{Logical. If \code{TRUE} (the
     default), the normal-theory Gamma is evaluated at the model-implied
     covariance matrix; if \code{FALSE} (or when the model-implied matrix

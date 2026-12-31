@@ -3537,16 +3537,19 @@ lav_options_est_fabin,lav_msg_stop,call,lav_options_estimator.R,lav_msg.R
 lav_options_est_fabin,lav_msg_warn,call,lav_options_estimator.R,lav_msg.R
 lav_options_est_fabin,lav_options_browne_two_stage,call,lav_options_estimator.R,lav_options_estimator.R
 lav_options_est_fabin,lav_options_estimatorgroup,call,lav_options_estimator.R,lav_options.R
+lav_options_est_fabin,lav_options_nt_clusters,call,lav_options_estimator.R,lav_options_estimator.R
 lav_options_est_gls,lav_msg_stop,call,lav_options_estimator.R,lav_msg.R
 lav_options_est_iv,lav_msg_stop,call,lav_options_estimator.R,lav_msg.R
 lav_options_est_iv,lav_msg_view,call,lav_options_estimator.R,lav_msg.R
 lav_options_est_iv,lav_msg_warn,call,lav_options_estimator.R,lav_msg.R
 lav_options_est_iv,lav_options_browne_two_stage,call,lav_options_estimator.R,lav_options_estimator.R
+lav_options_est_iv,lav_options_nt_clusters,call,lav_options_estimator.R,lav_options_estimator.R
 lav_options_est_js,lav_msg_stop,call,lav_options_estimator.R,lav_msg.R
 lav_options_est_js,lav_msg_view,call,lav_options_estimator.R,lav_msg.R
 lav_options_est_js,lav_msg_warn,call,lav_options_estimator.R,lav_msg.R
 lav_options_est_js,lav_options_browne_two_stage,call,lav_options_estimator.R,lav_options_estimator.R
 lav_options_est_js,lav_options_estimatorgroup,call,lav_options_estimator.R,lav_options.R
+lav_options_est_js,lav_options_nt_clusters,call,lav_options_estimator.R,lav_options_estimator.R
 lav_options_est_ml,lav_msg_stop,call,lav_options_estimator.R,lav_msg.R
 lav_options_est_mml,lav_msg_stop,call,lav_options_estimator.R,lav_msg.R
 lav_options_est_mml,lav_msg_view,call,lav_options_estimator.R,lav_msg.R
@@ -3561,6 +3564,8 @@ lav_options_est_wls,lav_msg_stop,call,lav_options_estimator.R,lav_msg.R
 lav_options_mg_agreement_preset,lav_msg_stop,call,lav_options.R,lav_msg.R
 lav_options_mg_agreement_preset,lav_msg_view,call,lav_options.R,lav_msg.R
 lav_options_mimic,lav_options_estimatorgroup,call,lav_options_mimic.R,lav_options.R
+lav_options_nt_clusters,lav_msg_warn,call,lav_options_estimator.R,lav_msg.R
+lav_options_se_none,lav_options_set,call,lav_options.R,lav_options.R
 lav_options_set,lav_args_canonical,call,lav_options.R,lav_utils.R
 lav_options_set,lav_debug,call,lav_options.R,lav_options_default.R
 lav_options_set,lav_msg_fixme,call,lav_options.R,lav_msg.R
@@ -3593,6 +3598,7 @@ lav_options_set,lav_options_estimatorgroup,call,lav_options.R,lav_options.R
 lav_options_set,lav_options_mg_agreement_preset,call,lav_options.R,lav_options.R
 lav_options_set,lav_options_mimic,call,lav_options.R,lav_options_mimic.R
 lav_options_set,lav_options_optim_bounds_names,call,lav_options.R,lav_options_estimator.R
+lav_options_set,lav_options_se_none,call,lav_options.R,lav_options.R
 lav_options_set,lav_penalty_check,call,lav_options.R,lav_penalty.R
 lav_options_set,lav_penalty_check_options,call,lav_options.R,lav_penalty.R
 lav_options_set,lav_penalty_fun_check,call,lav_options.R,lav_penalty.R
@@ -4269,6 +4275,7 @@ lav_predict_internal,lav_msg_view,call,lav_predict.R,lav_msg.R
 lav_predict_internal,lav_msg_warn,call,lav_predict.R,lav_msg.R
 lav_predict_internal,lav_predict_2l_assemble,call,lav_predict.R,lav_predict_2l.R
 lav_predict_internal,lav_predict_2l_uncond,call,lav_predict.R,lav_predict_2l.R
+lav_predict_internal,lav_predict_assemble,call,lav_predict.R,lav_predict.R
 lav_predict_internal,lav_predict_block_idx,call,lav_predict.R,lav_predict.R
 lav_predict_internal,lav_predict_endo,call,lav_predict.R,lav_predict.R
 lav_predict_internal,lav_predict_endo_lambda,call,lav_predict.R,lav_predict.R
@@ -4365,6 +4372,7 @@ lav_predict_tmat_green_cov,lav_mat_sym_sqrt,call,lav_predict.R,lav_matrix.R
 lav_predict_tmat_green_cov,lav_predict_solve,call,lav_predict.R,lav_predict.R
 lav_predict_transform_fsc,lav_predict_solve,call,lav_predict.R,lav_predict.R
 lav_predict_transform_fsc,lav_predict_tmat_empty,call,lav_predict.R,lav_predict.R
+lav_predict_y_assemble,lav_predict_assemble,call,lav_predict_y.R,lav_predict.R
 lav_predict_y_conditional_mean,lav_model_cond2joint_mu,call,lav_predict_y.R,lav_model_compute.R
 lav_predict_y_conditional_mean,lav_model_cond2joint_sigma,call,lav_predict_y.R,lav_model_compute.R
 lav_predict_y_conditional_mean,lav_model_delta_absorb,call,lav_predict_y.R,lav_model_utils.R
@@ -5224,8 +5232,10 @@ lav_sc,lav_con_lambda_pre,call,lav_scores.R,lav_constraints.R
 lav_sc,lav_con_r2k,call,lav_scores.R,lav_constraints.R
 lav_sc,lav_inspect_coef,call,lav_scores.R,lav_object_inspect.R
 lav_sc,lav_inspect_npar,call,lav_scores.R,lav_object_inspect.R
+lav_sc,lav_mat_crossprod,call,lav_scores.R,lav_matrix.R
 lav_sc,lav_msg_fixme,call,lav_scores.R,lav_msg.R
 lav_sc,lav_msg_stop,call,lav_scores.R,lav_msg.R
+lav_sc,lav_msg_view,call,lav_scores.R,lav_msg.R
 lav_sc,lav_msg_warn,call,lav_scores.R,lav_msg.R
 lav_sc,lav_object_check_version,call,lav_scores.R,lav_object_check_version.R
 lav_sc,lav_sc_case_idx,call,lav_scores.R,lav_scores.R
@@ -5258,8 +5268,11 @@ lav_sc_pml,lav_model_delta,call,lav_scores.R,lav_model_gradient.R
 lav_sc_pml,lav_model_implied,call,lav_scores.R,lav_model_implied.R
 lav_sc_pml,lav_msg_stop,call,lav_scores.R,lav_msg.R
 lav_sc_pml,lav_pml_dploglik_dimplied,call,lav_scores.R,lav_model_gradient_pml.R
+lav_sc_wls,lav_m84_b_inv,call,lav_scores.R,lav_muthen1984.R
 lav_sc_wls,lav_model_delta,call,lav_scores.R,lav_model_gradient.R
+lav_sc_wls,lav_model_wls_est,call,lav_scores.R,lav_model_wls.R
 lav_sc_wls,lav_samp_group_w_ratio,call,lav_scores.R,lav_samplestats_gamma.R
+lav_sc_wls,muthen1984,call,lav_scores.R,lav_muthen1984.R
 lav_sem_js_check,lav_msg_stop,call,lav_sem_js.R,lav_msg.R
 lav_sem_js_check,lav_sem_js_check_block,call,lav_sem_js.R,lav_sem_js.R
 lav_sem_js_check_block,lav_msg_stop,call,lav_sem_js.R,lav_msg.R

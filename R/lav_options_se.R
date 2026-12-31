@@ -79,7 +79,7 @@ lav_options_check_se <- function(opt = NULL) {
   } else if (opt$estimator == "mgm") {
     ok_flag <- any(opt$se == c(
       "default", "none", "standard", "robust", "bootstrap", "external",
-      "two.stage", "robust.two.stage"
+      "two.stage", "robust.two.stage", "robust.cluster", "robust.cluster.sem"
     ))
   # OTHERS
   } else if (opt$estimator == "mml") {

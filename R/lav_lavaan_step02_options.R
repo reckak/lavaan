@@ -284,12 +284,15 @@ lav_step02_options <- function(slot_options = NULL,
       !opt$.categorical &&
       toupper(estimator) %in% c("DEFAULT", "ML", "PML") &&
       !any(tolower(opt$missing) == c("two.stage", "robust.two.stage"))) {
-      if (opt$se != "none" && is.null(dotdotdot$se)) {
+      if (is.null(dotdotdot$se)) {
         opt$se <- "robust.huber.white"
+      }
+      if (is.null(dotdotdot$se) ||
+          (opt$se == "none" && !identical(opt$test, "none"))) {
         # (not a choice of the user: see lav_options_set(), test information)
         opt$.se.sampling.weights <- TRUE
       }
-      if (opt$se != "none" && is.null(dotdotdot$test)) {
+      if (is.null(dotdotdot$test)) {
         opt$test <- "yuan.bentler.mplus"
         # new in 0.7-3: also add Browne's residual test by default; with
         # sampling weights the ADF-based version is needed (all NT

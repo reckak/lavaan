@@ -116,6 +116,11 @@ lav_pml_plrt <- function(lavobject = NULL, lavmodel = NULL, lavdata = NULL,
   # hessian, and variability matrix that refer to all SEM parameters
   # except thresholds.
   pt_1 <- lavpartable
+  if (lavmodel@ceq.simple.only) {
+    # these matrices have one row for each parameter, also if they are equal
+    free_flag <- pt_1$free > 0L
+    pt_1$free[free_flag] <- seq_len(sum(free_flag))
+  }
   index_par <- pt_1$free[pt_1$free > 0L & pt_1$op != "|"]
 
   # Thirdly, specify the sample size.

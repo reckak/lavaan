@@ -117,3 +117,104 @@ check_ordered <- function(models) {
 }
 check_ordered(rep("f =~ x1 + x2 + x3 + x4", 2))
 check_ordered(c("f =~ x1 + x2 + x3 + x4", "f =~ x4 + x3 + x1"))
+
+# a saturated model: the influence of a case on the thresholds is known, and
+# the influence on the correlations is the change without this case
+set.seed(2)
+n <- 500
+f <- rnorm(n)
+Sim <- data.frame(w = rexp(n) + 0.3, k = sample(1:3, n, TRUE),
+                  g = rep(c("a", "b"), length.out = n))
+items <- paste0("u", 1:4)
+for (v in 1:4) {
+  Sim[[items[v]]] <- findInterval(c(0.9, 0.8, 0.7, 0.6)[v] * f + 0.7 * rnorm(n),
+                                  c(-0.7, 0.4)) + 1
+}
+wls <- function(model, data = Sim, ...) {
+  quiet(cfa(model, data, estimator = "WLS", ordered = items, ...))
+}
+influence <- function(fit) {
+  # (the constraints are part of the information matrix)
+  lavScores(fit, ignore_constraints = TRUE, remove_duplicated = FALSE) %*%
+    lavInspect(fit, "inverted.information")
+}
+without <- function(fit, cases, ...) {
+  t(sapply(cases, function(i) {
+    lavInspect(fit, "ntotal") *
+      (coef(fit) - coef(wls(..., data = Sim[-i, ], se = "none", test = "none",
+                            baseline = FALSE)))
+  }))
+}
+cases <- seq(5, n, by = 25)
+fit <- wls("u1 ~~ u2 + u3 \n u2 ~~ u3")
+infl <- influence(fit)
+for (v in items[1:3]) {
+  for (k in 1:2) {
+    p <- mean(Sim[[v]] <= k)
+    near(infl[, paste0(v, "|t", k)],
+         ((Sim[[v]] <= k) - p) / dnorm(qnorm(p)), 1e-3)
+  }
+}
+rho <- c("u1~~u2", "u1~~u3", "u2~~u3")
+change <- without(fit, cases, "u1 ~~ u2 + u3 \n u2 ~~ u3")
+near(infl[cases, rho], change[, rho], 0.3)
+
+# a factor model: also with several groups and equality constraints; the
+# scores are the meat of the standard errors
+one_f <- "f =~ u1 + u2 + u3 + u4"
+sandwich_se <- function(fit) {
+  sqrt(diag(crossprod(influence(fit)))) / lavInspect(fit, "ntotal")
+}
+for (args in list(
+  list(), list(group = "g"),
+  list(group = "g", group.equal = c("loadings", "thresholds")),
+  list(sampling.weights = "w"),
+  list(sampling.weights = "k", sampling.weights.normalization = "none")
+)) {
+  fit <- do.call(wls, c(list(one_f), args))
+  near(colSums(lavScores(fit)), numeric(ncol(lavScores(fit))), 0.02)
+  near(sandwich_se(fit) / sqrt(diag(vcov(fit))), rep(1, length(coef(fit))),
+       0.005)
+}
+args <- list(one_f, group = "g", group.equal = c("loadings", "thresholds"))
+fit <- do.call(wls, args)
+# before the constraints: the sum of the scores is not zero, but (minus) the
+# gradient, also within the groups
+near(colSums(lavScores(fit, ignore_constraints = TRUE,
+                       remove_duplicated = FALSE)) / n,
+     -1 * lavInspect(fit, "gradient"), 1e-3)
+stopifnot(max(abs(lavInspect(fit, "gradient"))) > 0.01)
+change <- do.call(without, c(list(fit, cases), args))
+stopifnot(all(diag(cor(influence(fit)[cases, ], change)) > 0.9),
+          all(abs(influence(fit)[cases, ] - change) < 1.5))
+# equality constraints: the scores of the parameters that are left
+fit2 <- do.call(wls, c(args, list(ceq.simple = TRUE)))
+near(lavScores(fit), lavScores(fit2), 1e-3)
+near(colSums(lavScores(fit, remove_duplicated = FALSE)),
+     numeric(length(coef(fit))), 0.02)
+# frequency weights: replicated rows
+fit <- wls(one_f, sampling.weights = "k", sampling.weights.type = "frequency",
+           sampling.weights.normalization = "none")
+rows <- rep(seq_len(n), Sim$k)
+near((lavScores(fit) / Sim$k)[rows, ], lavScores(wls(one_f, Sim[rows, ])), 1e-3)
+
+# no scores for the other estimators: a clear warning, and an empty matrix
+messages <- function(expr) {
+  out <- character(0)
+  withCallingHandlers(expr, warning = function(w) {
+    out <<- c(out, gsub("[[:space:]]+", " ", conditionMessage(w)))
+    invokeRestart("muffleWarning")
+  })
+  out
+}
+for (estimator in c("DWLS", "WLSMV", "ULS", "ULSMV", "MML", "DLS", "IV")) {
+  ordered <- if (estimator != "DLS") items
+  fit <- quiet(cfa(one_f, Sim, ordered = ordered, estimator = estimator))
+  stopifnot(length(quiet(lavScores(fit))) == 0L,
+            grepl("scores are not available for estimator",
+                  messages(lavScores(fit)), fixed = TRUE))
+}
+for (estimator in c("ML", "MLR", "GLS", "ULS", "WLS")) {
+  fit <- quiet(cfa(one_f, Sim, estimator = estimator, meanstructure = TRUE))
+  near(colSums(lavScores(fit)), numeric(12), 0.02)
+}

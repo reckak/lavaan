@@ -155,6 +155,7 @@ lav_options_set <- function(opt = NULL) {
       ".categorical, .multilevel and .clustered must be present"
     )
   }
+  opt_user <- opt
 
   # get opt_default and opt_check ####
   if (!exists("opt_check", lavaan_cache_env)) lav_options_default()
@@ -324,6 +325,7 @@ lav_options_set <- function(opt = NULL) {
 
   # check options with definitions ####
   opt <- lav_options_check(opt, opt_check, "")
+  se_none <- opt$se == "none"
 
   # check option 'start'
   if (is.character(opt$start) && all(opt$start != c("default", "simple", "mgm"))) {
@@ -472,6 +474,15 @@ lav_options_set <- function(opt = NULL) {
   if (opt$.clustered && !opt$.multilevel) {
     opt$meanstructure <- TRUE
 
+    # noniterative estimators: they have their own standard errors and tests,
+    # based on the (cluster-robust) covariance matrix of the sample statistics
+    noniter <- any(opt$estimator == c(
+      "iv", "js", "jsa", "mgm", "fabin2", "fabin3", "bentler1982"
+    ))
+    if (noniter && any(opt$se == c("robust.cluster", "robust.cluster.sem"))) {
+      opt$se <- "robust"
+    }
+
     # single-level clustered continuous ML: the pairwise / available.cases
     # missing-data methods are not supported (they were silently fed into the
     # cluster-robust machinery, producing nonsense estimates and a failing
@@ -494,13 +505,16 @@ lav_options_set <- function(opt = NULL) {
       opt$estimator <- "ml"
       opt$test <- "satorra.bentler"
       opt$se <- "robust.cluster.sem"
-    } else if (opt$.categorical && !any(opt$estimator == c("pml", "mml"))) {
+    } else if (opt$.categorical && !noniter &&
+               !any(opt$estimator == c("pml", "mml"))) {
       opt$test <- "satorra.bentler"
       opt$se <- "robust.cluster.sem"
     }
 
     # test ####
-    if (length(opt$test) == 1L && opt$test == "default") {
+    if (noniter) {
+      # nothing to do: see lav_options_est_iv() and friends
+    } else if (length(opt$test) == 1L && opt$test == "default") {
       # (MML: there is no test statistic)
       opt$test <- if (opt$estimator == "mml") "none" else "yuan.bentler.mplus"
     } else if (all(opt$test %in% c(
@@ -524,7 +538,9 @@ lav_options_set <- function(opt = NULL) {
     }
 
     # se ####
-    if (opt$se == "default") {
+    if (noniter) {
+      # nothing to do
+    } else if (opt$se == "default") {
       opt$se <- "robust.cluster"
     } else if (any(opt$se == c(
       "none", "robust.cluster",
@@ -1147,7 +1163,8 @@ lav_options_set <- function(opt = NULL) {
     # cases; only the sandwich uses the clusters
     if (opt$missing == "two.stage" && opt$.clustered && !opt$.multilevel &&
         (ls_two_stage ||
-           lav_options_estimatorgroup(opt$estimator) == "ML") &&
+           lav_options_estimatorgroup(opt$estimator) %in%
+             c("ML", "IV", "JS", "JSA", "MGM")) &&
         !(opt$se == "none" && opt$test[1] == "none")) {
       lav_msg_warn(gettextf(
         "the standard errors and test statistics ignore the clusters if
@@ -2227,11 +2244,44 @@ lav_options_set <- function(opt = NULL) {
   # in order not to break semTools and blavaan, we restore categorical:
   opt$categorical <- opt$.categorical
 
+  # se = "none": the test statistics are those of the default se=
+  if (se_none && opt$test[1] != "none") {
+    opt <- lav_options_se_none(opt = opt, opt_user = opt_user)
+  }
+
   if (lav_debug()) {
     cat("lavaan DEBUG: lavaanOptions OUT\n")
     str(opt)
   }
 
+  opt
+}
+
+
+# se = "none": many defaults for the test statistics (the test itself, and the
+# information options) depend on se=. A test statistic should not depend on
+# the computation of the standard errors: use the values that we get if se= is
+# not set by the user
+# opt: the options, opt_user: the options before lav_options_set()
+lav_options_se_none <- function(opt = NULL, opt_user = NULL) {
+  opt_user$se <- "default"
+  if (isTRUE(opt_user$.se.sampling.weights)) {
+    opt_user$se <- "robust.huber.white" # see lav_step02_options()
+  }
+  # (an error: the default se= is not available for these options)
+  opt_se <- try(suppressWarnings(lav_options_set(opt_user)), silent = TRUE)
+  if (inherits(opt_se, "try-error")) {
+    return(opt)
+  }
+  se_dependent <- c(
+    "test", "standard.test", "scaled.test",
+    "information", "observed.information", "h1.information",
+    "h1.information.meat", "omega.information", "omega.h1.information",
+    "omega.information.meat", "omega.h1.information.meat",
+    ".information.test.default", ".observed.information.test.default"
+  )
+  se_dependent <- intersect(se_dependent, names(opt_se))
+  opt[se_dependent] <- opt_se[se_dependent]
   opt
 }
 

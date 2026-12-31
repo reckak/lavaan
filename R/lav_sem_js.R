@@ -322,6 +322,9 @@ lav_sem_js_vcov <- function(lavmodel = NULL, lavsamplestats = NULL,
       if (identical(tolower(lavoptions$missing), "robust.two.stage")) {
         gg <- lav_mvn_mi_h1_omega_sw(
           y = lavdata@X[[b]], mp = lavdata@Mp[[b]],
+          cluster_idx = if (length(lavdata@cluster) > 0L) {
+            lavdata@Lp[[b]]$cluster.idx[[2]]
+          },
           yp = lavsamplestats@missing[[b]],
           mu = mu_b, sigma_1 = sig_b,
           x_idx = integer(0L), information = "observed"
@@ -336,7 +339,10 @@ lav_sem_js_vcov <- function(lavmodel = NULL, lavsamplestats = NULL,
     } else if (js_gamma == "adf") {
       gg <- lav_samp_gamma(
         m_y = lavdata@X[[b]],
-        meanstructure = lavmodel@meanstructure
+        meanstructure = lavmodel@meanstructure,
+        cluster_idx = if (length(lavdata@cluster) > 0L) {
+          lavdata@Lp[[b]]$cluster.idx[[2]]
+        }
       )
     } else {
       cov_b <- NULL

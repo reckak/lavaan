@@ -541,3 +541,147 @@ near(unlist(pml(model, 0, 3)@test[[2]][c("stat", "df")]),
 est <- parameterEstimates(fit)
 est <- setNames(est$est, paste0(est$lhs, est$op, est$rhs))
 check_mean(fit, est[c(free_names, th_names[-3])], c(5, 6, 5, 7:9))
+
+## se = "none": the test statistics do not depend on se= --------------------
+
+local({
+  model <- "f =~ y1 + y2 + y3 + y4 + y5"
+  incomplete <- Data
+  incomplete$y2[Data$y1 > 2] <- NA
+  test_stats <- function(...) {
+    fit <- suppressWarnings(cfa(model, ...))
+    unlist(lapply(fit@test, `[`, c("stat", "df", "scaling.factor")))
+  }
+  scaled <- c("satorra.bentler", "yuan.bentler", "yuan.bentler.mplus")
+  cl <- list(cluster = "cl")
+  w <- list(sampling.weights = "w")
+  cases <- c(
+    # complete data
+    lapply(scaled, function(test) c(cl, test = test)),
+    lapply(scaled, function(test) c(w, test = test)),
+    lapply(scaled[-1], function(test) c(cl, w, test = test)),
+    # missing data
+    lapply(scaled[-1], function(test) c(cl, test = test, missing = "ml")),
+    lapply(scaled[-1], function(test) c(cl, w, test = test, missing = "ml")),
+    list(c(cl, missing = "robust.two.stage"),
+         c(cl, w, missing = "robust.two.stage"),
+         # the default test
+         list(estimator = "MLR"), list(estimator = "MLM"), cl, w,
+         c(cl, w), c(w, estimator = "ULS"), c(w, missing = "ml"))
+  )
+  for (args in cases) {
+    data <- if (is.null(args$missing)) Data else incomplete
+    args <- c(list(data = data), args)
+    x <- do.call(test_stats, args)
+    y <- do.call(test_stats, c(args, se = "none"))
+    stopifnot(identical(names(x), names(y)), identical(is.na(x), is.na(y)))
+    near(y[!is.na(y)], x[!is.na(x)], 1e-8)
+  }
+  # the observed information, also if it is set by the user
+  args <- list(data = Data, cluster = "cl", se = "none")
+  near(do.call(test_stats, args),
+       do.call(test_stats, c(args, information = "observed")), 1e-8)
+  # the information that the user sets is not changed
+  expected <- c(args, information = "expected", test = "yuan.bentler")
+  x <- do.call(test_stats, expected)
+  near(x, do.call(test_stats, modifyList(expected, list(se = "default"))), 1e-8)
+  y <- do.call(test_stats, c(args, test = "yuan.bentler"))
+  stopifnot(any(abs(x - y) > 0.1))
+})
+
+## clusters: the noniterative estimators ------------------------------------
+
+# every row is there twice, in one cluster: the standard errors (and the tests)
+# of the data without the copies, up to the correction G / (G - 1)
+local({
+  model <- "f =~ y1 + y2 + y3 + y4 + y5"
+  incomplete <- Data
+  incomplete$y2[Data$y1 > 2] <- NA
+  messages <- character(0)
+  fit_model <- function(...) {
+    messages <<- character(0)
+    withCallingHandlers(cfa(model, ..., meanstructure = TRUE),
+      warning = function(w) {
+        messages <<- c(messages, gsub("\\s+", " ", conditionMessage(w)))
+        invokeRestart("muffleWarning")
+      })
+  }
+  twice <- function(data) {
+    data$cl <- seq_len(nrow(data))
+    rbind(data, data)
+  }
+  ses <- function(fit) sqrt(diag(vcov(fit)))
+  adf <- "browne.residual.adf"
+  stat <- function(fit) lavTest(fit, test = adf, output = "list")[[adf]]$stat
+  for (estimator in c("IV", "JS", "MGM")) {
+    gamma <- setNames(list("nt"), paste0(tolower(estimator), "_gamma"))
+    for (missing in c("listwise", "robust.two.stage")) {
+      data <- if (missing == "listwise") Data else incomplete
+      for (group in list(NULL, "g")) {
+        args <- list(estimator = estimator, missing = missing, group = group)
+        one <- if (missing == "listwise") list(se = "robust") else list()
+        one <- do.call(fit_model, c(list(data), args, one))
+        two <- do.call(fit_model, c(list(twice(data)), args, cluster = "cl"))
+        stopifnot(length(messages) == 0L)
+        near(ses(two) / ses(one), rep(1, length(ses(one))), 0.03)
+        near(stat(two) / stat(one), 1, 0.02)
+        stopifnot(names(two@test)[2] == adf)
+      }
+    }
+    # these versions ignore the clusters: there is a warning
+    fit_model(incomplete, estimator = estimator, missing = "two.stage",
+              cluster = "cl")
+    stopifnot(any(grepl("ignore the clusters", messages)))
+    fit_model(Data, estimator = estimator, cluster = "cl",
+              estimator.args = gamma)
+    stopifnot(any(grepl("ignore the clusters", messages)))
+  }
+})
+
+## PML: ceq.simple = TRUE ----------------------------------------------------
+
+# the same results as with explicit equality constraints
+local({
+  items <- paste0("o", 1:4)
+  ordinal <- data.frame(z = Data$z, g = rep(1:2, length.out = nrow(Data)))
+  for (j in 1:4) {
+    y <- Data[[paste0("y", j)]]
+    ordinal[[items[j]]] <- findInterval(y, quantile(y, c(0.3, 0.7))) + 1
+  }
+  pml <- function(model, ...) {
+    suppressWarnings(sem(model, ordinal, ordered = items, estimator = "PML",
+                         ...))
+  }
+  test_stats <- function(fit) {
+    unlist(lapply(fit@test, `[`, c("stat", "df", "pvalue", "scaling.factor")))
+  }
+  free <- "f =~ o1 + o2 + o3 + o4"
+  equal <- "f =~ o1 + a*o2 + a*o3 + o4 \n twice := 2 * a"
+  for (args in list(
+    list(equal),
+    list(paste(equal, "\n f ~ z"), parameterization = "theta"),
+    list(free, group = "g", group.equal = c("loadings", "thresholds"))
+  )) {
+    explicit <- do.call(pml, args)
+    simple <- do.call(pml, c(args, ceq.simple = TRUE))
+    stopifnot(lavInspect(simple, "converged"), simple@Model@ceq.simple.only,
+              !explicit@Model@ceq.simple.only)
+    x <- parameterEstimates(explicit)
+    y <- parameterEstimates(simple)
+    stopifnot(identical(x[c("lhs", "op", "rhs")], y[c("lhs", "op", "rhs")]))
+    near(y$est, x$est, 1e-3)
+    near(y$se, x$se, 1e-3)
+    x <- test_stats(explicit)
+    y <- test_stats(simple)
+    stopifnot(identical(is.na(x), is.na(y)),
+              !is.na(x[["mean.var.adjusted.stat"]]))
+    near(y[!is.na(y)] / x[!is.na(x)], rep(1, sum(!is.na(x))), 0.01)
+    near(lavScores(simple), lavScores(explicit), 0.01)
+  }
+  # difference test
+  diff_test <- function(...) {
+    fit <- pml(equal, ...)
+    unlist(suppressWarnings(lavTestLRT(pml(free), fit))[2, 5:7])
+  }
+  near(diff_test(ceq.simple = TRUE), diff_test(), 1e-3)
+})
