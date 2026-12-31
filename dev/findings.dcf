@@ -3749,3 +3749,22 @@ Upstream-Checked: 0bfaa717 (2026-12-31), example
 Note: the covariance of the factor with the covariate is probably missing in the structural
   part
 
+ID: N188
+Title: lavTestLRT(method = "satorra.bentler.2010") depends on the order of the factors in
+  the larger model
+Type: wrong inference
+Area: other
+Functions: lav_test_diff_m10, lav_test_diff_h1_h0, lav_start
+Impact: -2.18 instead of 27.21 (MLR), 27.02 instead of 27.51 (MLM), without a message
+  with MLM
+Trigger: a free covariance of the smaller model is written in the other order in the
+  larger one (t ~~ v instead of v ~~ t), for example if the factors have another order
+Repro: dev/repro/N188.R
+Fork: open
+Upstream: present
+Upstream-Checked: 0bfaa717 (2026-12-31), example
+Note: the larger model should get the estimates of the smaller one, but this covariance is
+  zero (0.46 in the example). lav_test_diff_h1_h0() finds the right values, but does not
+  use them if the parameters are the same. A trial that always passes these values gives
+  27.21 and 27.51 for every order. Not the same as N171
+
