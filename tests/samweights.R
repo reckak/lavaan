@@ -53,6 +53,8 @@ cases <- list(list(data = Data, other = stacked_num),
 for (args in cases) {
   for (method in c("local", "global")) {
     common <- c(list(model = simple, sam.method = method,
+                     # (the default with sampling weights)
+                     meanstructure = TRUE,
                      se = if (method == "local") "local" else "twostep.robust"),
                 args[!names(args) %in% c("data", "other")])
     fit <- do.call(quiet_sam, c(common, list(

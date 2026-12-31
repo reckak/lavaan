@@ -205,7 +205,9 @@ lav_test_sb <- function(lavobject = NULL,
     }
   }
 
-  if (lavoptions$information.expected.mplus && lavmodel@categorical) {
+  # (not needed if n_g is used everywhere)
+  if (lavoptions$information.expected.mplus && lavmodel@categorical &&
+      !lav_samp_mplus_cat(lavsamplestats)) {
     for (g in 1:lavsamplestats@ngroups) {
       ng <- lavsamplestats@nobs[[g]]
       m_gamma[[g]] <- m_gamma[[g]] / ng * (ng - 1L)
@@ -395,7 +397,7 @@ lav_test_sb <- function(lavobject = NULL,
     df_scaled <- test_1$standard$df
 
     # scaling factor
-    fg <- unlist(lavsamplestats@nobs) / lavsamplestats@ntotal
+    fg <- lav_samp_group_w(lavsamplestats)
     a <- sqrt(df_scaled / trace_ugamma2)
     if (isTRUE(a < 0) || is.nan(a)) a <- as.numeric(NA)
     scaling_factor <- 1 / a
@@ -470,7 +472,7 @@ lav_test_sb <- function(lavobject = NULL,
     # (not in Hayakawa 2018, but the same substitution)
     df_scaled <- test_1$standard$df
 
-    fg <- unlist(lavsamplestats@nobs) / lavsamplestats@ntotal
+    fg <- lav_samp_group_w(lavsamplestats)
     a <- sqrt(df_scaled / trace_ugamma2_c)
     if (isTRUE(a < 0) || is.nan(a)) a <- as.numeric(NA)
     scaling_factor <- 1 / a

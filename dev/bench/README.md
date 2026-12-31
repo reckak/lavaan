@@ -49,6 +49,7 @@ standard errors, predictions, reliabilities, distances, warnings and errors.
 | `fmg.*` | two degrees of freedom: the p values of the FMG tests by an own integral |
 | `no_test.*` | the U and UGamma matrices are the same with `test = "none"` |
 | `units.*` | other units of the variables: the same chi-square and standardized solution |
+| `wishart.*` | `likelihood = "wishart"` = the normal likelihood for data with a variance that is n / (n - 1) times larger |
 | `order.*` | another order of rows and columns changes nothing |
 | `groups.*` | several groups = separate models, also with different models |
 | `labels.*` | the order of `group:` blocks and of the data changes nothing |
@@ -88,12 +89,14 @@ standard errors, predictions, reliabilities, distances, warnings and errors.
   automatically. If no other case detects the bug, add one that does.
 - Keep the quick set below two minutes.
 
-## State (2026-12-28)
+## State (2026-12-31)
 
-`original` (d9384df1) against `master` (d145cde4): 3069 outputs of 578 cases are
-different, and `known.csv` explains all of them. `original` breaks 409 rules
-(master: 14).
-Without the examples, `master` breaks two: N109 and N110.
+`original` (0bfaa717) against the fork after the merge of 0bfaa717: 2857 outputs
+of 580 cases are different, and `known.csv` explains all of them. `original`
+breaks 441 rules (the fork: 32, of which 30 are the examples of the bugs that are
+still open). Without the examples, the fork breaks two: N109 and N110.
+After a merge of the official version, remove the rows of `known.csv` for bugs
+that are fixed there: they could hide other differences.
 
 All bugs that were fixed in the fork are detected in `original` by their
 examples. These are detected only by their example, so a similar bug in another

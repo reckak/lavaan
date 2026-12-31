@@ -71,6 +71,8 @@ fit <- cfa(blocks(quoted, c(2, 3, 1)), Data, group = "g",
 near(fit@test$standard$stat.group, single_chisq[c(2, 1, 3)], 1e-04)
 fit <- cfa(blocks(quoted, 1:2), Data, group = "g", group.label = c("G", "P"))
 near(fit@test$standard$stat.group, single_chisq[2:1], 1e-04)
+fit <- cfa(blocks(quoted, c(2, 3, 1)), Data, group = "g", parser = "old")
+near(fit@test$standard$stat.group, single_chisq, 1e-04)
 split_data <- split(Data[1:4], Data$g)[c("G", "P", "Grant-White")]
 fit <- cfa(blocks(quoted, 3:1), sample.cov = lapply(split_data, cov),
            sample.mean = lapply(split_data, colMeans),
@@ -173,6 +175,22 @@ single <- lapply(1:2, function(g) {
       information.meat.hc = "HC3", meanstructure = TRUE)
 })
 near(sam_se(fit), unlist(lapply(single, sam_se)), 1e-06)
+
+# groups of a different size: with the divisor n - 1 for every group, the
+# weights of the groups are (n_g - 1) / (N - G)
+rows <- list(1:206, 1:156, 157:206)
+for (args in list(list(estimator = "GLS"), list(likelihood = "wishart"),
+                  list(likelihood = "wishart", estimator = "MLR"))) {
+  fits <- lapply(rows, function(i) {
+    do.call(cfa, c(list("f =~ x4 + x5 + x6 + x1", HS[i, ], group = "g",
+                        meanstructure = TRUE), args))
+  })
+  near(coef(fits[[1]]), c(coef(fits[[2]]), coef(fits[[3]])), 1e-03)
+  near(sqrt(diag(vcov(fits[[1]]))),
+       c(sqrt(diag(vcov(fits[[2]]))), sqrt(diag(vcov(fits[[3]])))), 1e-03)
+  near(fits[[1]]@test$standard$stat,
+       fits[[2]]@test$standard$stat + fits[[3]]@test$standard$stat, 1e-03)
+}
 
 ## two-level models: the levels of a group do not depend on the other groups --
 

@@ -1,11 +1,11 @@
 # Plan of pull requests for the official version
 
 A plan only. **Nothing here is sent without an explicit order of the user**.
-Only U28 is sent (2026-12-29). The units are ordered: small and
+Only U28 was sent; it is merged there. The units are ordered: small and
 undisputed fixes first, then larger ones, and at the end faster code and changes of
 a definition.
 
-State of the official version: d9384df1 (2026-12-28). All findings with a unit
+State of the official version: 0bfaa717 (2026-12-30). All findings with a unit
 were checked there with the examples in `dev/repro/`
 (`Rscript dev/scripts/run_repro.R --version=original`).
 
@@ -52,19 +52,19 @@ explicitly asks.
 | [U02](#u02-fiml-with-sampling-weights-and-fixed-covariates) | FIML with sampling weights and fixed covariates | N11 | none | ready to be prepared |
 | [U03](#u03-messages-from-functions-that-are-called-as-getname) | messages from functions that are called as get("name")(...) | N67 | none | ready to be prepared |
 | [U04](#u04-lavpredict-clear-messages-for-wrong-input) | lavPredict(): clear messages for wrong input | L20, L21, L22, N6 | none | ready to be prepared |
-| [U05](#u05-lavpredict-two-levels-the-right-block-and-the-means) | lavPredict(), two levels: the right block, and the means | L10, L13, L14, L15, N17, N26 | none | ready to be prepared |
+| [U05](#u05-lavpredict-two-levels-the-right-block-and-the-means) | lavPredict(), two levels: the right block, and the means | L10, L13, L14, L15, N17, N26 | none | ready to be prepared, partly done |
 | [U06](#u06-lavpredict-ordered-data-mixed-items-in-several-groups-and-direct-effects) | lavPredict(), ordered data: mixed items in several groups, and direct effects | L7, L8 | none | ready to be prepared |
-| [U07](#u07-labels-of-group-blocks) | labels of "group:" blocks | N61 | none | ready to be prepared |
-| [U08](#u08-two-levels-several-groups-fixedx--false-degrees-of-freedom) | two levels, several groups, fixed.x = FALSE: degrees of freedom | N62 | none | ready to be prepared |
-| [U09](#u09-conditionalx--true-sampling-weights-and-clusters) | conditional.x = TRUE: sampling weights and clusters | N70 | none | ready to be prepared |
-| [U10](#u10-two-levels-conditionalx--true-covariates-of-both-levels) | two levels, conditional.x = TRUE: covariates of both levels | N25, N46, N47, N48, N51, N52 | none | ready to be prepared |
-| [U11](#u11-two-levels-fixedx--true-a-covariate-that-is-dependent-at-the-other-level) | two levels, fixed.x = TRUE: a covariate that is dependent at the other level | N57 | U10 (same functions) | ready to be prepared |
+| [U07](#u07-labels-of-group-blocks) | labels of "group:" blocks | N61 | none | done: in the official version |
+| [U08](#u08-two-levels-several-groups-fixedx--false-degrees-of-freedom) | two levels, several groups, fixed.x = FALSE: degrees of freedom | N62 | none | done: in the official version |
+| [U09](#u09-conditionalx--true-sampling-weights-and-clusters) | conditional.x = TRUE: sampling weights and clusters | N70 | none | done: in the official version |
+| [U10](#u10-two-levels-conditionalx--true-covariates-of-both-levels) | two levels, conditional.x = TRUE: covariates of both levels | N25, N46, N47, N48, N51, N52 | none | ready to be prepared, partly done |
+| [U11](#u11-two-levels-fixedx--true-a-covariate-that-is-dependent-at-the-other-level) | two levels, fixed.x = TRUE: a covariate that is dependent at the other level | N57 | U10 (same functions) | done: in the official version |
 | [U12](#u12-lavinspect-with-conditionalx--true-and-two-levels) | lavInspect() with conditional.x = TRUE and two levels | N59, N64, N65, N66 | none | ready to be prepared |
-| [U13](#u13-lavpredict-observed-dependent-variables) | lavPredict(): observed dependent variables | L23, L24, L25, L26, L27 | U06 | ready to be prepared |
-| [U14](#u14-lavpredict-type--yhat-resid-and-fy) | lavPredict(): type = "yhat", "resid" and "fy" | N1, N2, N9, N12, N14, N15, N21, N32, N33, N42 | U05, U13 | ready to be prepared |
-| [U15](#u15-lavpredictmethod--ml-scores-that-are-not-determined) | lavPredict(method = "ML"): scores that are not determined | L9, L17, L18, N5, N24, N50 | U13 | ready to be prepared |
-| [U16](#u16-lavpredict-two-levels-ml-scores-and-standard-errors) | lavPredict(), two levels: ML scores and standard errors | L16, N3, N4, N16, N60 | U05, U15 | ready to be prepared |
-| [U17](#u17-lavpredictmdist--true) | lavPredict(mdist = TRUE) | L19, N8, N13, N20, N23, N36, N37, N38, N39, N49 | U13, U15 | ready to be prepared |
+| [U13](#u13-lavpredict-observed-dependent-variables) | lavPredict(): observed dependent variables | L23, L24, L25, L26, L27 | U06 | ready to be prepared, partly done |
+| [U14](#u14-lavpredict-type--yhat-resid-and-fy) | lavPredict(): type = "yhat", "resid" and "fy" | N1, N2, N9, N12, N14, N15, N21, N32, N33, N42 | U05, U13 | ready to be prepared, partly done |
+| [U15](#u15-lavpredictmethod--ml-scores-that-are-not-determined) | lavPredict(method = "ML"): scores that are not determined | L9, L17, L18, N5, N24, N50 | U13 | ready to be prepared, partly done |
+| [U16](#u16-lavpredict-two-levels-ml-scores-and-standard-errors) | lavPredict(), two levels: ML scores and standard errors | L16, N3, N4, N16, N60 | U05, U15 | ready to be prepared, partly done |
+| [U17](#u17-lavpredictmdist--true) | lavPredict(mdist = TRUE) | L19, N8, N13, N20, N23, N36, N37, N38, N39, N49 | U13, U15 | ready to be prepared, partly done |
 | [U18](#u18-lavpredict-fsm-rel-and-standard-errors) | lavPredict(): fsm, rel and standard errors | N34, N35, N40, N41, N43 | U13 | ready to be prepared |
 | [U19](#u19-composites-estimation-and-implied-moments) | composites: estimation and implied moments | N29, N31, N44, N45, N101, N102 | none | ready to be prepared |
 | [U20](#u20-lavpredict-composites) | lavPredict(): composites | N19, N30 | U14, U19 | ready to be prepared |
@@ -75,10 +75,10 @@ explicitly asks.
 | [U25](#u25-lavpredictmethod--ml-ordered-data-infinite-scores) | lavPredict(method = "ML"), ordered data: infinite scores | L4, L5, N22 | an answer to the question; U28 | waits for the user (question first) |
 | [U26](#u26-lavpredicttransform--true) | lavPredict(transform = TRUE) | N58 | an answer to the question; U13, U16 | waits for the user (question first) |
 | [U27](#u27-speed-missing--ml) | speed: missing = "ml" | E4, E5 | U02 | ready to be prepared |
-| [U28](#u28-speed-factor-scores-for-ordered-data) | speed: factor scores for ordered data | E6, E7, L1, L3, L6, L12, N111, N120, N121, N150 | none | sent, waits for the maintainer |
+| [U28](#u28-speed-factor-scores-for-ordered-data) | speed: factor scores for ordered data | E6, E7, L1, L3, L6, N111, N120, N121, N150 | none | done: in the official version |
 | [U29](#u29-speed-modindices) | speed: modindices() | E9, E10 | none | ready to be prepared |
-| [U30](#u30-sampling-weights-and-clusters-gamma-and-the-robust-tests) | sampling weights and clusters: Gamma and the robust tests | N75, N76, N77, N78 | U09 | ready to be prepared |
-| [U31](#u31-two-level-ml-u-and-gamma-on-the-same-scale) | two-level ML: U and Gamma on the same scale | N71, N116 | U10, U12 | ready to be prepared |
+| [U30](#u30-sampling-weights-and-clusters-gamma-and-the-robust-tests) | sampling weights and clusters: Gamma and the robust tests | N75, N76, N77, N78 | U09 | ready to be prepared, partly done |
+| [U31](#u31-two-level-ml-u-and-gamma-on-the-same-scale) | two-level ML: U and Gamma on the same scale | N71, N116 | U10, U12 | ready to be prepared, partly done |
 | [U32](#u32-lavtestlrtmethod--satorrabentler2010-with-conditionalx--true) | lavTestLRT(method = "satorra.bentler.2010") with conditional.x = TRUE | N79 | none | ready to be prepared |
 | [U33](#u33-estimator--pml-weights-missing-values-covariates-in-the-test) | estimator = "PML": weights, missing values, covariates in the test | N80, N90, N117, N118 | U09 | ready to be prepared |
 | [U34](#u34-sam-covariates-with-a-nonzero-mean-two-levels-yuan-chan-test) | sam(): covariates with a nonzero mean, two levels, Yuan-Chan test | N74, N82, N113, N114 | none | ready to be prepared |
@@ -105,6 +105,7 @@ explicitly asks.
 | [U55](#u55-local-sam-latent-means-and-intercepts) | local sam(): latent means and intercepts | N126, N127, N132 | U34 | ready to be prepared |
 | [U56](#u56-two-levels-with-ordered-items-implied-between-moments) | two levels with ordered items: implied between moments | N147 | U40 | ready to be prepared |
 | [U57](#u57-manlavoptionsrd-non_pd_action) | man/lavOptions.Rd: non_pd_action | N149 | none | ready to be prepared |
+| [U70](#u70-parallel--snow-the-version-of-lavaan-in-the-processes) | parallel = "snow": the version of lavaan in the processes | L12 | none | ready to be prepared |
 
 The findings N109, N110, N112, N119, N129, N131, N133 to N139, N146 and N151 to
 N166 are still open in the fork and have no unit yet.
@@ -216,6 +217,8 @@ level 2 are shifted by a constant.
 - **Needs:** none
 - **Source in the fork:** pull requests 13, 14, 20, 22
 - **State:** ready to be prepared
+- **Done:** the official version (0bfaa717) has own fixes for L10, L13, L14. Leave
+  them out, and write the unit for its new code
 
 Draft:
 
@@ -265,7 +268,7 @@ wrong group without a warning.
 - **Size:** about 260 lines
 - **Needs:** none
 - **Source in the fork:** pull request 32
-- **State:** ready to be prepared
+- **State:** done: the official version has an own fix (commit c3e724c6)
 - **Note:** A change of behaviour: models with blocks in another order than
   the groups in the data get other results. This has to be said clearly in the
   description.
@@ -290,7 +293,7 @@ are wrong; sometimes the chi-square too (5.20 instead of 4.05).
 - **Size:** about 20 lines
 - **Needs:** none
 - **Source in the fork:** pull request 32
-- **State:** ready to be prepared
+- **State:** done: the official version has an own fix (commit 9d04ee18)
 
 Draft:
 
@@ -314,7 +317,7 @@ TRUE`, without a warning.
 - **Size:** about 200 lines
 - **Needs:** none
 - **Source in the fork:** pull request 29
-- **State:** ready to be prepared
+- **State:** done: the official version has an own fix (commit 5904ee09)
 - **Note:** The largest of the first units; can be split in the three parts.
 
 Draft:
@@ -344,6 +347,8 @@ covariates.
 - **Needs:** none
 - **Source in the fork:** pull requests 24, 26
 - **State:** ready to be prepared
+- **Done:** the official version (0bfaa717) has own fixes for N25, N46, N47, N48, N52. Leave
+  them out, and write the unit for its new code
 
 Draft:
 
@@ -366,7 +371,7 @@ fixed at both levels, which gives wrong estimates (0.34 instead of 0.58).
 - **Size:** about 85 lines
 - **Needs:** U10 (same functions)
 - **Source in the fork:** pull request 27
-- **State:** ready to be prepared
+- **State:** done: the official version has an own fix (commit 74a29a15)
 
 Draft:
 
@@ -418,6 +423,8 @@ counted twice.
 - **Needs:** U06
 - **Source in the fork:** pull requests 16, 17
 - **State:** ready to be prepared
+- **Done:** the official version (0bfaa717) has own fixes for L24, L25, L26. Leave
+  them out, and write the unit for its new code
 
 Draft:
 
@@ -444,7 +451,13 @@ variables.
 - **Needs:** U05, U13
 - **Source in the fork:** pull requests 18, 19, 22, 23, 24
 - **State:** ready to be prepared
-- **Note:** Two pull requests if it is too large: 1 to 3, and 4 to 7.
+- **Done:** the official version (0bfaa717) has own fixes for N1, N12, N33. Leave
+  them out, and write the unit for its new code
+- **Note:** Two pull requests if it is too large: 1 to 3, and 4 to 7. The
+  official version defines the prediction in a chain (y ~ f + w; w ~ x) with
+  the observed value of w; the fork uses this definition too since the merge of
+  0bfaa717. What remains of commit 3 (N15): the variance for type = "fy" if w is
+  missing or ordered, and both levels.
 
 Draft:
 
@@ -469,6 +482,8 @@ get 0, and a vague prior is informative for factors with a large variance.
 - **Needs:** U13
 - **Source in the fork:** pull requests 13, 15, 19, 22, 26
 - **State:** ready to be prepared
+- **Done:** the official version (0bfaa717) has own fixes for N24. Leave
+  them out, and write the unit for its new code
 
 Draft:
 
@@ -492,6 +507,8 @@ cluster; ML scores are shrunken.
 - **Needs:** U05, U15
 - **Source in the fork:** pull requests 15, 20, 27
 - **State:** ready to be prepared
+- **Done:** the official version (0bfaa717) has own fixes for N16. Leave
+  them out, and write the unit for its new code
 - **Note:** Large: discuss the new file with the maintainer first.
 
 Draft:
@@ -517,6 +534,8 @@ part, or models without factors; they depend on the units.
 - **Needs:** U13, U15
 - **Source in the fork:** pull requests 15, 19, 20, 22, 23, 24, 26
 - **State:** ready to be prepared
+- **Done:** the official version (0bfaa717) has own fixes for N38. Leave
+  them out, and write the unit for its new code
 
 Draft:
 
@@ -780,7 +799,7 @@ Draft:
 `lavPredict()` calls `optim()` for every response pattern, and evaluates all
 the items in every node for EAP scores.
 
-- **Findings:** E6, E7, L1, L3, L6, L12, N111, N120, N121, N150
+- **Findings:** E6, E7, L1, L3, L6, N111, N120, N121, N150
 - **Example:** `dev/repro/E6.R`
 - **Commits:** 1. `optim_method = "newton"` for all patterns at once, and a clear
   message for an unknown method; 2. EAP scores; 3. residual covariances, pairs;
@@ -790,9 +809,9 @@ the items in every node for EAP scores.
 - **Size:** about 1000 lines, and a script with tests
 - **Needs:** none
 - **Source in the fork:** pull requests 5, 7, 10, 13, 52
-- **State:** sent on 2026-12-29: pull request 677 of the official version, from
-  the branch `upstream-u28-newton`. Changes go into this branch; keep it until
-  the pull request is settled. The draft in the fork (37) is closed
+- **State:** done: merged into the official version (commit 17543b91), with the
+  default "bfgs". The branch `upstream-u28-newton` is settled. N111 still shows
+  there with "bfgs"
 - **Note:** The maintainer has seen the first version of the five commits and wants
   a pull request. It addresses the remarks: five commits, and one
   with tests. The default stays "bfgs"; the accuracy of the EAP scores (U24) and
@@ -840,6 +859,8 @@ only in a part of the computation.
 - **Needs:** U09
 - **Source in the fork:** pull request 39
 - **State:** ready to be prepared
+- **Done:** the official version (0bfaa717) has own fixes for N77. Leave
+  them out, and write the unit for its new code
 
 Draft:
 
@@ -863,6 +884,8 @@ that everything that is based on U Gamma is wrong.
 - **Needs:** U10, U12
 - **Source in the fork:** pull request 39
 - **State:** ready to be prepared
+- **Done:** the official version (0bfaa717) has own fixes for N116. Leave
+  them out, and write the unit for its new code
 
 Draft:
 
@@ -1422,6 +1445,27 @@ The manual gives another default than the code.
 Draft:
 
 > The default of non_pd_action is "warn".
+
+### U70 parallel = "snow": the version of lavaan in the processes
+
+With `optim_method = "bfgs"` or `"nlminb"`, the processes load the lavaan of the
+default library, also if another version was loaded with `lib.loc=`.
+
+- **Findings:** L12
+- **Example:** `dev/repro/L12.R`
+- **Commits:** 1. use `lav_predict_make_cluster()` for all the methods
+- **Files:** R/lav_predict.R
+- **Size:** 3 lines
+- **Needs:** none
+- **Source in the fork:** pull request 13
+- **State:** ready to be prepared
+
+Draft:
+
+> lavPredict(parallel = "snow") stops if lavaan was loaded from a library that
+> is not on the default library path, because the processes load another
+> version. For optim_method = "newton" the right library is used already; now
+> it is used for the other methods too.
 
 ## Fixed in both versions
 

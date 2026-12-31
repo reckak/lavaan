@@ -2,7 +2,7 @@
 
 A map for people who fix bugs in this package: which function computes what, in
 which setting, and what else changes if it changes. It was checked against the
-code of version 0.7-4.3548. `inst/understanding_lavaan_internals.R` shows the
+code of version 0.7-4.3548 (new parts: 0.7-4.3572). `inst/understanding_lavaan_internals.R` shows the
 steps with a small example, but some of its statements are outdated
 ([section 7](#7-the-official-guide)).
 
@@ -311,9 +311,9 @@ conditional.x: Sigma, Mu, th are the moments of y given x (nvar counts only y). 
 | type | Data | Method | Level | Function |
 |---|---|---|---|---|
 | lv | all numeric (complete or missing) | EBM, ML (EAP becomes EBM) | 1 or 2 | `lav_predict_eta_normal()`; two-level via `lav_predict_2l_group()` -> EBM posterior or `lav_predict_2l_ml()` (R/lav_predict_2l.R) |
-| lv | any ordered | EBM, ML, EAP | one-level only (two-level categorical stops) | `lav_predict_eta_ebm_ml()`; engine `lav_predict_batch_scores()` / `lav_predict_batch_eap()`; composites `lav_predict_comp_scores()` (R/lav_predict_comp.R); EAP per case `lav_predict_eap_i()` |
-| yhat, resid (ov) | any (resid: not categorical) | uses the scores | 1; two-level | `lav_predict_yhat()` -> `lav_model_yhat()`; two-level `lav_predict_yhat_2l()` |
-| fy | any | uses the scores | level 1 only | `lav_predict_fy()` -> `lav_predict_fy_internal()` |
+| lv | any ordered | EBM, ML, EAP | one-level only (two-level categorical stops) | `lav_predict_eta_ebm_ml()`; engine `lav_predict_batch_scores()` / `lav_predict_batch_eap()` (all the `lav_predict_batch_...` functions: R/lav_predict_newton.R); composites `lav_predict_comp_scores()` (R/lav_predict_comp.R); EAP per case `lav_predict_eap_i()` |
+| yhat, resid (ov) | any (resid: not categorical) | uses the scores | 1; two-level | `lav_predict_yhat()` -> `lav_model_yhat()`; two-level `lav_predict_yhat_2l()`. Observed dependent variables that depend on each other (y ~ f + w; w ~ x): `lav_predict_endo_values()`, based on the observed value of w (its predicted value if w is missing or ordered) |
+| fy | any | uses the scores | level 1 only | `lav_predict_fy()` -> `lav_predict_fy_internal()`; the variances in a chain: `lav_predict_endo_var()` |
 | mdist = TRUE | numeric / categorical / two-level | - | | `lav_predict_mdist_d2()`, `lav_predict_mdist_mi()` / `lav_predict_mdist_cat()` (R/lav_predict_mdist.R) / `lav_predict_mdist_2l()` |
 | y from x | `lavPredictY()`, `lavResidualsY()`, `lavPredictY_cv()` | conditional mean | one level | `lav_predict_y_conditional_mean()` (R/lav_predict_y.R) |
 
@@ -351,10 +351,11 @@ Other: scores `lavScores()` -> `lav_sc()` -> `lav_sc_ml()`, `lav_sc_ml_2l()`, `l
 | Where | Rule |
 |---|---|
 | ML options (R/lav_options.R) | likelihood "normal" (default) -> sample.cov.rescale = TRUE: @SampleStats@cov is divided by N. "wishart": cov is divided by N - 1. GLS, WLS, DWLS, ULS: not rescaled (N - 1); DLS, IV, JS, MGM, FABIN: rescaled |
-| `lav_model_vcov()` | vcov = nvcov / n; n = ntotal (ML, PML, FML, MML with "normal"; MML is always "normal"), number of clusters (two-level), else ntotal - ngroups (wishart, GLS, WLS family) |
+| group weights (R/lav_samplestats_gamma.R) | `lav_samp_group_nobs()`, `lav_samp_group_w()`: n_g / N, or (n_g - 1) / (N - G) with "wishart" and the least-squares estimators. @SampleStats@group.w has flags for this as attributes. Never compute nobs / ntotal directly. `lav_samp_wishart_y()` gives casewise data that fit the covariance matrix with N - 1; `lav_samp_logl_factor()` is the factor for the log-likelihood |
+| `lav_model_vcov()` | vcov = nvcov / n, from `lav_model_vcov_n()` (step 2 of sam(): `lav_sam_step2_se_n()`); n = ntotal (ML, PML, FML, MML with "normal"; MML is always "normal"), number of clusters (two-level), else ntotal - ngroups (wishart, GLS, WLS family) |
 | `lav_inspect_ntotal()` | ntotal for ML / PML / FML / MML / catML with "normal", else ntotal - ngroups; used for RMSEA etc. |
 | `lav_test_browne()` | nobs - 1, except ML with "normal" (nobs) |
-| nobs[[g]] | without weights the number of non-empty cases; with weights the sum of the weights of these cases (`lav_data_sum_wt()`; the empty cases keep their row in @X and their weight). ntotal = sum over g. nobs[[g]] / ntotal is the group weight. Two-level information is weighted by clusters: `lav_model_info_group_w()` |
+| nobs[[g]] | without weights the number of non-empty cases; with weights the sum of the weights of these cases (`lav_data_sum_wt()`; the empty cases keep their row in @X and their weight). ntotal = sum over g. Two-level information is weighted by clusters: `lav_model_info_group_w()` |
 
 ### Scale of the objective function (per case)
 

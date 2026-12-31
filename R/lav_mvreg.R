@@ -337,7 +337,7 @@ lav_mvreg_sc_beta_sigma <- function(y = NULL,
 
   out <- cbind(sc_beta, sc2$sigma)
 
-  # weights
+  # sampling weights
   if (!is.null(wt)) {
     out <- out * wt
   }
