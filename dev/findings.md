@@ -14,16 +14,16 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | Type | Open | Fixed | Fixed in the fork only |
 |---|---|---|---|
 | wrong result | 5 | 87 | 68 |
-| wrong inference | 10 | 34 | 28 |
+| wrong inference | 11 | 34 | 28 |
 | crash | 3 | 41 | 32 |
 | unclear message | 1 | 17 | 12 |
 | inaccuracy | 4 | 8 | 6 |
 | slow | 1 | 11 | 4 |
-| **Total** | 24 | 198 | 150 |
+| **Total** | 25 | 198 | 150 |
 
 | Official version | Findings |
 |---|---|
-| present | 174 |
+| present | 175 |
 | absent | 8 |
 | fixed | 40 |
 | unverified | 0 |
@@ -50,6 +50,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N185 | wrong inference | sam | local sam() with equal intercepts in several groups: wrong standard errors if the equal intercepts do not fit | the standard error of a slope is 0.34 instead of 0.18 (bootstrap); it is the default of local sam(), se = "twostep" gives 0.16 | present |
 | N186 | wrong inference | sam | local sam() with constraints across the groups: the test slot has another scaled test than fitMeasures() | lavInspect(fit, "test") gives 1.26, fitMeasures() the corrected value 2.00 | present |
 | N187 | wrong inference | sam | local sam(): one degree of freedom too many with a free mean of a factor in the syntax | df 1 instead of 0; the estimates of the slopes do not change | present |
+| N188 | wrong inference | other | lavTestLRT(method = "satorra.bentler.2010") depends on the order of the factors in the larger model | -2.18 instead of 27.21 (MLR), 27.02 instead of 27.51 (MLM), without a message with MLM | present |
 | N131 | crash | lavPredict: ordered data | lavPredict() stops if a covariate is missing for a single case | no scores at all: "initial value in 'vmmin' is not finite" | present |
 | N178 | crash | other | lavResiduals() stops for a model with se = "bootstrap" | "h1 ACOV not available for se = bootstrap" | present |
 | N183 | crash | two levels | two levels, conditional.x = TRUE and baseline.type = "nested": the baseline model can not be estimated | the chi-square of the baseline model, CFI and TLI are NA, with the warning "estimation of the baseline model failed" | present |
@@ -301,6 +302,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N178 | lavResiduals() stops for a model with se = "bootstrap" | crash | **open** | present |  |
 | E9 | full matrix products with a sparse Jacobian | slow | PR [8](https://github.com/reckak/lavaan/pull/8) | present | U29 |
 | E10 | DESCRIPTION is read from disk for every call; full products for the loadings | slow | PR [9](https://github.com/reckak/lavaan/pull/9) | present | U29 |
+| N188 | lavTestLRT(method = "satorra.bentler.2010") depends on the order of the factors in the larger model | wrong inference | **open** | present |  |
 
 ### PML
 
@@ -587,7 +589,7 @@ The official version still has these problems. "Unit" is the planned pull reques
 | `lav_samp_wishart_y()` | N180 |
 | `lav_sc()` | N142, N156 |
 | `lav_sc_wls()` | N137, N143 |
-| `lav_start()` | N25, N44, N46, N116 |
+| `lav_start()` | N25, N44, N46, N116, N188 |
 | `lav_step01_ovnames_group()` | N57, N61 |
 | `lav_step01_ovnames_grouporder()` | N182 |
 | `lav_step03_data()` | L32 |
@@ -596,8 +598,8 @@ The official version still has these problems. "Unit" is the planned pull reques
 | `lav_step11_estoptim()` | N89, N101 |
 | `lav_test_browne()` | N52 |
 | `lav_test_diff_a()` | N122, N134 |
-| `lav_test_diff_h1_h0()` | N171 |
-| `lav_test_diff_m10()` | N133 |
+| `lav_test_diff_h1_h0()` | N171, N188 |
+| `lav_test_diff_m10()` | N133, N188 |
 | `lav_test_diff_satorra2000()` | N71 |
 | `lav_test_diff_sb2010()` | N79, N133, N171, N176 |
 | `lav_test_fmg()` | N76, N128 |
