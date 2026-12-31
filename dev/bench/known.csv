@@ -88,3 +88,23 @@ LSMV|theta|WLSord|PML|mixed|condxF|pairwise,^(scores|predicted),original,E6,diff
 ^two_both\.condx,^inspect cov\.ov,original,N59,
 ^two_endo\.ML,^warnings,original,N63,
 ^groups\.two\.fiml,.,original,N107,
+^cfa3\.twostage,^residuals,original,N155,
+one_units,^residuals cor.bollen,original,N138 N139 N165,
+^(bifactor\.MLR|cfa3\.(GLS|groups_covariances|groups_ML|groups_MLR|metric_ML|scalar_theta)|cross\.(ML|MLR)|groups\.(groups_ML|groups_MLR)|mimic\.(condxF|weightsMLM|weightsR|weightsWLSMV)|outcome\.condx|predictor\.(ML|MLmeans)|sem\.GLS|single\.MLR)\.one$,^residuals,original,N138,the z values of small residuals
+^(bifactor\.FIML|cfa3\.(clusterFIML|FIML|FIMLR|groups_cluster|groups_weightsR)|composite\.FIML|cross\.FIML|direct\.FIML|groups\.groups_FIML|mimic\.(clusterFIML|FIML|FIMLR)|predictor\.FIML|second\.FIML)\.one_missing$,^residuals,original,N138,the z values of small residuals
+^(two\.FIML)\.two_missing$,^residuals,original,N138,the z values of small residuals
+^(two\.(ML|MLR)|two_both\.(condx|condxR|ML|MLR|randomx)|two_endo\.randomx|two_groups\.(groups_ML|groups_MLR)|two_no_factor\.ML|two_x\.(condx|condxR|ML|MLR|randomx))\.two$,^residuals,original,N138,the z values of small residuals
+^clusters\.(two\.stage\.)?(IV|MGM),.,original,N154,
+^se\.none,.,original,N157,
+^ceq\.simple\.PML,.,original,N135,
+^casewise\.WLS,standard errors,original,N137,
+^difference\.sb2010,.,original,N133,
+^difference\.order,.,original,N134,
+^units\.,^residuals,original,N138 N139 N165,
+^sam\.exogenous,.,original,N159,
+^sam\.equal_means,.,original,N160,
+^sam\.defined,.,original,N162 N169,
+^sam\.two\.groups,.,original,N163 N167,
+^sam\.two\.FIML,.,original,N164,
+^implied\.origin,.,original,N161,
+^random\.data,.,original,N168,

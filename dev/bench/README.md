@@ -23,8 +23,8 @@ official version moves.
 |---|---|---|---|
 | [cases.R](cases.R) | 224 fitted models: 23 one-level and 10 two-level models with 51 settings (estimators, missing values, weights, clusters, covariates, groups) | 99 | all outputs are the same in two versions |
 | [scores.R](scores.R) | 372 models with known parameters for `lavPredict()`: a grid of structures and types of items, awkward parameters, random models | 25 | the scores (EBM, ML, EAP) are the same; the EBM scores of eight cases are those of [reference.R](reference.R) |
-| [rules.R](rules.R) | 220 checks with an independent computation or a rule | 63 | the result is right |
-| `../repro/` | 189 examples of known bugs | 0 | the bug does not show |
+| [rules.R](rules.R) | 227 checks with an independent computation or a rule | 65 | the result is right |
+| `../repro/` | 210 examples of known bugs | 0 | the bug does not show |
 
 [data.R](data.R) simulates the data, and [outputs.R](outputs.R) collects the
 results of a model: estimates, standard errors, tests, fit measures, implied and
@@ -38,14 +38,19 @@ standard errors, predictions, reliabilities, distances, warnings and errors.
 | `likelihood.*` | the log-likelihood from the model matrices and the raw data (one level, missing values, groups, clusters as one normal vector), and the standard errors from its numerical derivatives |
 | `scores.*` | the factor scores as conditional expectations, one and two levels |
 | `weights.*` | integer weights = replicated rows |
+| `frequency.*` | tests with frequency weights = tests with replicated rows |
 | `empty.*` | cases without any observed item = the data without these cases |
 | `zero.*` | cases with a sampling weight of zero = the data without these cases (missing patterns without any weight) |
 | `clusters.*` | clusters of two identical rows: the standard errors of the single rows, also for the residuals |
+| `se.none.*` | `se = "none"` does not change the test statistics |
+| `ceq.simple.*` | `ceq.simple = TRUE` = explicit equality constraints |
 | `casewise.*` | `lavScores()`: the columns add up to zero, some of the groups = separate models |
 | `std.ov.*` | `std.ov = TRUE` = the items standardized by hand |
 | `coverage.*` | two items that are never observed together: the saturated model by an own EM algorithm |
 | `condx.*` | ML: `conditional.x = TRUE` = `FALSE` |
 | `difference.*` | a difference test does not depend on the way in which the two models are written |
+| `origin.*` | another mean of the covariates changes nothing |
+| `scaled.*` | the scaled difference tests are the same for `conditional.x = TRUE` and `FALSE` |
 | `fmg.*` | two degrees of freedom: the p values of the FMG tests by an own integral |
 | `no_test.*` | the U and UGamma matrices are the same with `test = "none"` |
 | `units.*` | other units of the variables: the same chi-square and standardized solution |
@@ -63,6 +68,7 @@ standard errors, predictions, reliabilities, distances, warnings and errors.
 | `list.*` | `cfaList()` = separate fits, also with another order of the groups |
 | `names.*` | sample statistics are matched with the groups by name |
 | `update.*` | `update()` = a new fit |
+| `random.*` | data that are drawn in the call of `cfa()`: every call has a new sample |
 | `integration.*` | MML, EAP scores and polychoric correlations by numerical integration |
 
 ## Reading the comparison
@@ -91,17 +97,19 @@ standard errors, predictions, reliabilities, distances, warnings and errors.
 
 ## State (2026-12-31)
 
-`original` (0bfaa717) against the fork after the merge of 0bfaa717: 2857 outputs
-of 580 cases are different, and `known.csv` explains all of them. `original`
-breaks 441 rules (the fork: 32, of which 30 are the examples of the bugs that are
-still open). Without the examples, the fork breaks two: N109 and N110.
+`original` (0bfaa717) against the fork after pull request 67: 2931 outputs of
+581 cases are different, and `known.csv` explains all of them. `original`
+breaks 494 rules (the fork: 26, of which 24 are the examples of the bugs that
+are still open). Without the examples, the fork breaks two: N109 and N110.
 After a merge of the official version, remove the rows of `known.csv` for bugs
 that are fixed there: they could hide other differences.
 
 All bugs that were fixed in the fork are detected in `original` by their
 examples. These are detected only by their example, so a similar bug in another
 model would not be noticed by the other cases: L6, L21, L22, N6, N8, N9, N11,
-N15, N21, N26, N33, N35, N40 to N43, N48, N51, N55, N67, N69, N101 to N103. The series can not detect slow code (E4, E5, E9, E10) by a rule; look
+N15, N21, N26, N33, N35, N40 to N43, N48, N51, N55, N67, N69, N101 to N103,
+N136, N156, N166, N170.
+The series can not detect slow code (E4, E5, E9, E10) by a rule; look
 at the times in the comparison.
 
 Sensitivity: with N - 1 instead of N in the standard errors (0.13%), four rules
