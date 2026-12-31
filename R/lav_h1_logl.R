@@ -74,7 +74,8 @@ lav_h1_logl <- function(lavdata = NULL,
           ylp = lavsamplestats@YLp[[g]],
           lp = lavdata@Lp[[g]],
           tol = em_h1_tol,
-          min_variance = em_h1_min_variance,
+          min_variance = em_h1_min_variance *
+            lav_h1_var_unit(lavsamplestats@var[[g]], lp = lavdata@Lp[[g]]),
           max_iter = em_h1_max_iter,
           acceleration = em_h1_accel
         )

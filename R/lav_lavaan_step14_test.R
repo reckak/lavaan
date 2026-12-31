@@ -26,6 +26,11 @@ lav_step14_test <- function(lavoptions = NULL,
     return(lavoptions$.rescale.test)
   }
 
+  # (bootstrap) see step 13
+  if (any(attr(x, "parscale") != 1)) {
+    lavoptions$optim.parscale <- "standardized"
+  }
+
   lavtest <- NULL
   if (!(length(lavoptions$test) == 1L && lavoptions$test == "none") &&
     attr(x, "converged")) {

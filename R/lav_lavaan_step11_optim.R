@@ -579,6 +579,22 @@ lav_step11_estoptim <- function(lavdata = NULL,
             (is.null(x_best_fail) || fx < fx_of(x_best_fail))) {
           x_best_fail <<- x
         }
+        keep_suspect(x)
+      }
+      # an attempt is suspect if it converged, but the gradient is not zero
+      # in the standardized metric; it is only rejected if another attempt
+      # has a better solution; fx_low: the smallest value of all attempts
+      x_suspect <- NULL
+      fx_low <- Inf
+      n_attempts <- 0L
+      keep_suspect <- function(x) {
+        n_attempts <<- n_attempts + 1L
+        fx <- fx_of(x)
+        fx_low <<- min(fx_low, fx, na.rm = TRUE)
+        if (isTRUE(attr(x, "suspect")) && !is.na(fx) &&
+            (is.null(x_suspect) || fx < fx_of(x_suspect))) {
+          x_suspect <<- x
+        }
         invisible(NULL)
       }
 
@@ -751,7 +767,21 @@ lav_step11_estoptim <- function(lavdata = NULL,
         }
 
         attr(x, "x.rstarts") <- x_rstarts
+        lapply(x_rstarts, keep_suspect)
       } # random starts
+
+      # a suspect solution: no other attempt has a better one
+      if (!is.null(x_suspect) && n_attempts > 1L) {
+        fx_suspect <- fx_of(x_suspect)
+        fx_tol <- 1e-06 * abs(fx_suspect) + 1e-10
+        if ((unusable(x) && fx_low >= fx_suspect - fx_tol) ||
+            (!unusable(x) && fx_of(x) > fx_suspect + fx_tol)) {
+          attr(x_suspect, "converged") <- TRUE
+          attr(x_suspect, "warn.txt") <- ""
+          attr(x_suspect, "x.rstarts") <- attr(x, "x.rstarts")
+          x <- x_suspect
+        }
+      }
 
       # last resort: nothing usable, but we did see a converged (runaway)
       # solution; return that one (with its warning) rather than a

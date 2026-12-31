@@ -407,9 +407,13 @@ lav_mvn_cl_mi_em_engine <- function(y1 = NULL,
   zp <- mp$Zp
 
   # y data (level-1 variables only) and z data (one row per cluster)
+  # (the lower bounds of the variances: one per variable)
+  min_variance <- rep_len(min_variance, ncol(y1))
+  min_var_w <- min_variance
   if (nz > 0L) {
     y1w <- y1[, -between_idx, drop = FALSE]
     z <- y2[, between_idx, drop = FALSE]
+    min_var_w <- min_variance[-between_idx]
   } else {
     y1w <- y1
     z <- NULL
@@ -420,7 +424,7 @@ lav_mvn_cl_mi_em_engine <- function(y1 = NULL,
   mu_y0 <- colMeans(y1w, na.rm = TRUE)
   mu_y0[!is.finite(mu_y0)] <- 0
   var_y0 <- apply(y1w, 2L, var, na.rm = TRUE)
-  var_y0[!is.finite(var_y0) | var_y0 < min_variance] <- 1
+  var_y0[!is.finite(var_y0) | var_y0 < min_var_w] <- 1
   mu_w <- mu_y0
   mu_w[both_idx] <- 0
   mu_b <- numeric(ny)
@@ -434,7 +438,7 @@ lav_mvn_cl_mi_em_engine <- function(y1 = NULL,
     mu_z <- colMeans(z, na.rm = TRUE)
     mu_z[!is.finite(mu_z)] <- 0
     var_z0 <- apply(z, 2L, var, na.rm = TRUE)
-    var_z0[!is.finite(var_z0) | var_z0 < min_variance] <- 1
+    var_z0[!is.finite(var_z0) | var_z0 < min_variance[between_idx]] <- 1
     sigma_zz <- diag(var_z0, nrow = nz)
     sigma_yz <- matrix(0, ny, nz)
   } else {
@@ -819,11 +823,11 @@ lav_mvn_cl_mi_em_engine <- function(y1 = NULL,
 
     # check for (near-zero) variances at the within level, and set
     # them to min.variance
-    zero_var <- which(diag(sigma_w) < min_variance)
+    zero_var <- which(diag(sigma_w) < min_var_w)
     if (length(zero_var) > 0L) {
       sigma_w[, zero_var] <- 0
       sigma_w[zero_var, ] <- 0
-      diag(sigma_w)[zero_var] <- min_variance
+      diag(sigma_w)[zero_var] <- min_var_w[zero_var]
     }
 
     theta_new <- em_pack(mu_w, mu_b, sigma_w, sigma_b, mu_z, sigma_zz,

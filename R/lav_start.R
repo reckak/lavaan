@@ -991,9 +991,11 @@ lav_start <- function(start_method = "default",
             # moments are stored separately (two-level (D)WLS with
             # conditional.x)
             cov_1 <- lavh1$implied$cov.x[[block]]
+            cov_names <- colnames(cov_1)
             row_idx <- match(lavpartable$lhs[exo_idx], colnames(cov_1))
             col_idx <- match(lavpartable$rhs[exo_idx], colnames(cov_1))
           } else if (is.null(lavh1$implied$cov[[1]])) {
+            cov_names <- ov_names
             row_idx <- match(lavpartable$lhs[exo_idx], ov_names)
             col_idx <- match(lavpartable$rhs[exo_idx], ov_names)
             if (l == 1L) {
@@ -1002,14 +1004,21 @@ lav_start <- function(start_method = "default",
               cov_1 <- lavsamplestats@YLp[[g]][[l]]$Sigma.B
             }
           } else {
+            cov_names <- h1_names
             row_idx <- match(lavpartable$lhs[exo_idx], h1_names)
             col_idx <- match(lavpartable$rhs[exo_idx], h1_names)
             cov_1 <- lavh1$implied$cov[[block]]
           }
           # make sure starting values for variances are positive
-          neg_idx <- which(diag(cov_1) < 0.001)
+          # (if fixed.x = TRUE, these are the final values: a variance that
+          # is only small because of the units of the variable must not
+          # change, so the limit is relative to the total variance)
+          total_var <- lavsamplestats@var[[g]][match(cov_names, ov_names)]
+          total_var[!is.finite(total_var) | total_var <= 0] <- 1
+          min_var <- rep(1e-06 * total_var, length.out = NCOL(cov_1))
+          neg_idx <- which(diag(cov_1) < min_var)
           if (length(neg_idx) > 0L) {
-            diag(cov_1)[neg_idx] <- 0.001
+            diag(cov_1)[neg_idx] <- min_var[neg_idx]
           }
           start[exo_idx] <- cov_1[cbind(row_idx, col_idx)]
 

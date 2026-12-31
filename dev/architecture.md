@@ -409,6 +409,7 @@ b = (g - 1) * nlevels + l; the within level is l = 1. Two levels are hard-coded 
 | MML, FML | neither is applied in `lav_model_set_parameters()` |
 | rescale.data | R/lav_rescale.R: variables are divided by powers of two, refit, solution mapped back (`lav_rescale_data()`, `lav_rescale_mono()`); one level, raw continuous data, LISREL, no penalty only |
 | optim.parscale | R/lav_model_estimate_scale.R: `lav_model_est_parscale()`; the optimizer sees x * scale AFTER packing of the equality constraints |
+| units and convergence | the gradient is also checked in the standardized metric (`lav_model_est_dx_factor()`); a solution that only fails this check has the attribute "suspect", and `lav_step11_estoptim()` rejects it only if another attempt has a lower value. ULS: the scaled attempts multiply the objective function (`lav_model_est_fx_factor()`), but not the stored fx, dx and multipliers |
 | meanstructure = FALSE | no `~1` rows, no nu / alpha in GLIST; `lav_model_mu()` returns zeros; `lav_model_loglik()` uses the sample means. @SampleStats@mean still exists. Forced TRUE by missing "ml" / two.stage, conditional.x, two-level, categorical, growth, sample_mean, groups |
 | fixed.x | x.idx marks the x columns; their part is subtracted from the log-likelihood and their rows in A1 / Gamma are zero |
 

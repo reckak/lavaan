@@ -239,6 +239,9 @@ lav_bootstrap_internal <- function(object = NULL,
     lavmodel_1 <- object@Model
     lavsamplestats_1 <- object@SampleStats
     lavoptions_1 <- object@Options
+    if (any(object@optim$parscale != 1)) { # see lav_step13_vcov_boot()
+      lavoptions_1$optim.parscale <- "standardized"
+    }
     if (!is.null(lavoptions)) {
       lavoptions_1$parallel <- lavoptions$parallel
       lavoptions_1$ncpus <- lavoptions$ncpus

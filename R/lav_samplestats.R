@@ -2979,7 +2979,10 @@ lav_samp_cl_patterns <- function(y = NULL, lp = NULL,
 
     # check for zero variances
     if (length(both_idx) > 0L) {
-      zero_idx <- which(diag(s_b)[both_idx] < 0.0001)
+      # (relative for the variables with a variance smaller than one)
+      var_unit <- pmin(1, apply(y1[, both_idx, drop = FALSE], 2L, var,
+                                na.rm = TRUE))
+      zero_idx <- which(diag(s_b)[both_idx] < 0.0001 * var_unit)
       if (length(zero_idx) > 0L && !anyNA(y2)) {
         lav_msg_warn(gettext(
           "(near) zero variance at between level for split variable:"),

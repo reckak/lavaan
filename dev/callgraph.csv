@@ -1196,6 +1196,7 @@ lav_groups_order,lav_groups_mat,call,lav_plotinfo_positions.R,lav_plotinfo_posit
 lav_h1_implied_logl,lav_data_select_group,call,lav_h1_implied.R,lav_data_update.R
 lav_h1_implied_logl,lav_data_zero_coverage,call,lav_h1_implied.R,lav_data_patterns.R
 lav_h1_implied_logl,lav_h1_logl,call,lav_h1_implied.R,lav_h1_logl.R
+lav_h1_implied_logl,lav_h1_var_unit,call,lav_h1_implied.R,lav_h1_implied.R
 lav_h1_implied_logl,lav_msg_stop,call,lav_h1_implied.R,lav_msg.R
 lav_h1_implied_logl,lav_msg_view,call,lav_h1_implied.R,lav_msg.R
 lav_h1_implied_logl,lav_msg_warn,call,lav_h1_implied.R,lav_msg.R
@@ -1215,6 +1216,7 @@ lav_h1_lavobject,lav_msg_view,call,lav_lavh1.R,lav_msg.R
 lav_h1_lavobject,lav_msg_warn,call,lav_lavh1.R,lav_msg.R
 lav_h1_lavobject,lav_pt_unrestricted,call,lav_lavh1.R,lav_partable_unrestricted.R
 lav_h1_lavobject,lavaan,name,lav_lavh1.R,xxx_lavaan.R
+lav_h1_logl,lav_h1_var_unit,call,lav_h1_logl.R,lav_h1_implied.R
 lav_h1_logl,lav_mvn_cl_em_sat,call,lav_h1_logl.R,lav_mvnorm_cluster.R
 lav_h1_logl,lav_mvn_h1_loglik_samp,call,lav_h1_logl.R,lav_mvnorm_h1.R
 lav_h1_logl,lav_mvn_mi_loglik_samp,call,lav_h1_logl.R,lav_mvnorm_missing.R
@@ -2165,6 +2167,8 @@ lav_model_est,lav_con_cin_inactive_idx,call,lav_model_estimate.R,lav_constraints
 lav_model_est,lav_debug,call,lav_model_estimate.R,lav_options_default.R
 lav_model_est,lav_func_grad_complex,call,lav_model_estimate.R,lav_func_deriv.R
 lav_model_est,lav_mat_ortho_complement,call,lav_model_estimate.R,lav_matrix.R
+lav_model_est,lav_model_est_dx_factor,call,lav_model_estimate.R,lav_model_estimate_scale.R
+lav_model_est,lav_model_est_fx_factor,call,lav_model_estimate.R,lav_model_estimate_scale.R
 lav_model_est,lav_model_est_h1_saturated,call,lav_model_estimate.R,lav_model_estimate.R
 lav_model_est,lav_model_est_parscale,call,lav_model_estimate.R,lav_model_estimate_scale.R
 lav_model_est,lav_model_est_parscale_pack,call,lav_model_estimate.R,lav_model_estimate_scale.R
@@ -2195,6 +2199,10 @@ lav_model_est,lav_pt_random,call,lav_model_estimate.R,lav_partable_random.R
 lav_model_est,lav_pt_set_cache,call,lav_model_estimate.R,lav_partable_cache.R
 lav_model_est,lav_verbose,call,lav_model_estimate.R,lav_options_default.R
 lav_model_est,nlminb_constr,call,lav_model_estimate.R,lav_optim_nlminb_constr.R
+lav_model_est_dx_factor,lav_model_est_fx_factor,call,lav_model_estimate_scale.R,lav_model_estimate_scale.R
+lav_model_est_dx_factor,lav_model_est_parscale,call,lav_model_estimate_scale.R,lav_model_estimate_scale.R
+lav_model_est_dx_factor,lav_model_est_parscale_pack,call,lav_model_estimate_scale.R,lav_model_estimate_scale.R
+lav_model_est_dx_factor,lav_model_pd_parscale,call,lav_model_estimate_scale.R,lav_model_pd.R
 lav_model_est_h1_saturated,lav_model_delta,call,lav_model_estimate.R,lav_model_gradient.R
 lav_model_est_h1_saturated,lav_model_get_parameters,call,lav_model_estimate.R,lav_model_utils.R
 lav_model_est_h1_saturated,lav_model_implied,call,lav_model_estimate.R,lav_model_implied.R

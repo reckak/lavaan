@@ -322,6 +322,15 @@ lav_model_est <- function(lavmodel = NULL,
   }
   scaling <- any(scale != 1.0)
 
+  # ULS: the size of the objective function depends on the units of the
+  # variables too (not with penalty terms: their thresholds refer to the
+  # original objective function)
+  fx_factor <- 1
+  if (lavoptions$optim.parscale != "none" && !pen_flag) {
+    fx_factor <- lav_model_est_fx_factor(lavsamplestats = lavsamplestats,
+                                         lavoptions = lavoptions)
+  }
+
   # final starting values for optimizer
   start_x <- x_pack * scale
   if (debug) {
@@ -532,8 +541,10 @@ lav_model_est <- function(lavmodel = NULL,
 
   # function to be minimized
   # penalty = FALSE: do not add the penalty terms (if any)
+  # rescale = FALSE: the original value, and not the one for the optimizer
   objective_function <- function(x, verbose = FALSE, inf_to_max = FALSE,
-                                 debug = FALSE, penalty = TRUE) {
+                                 debug = FALSE, penalty = TRUE,
+                                 rescale = TRUE) {
     # 3. standard deviations to variances
     # WARNING: x is still packed here!
     # if(lavoptions$optim.var.transform == "sqrt" &&
@@ -597,6 +608,10 @@ lav_model_est <- function(lavmodel = NULL,
 
     if (lavoptions$optim.partrace) {
       penv$PARTRACE <- rbind(penv$PARTRACE, c(fx, x))
+    }
+
+    if (rescale) {
+      fx <- fx * fx_factor
     }
 
     # for L-BFGS-B
@@ -675,7 +690,7 @@ lav_model_est <- function(lavmodel = NULL,
     }
 
     # 3. scale (note: divide, not multiply!)
-    dx <- dx / scale
+    dx <- dx / scale * fx_factor
 
     # 3. transform variances back
     # if(lavoptions$optim.var.transform == "sqrt" &&
@@ -801,7 +816,7 @@ lav_model_est <- function(lavmodel = NULL,
       if (pen_flag) {
         dx <- dx + lav_penalty_gradient(lavpenalty, x = x)
       }
-      dx
+      dx * fx_factor
     }
     x_model <- to_model(x)
     # reference: the largest model-implied variance (per block)
@@ -1629,6 +1644,9 @@ lav_model_est <- function(lavmodel = NULL,
       optim_out$con.jac <- sweep(optim_out$con.jac, 2L, scale, "*")
       attributes(optim_out$con.jac) <- jac_attr
     }
+    if (!is.null(optim_out$lambda)) {
+      optim_out$lambda <- optim_out$lambda / fx_factor
+    }
   } else if (optimizer == "NONE") {
     x <- start_x
     iterations <- 0L
@@ -1715,12 +1733,12 @@ lav_model_est <- function(lavmodel = NULL,
       # (evaluating cin.function on the packed x returned garbage
       # constraint values, silently corrupting the old classification)
       # back to the packed metric (the optimizer works with u = p * scale)
-      dx <- gradient(x) * scale
+      dx <- gradient(x) * scale / fx_factor
       x_p <- x / scale
       if (pd_flag) {
         # pd_lv: cin.function and cin.JAC need the original parameters
         # (and the gradient with respect to these parameters)
-        dx <- gradient_function(x, model_metric = TRUE) * scale
+        dx <- gradient_function(x, model_metric = TRUE) * scale / fx_factor
         x_p <- lav_model_pd_to_model(x_p, pd = pd)
       }
       if (kink_mix) {
@@ -1795,7 +1813,8 @@ lav_model_est <- function(lavmodel = NULL,
   }
 
 
-  fx <- objective_function(x) # to get "fx.group" attribute
+  # to get "fx.group" attribute
+  fx <- objective_function(x, rescale = FALSE)
 
   # lasso/enet: the gradient for the penalized quantities (for a quantity
   # that is held: the gradient of the smooth part of the objective
@@ -1827,8 +1846,48 @@ lav_model_est <- function(lavmodel = NULL,
     converged <- FALSE
   }
 
+  # the gradient dx (at x, both in the metric of the optimizer) in the
+  # standardized metric; jac: the jacobian of the constraints (original
+  # metric): remove what is explained by the active constraints
+  dx_standardized <- function(x, dx, jac = NULL) {
+    x_free <- x / scale
+    if (lavmodel@eq.constraints) {
+      x_free <- as.numeric(lavmodel@eq.constraints.K %*% x_free) +
+        lavmodel@eq.constraints.k0
+    }
+    if (pd_flag) {
+      x_free <- lav_model_pd_to_model(x_free, pd = pd)
+    }
+    dx_factor <- lav_model_est_dx_factor(
+      x = x_free, lavmodel = lavmodel, lavpartable = lavpartable,
+      lavsamplestats = lavsamplestats, lavdata = lavdata,
+      lavh1 = lavh1, lavoptions = lavoptions, pd = pd
+    )
+    out <- dx * scale / fx_factor * dx_factor
+    if (length(out) != length(dx) || !all(is.finite(out))) {
+      return(dx)
+    }
+    inactive_idx <- attr(jac, "inactive.idx")
+    if (length(inactive_idx) > 0L) {
+      jac <- jac[-inactive_idx, , drop = FALSE]
+    }
+    if (is.matrix(jac) && nrow(jac) > 0L && ncol(jac) == length(out)) {
+      out <- qr.resid(qr(t(jac) * dx_factor), out)
+    }
+    out
+  }
+
   # check convergence
+  not_zero_txt <- paste("the optimizer claimed the model converged,\n",
+    "       but not all elements of the gradient are (near) zero;\n",
+    "       the optimizer may not have found a local solution;\n",
+    "       use check_gradient = FALSE to skip this check.",
+    sep = ""
+  )
   warn_txt <- ""
+  # only the gradient in the standardized metric is not zero: the caller
+  # decides, by comparing with other attempts
+  suspect <- FALSE
   if (converged) {
     # check.gradient
     if (!is.null(gradient) &&
@@ -1841,10 +1900,20 @@ lav_model_est <- function(lavmodel = NULL,
       # cutoff, even at a machine-precision optimum
       dx <- gradient(x)
 
+      # without parameter scaling, the size of the gradient depends on the
+      # units of the variables: with large units, it is (almost) zero
+      # everywhere, also far away from a solution; therefore, we also check
+      # the gradient in the standardized metric
+      dx_std <- dx
+      if (lavoptions$check.gradient && !pen_flag) {
+        dx_std <- dx_standardized(x, dx)
+      }
+      dx_max <- pmax(abs(dx), abs(dx_std))
+
       if (converged && lavoptions$check.gradient &&
-        any(abs(dx) > lavoptions$optim.dx.tol)) {
+        any(dx_max > lavoptions$optim.dx.tol)) {
         # ok, identify the non-zero elements
-        non_zero <- which(abs(dx) > lavoptions$optim.dx.tol)
+        non_zero <- which(dx_max > lavoptions$optim.dx.tol)
 
         # which ones are 'boundary' points, defined by lower/upper?
         bound_idx <- integer(0L)
@@ -1873,16 +1942,24 @@ lav_model_est <- function(lavmodel = NULL,
         # avoid false alarm
         if (length(non_zero) > 0L) {
           converged <- FALSE
-          warn_txt <- paste("the optimizer claimed the model converged,\n",
-            "       but not all elements of the gradient are (near) zero;\n",
-            "       the optimizer may not have found a local solution;\n",
-            "       use check_gradient = FALSE to skip this check.",
-            sep = ""
-          )
+          warn_txt <- not_zero_txt
+          suspect <- all(abs(dx[non_zero]) <= lavoptions$optim.dx.tol)
         }
       }
     } else {
       dx <- numeric(0L)
+      # (nonlinear) constraints: the part of the gradient (in the
+      # standardized metric) that is not explained by the active constraints
+      if (!is.null(gradient) && optimizer == "NLMINB.CONSTR" &&
+          lavoptions$check.gradient && !pen_flag) {
+        dx_std <- dx_standardized(x, gradient(x), jac = optim_out$con.jac)
+        dx_std[rep(lower == x | upper == x, length.out = length(x))] <- 0
+        if (any(abs(dx_std) > lavoptions$optim.dx.tol)) {
+          converged <- FALSE
+          warn_txt <- not_zero_txt
+          suspect <- TRUE
+        }
+      }
     }
   } else {
     dx <- numeric(0L)
@@ -1918,12 +1995,14 @@ lav_model_est <- function(lavmodel = NULL,
   # observed variance: a drift towards an infimum at infinity, not a
   # stationary point); the caller may decide to try again
   runaway <- NULL
-  if (converged && lavoptions$estimator != "PML") {
+  if ((converged || suspect) && lavoptions$estimator != "PML") {
     runaway <- lav_model_est_runaway(
       x = x, lavpartable = lavpartable, lavsamplestats = lavsamplestats,
       lavh1 = lavh1, lavdata = lavdata, lavoptions = lavoptions
     )
     if (!is.null(runaway)) {
+      converged <- TRUE
+      suspect <- FALSE
       warn_txt <- paste0(
         gettext("the optimizer claimed the model converged,\n"),
         gettext("       but the solution seems to have run away:\n"),
@@ -1938,6 +2017,7 @@ lav_model_est <- function(lavmodel = NULL,
   }
 
   attr(x, "converged") <- converged
+  attr(x, "suspect") <- suspect
   attr(x, "runaway") <- !is.null(runaway)
   attr(x, "start") <- start_x
   attr(x, "warn.txt") <- warn_txt
@@ -1974,7 +2054,7 @@ lav_model_est <- function(lavmodel = NULL,
       thr = lav_penalty_kink_thr(lavpenalty, kink = kink, x = as.numeric(x))
     )
   }
-  attr(x, "dx") <- dx
+  attr(x, "dx") <- dx / fx_factor
   attr(x, "parscale") <- parscale
   attr(x, "parscale_packed") <- scale
   if (!is.null(optim_out$con.jac)) attr(x, "con.jac") <- optim_out$con.jac

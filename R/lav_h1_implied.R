@@ -165,6 +165,10 @@ lav_h1_implied_logl <- function(lavdata = NULL,
       if (lav_verbose()) {
         cat("\n\nfitting unrestricted (H1) model in group ", g, "\n")
       }
+      # the limits for (near) zero variances are relative for the variables
+      # with a variance smaller than one
+      var_unit <- lav_h1_var_unit(lavsamplestats@var[[g]],
+                                  lp = lavdata@Lp[[g]])
       if (lavsamplestats@missing.flag &&
           (is.null(lavoptions$h1.missing.method) || # backwards compatibility
            lavoptions$h1.missing.method == "em")) {
@@ -177,7 +181,7 @@ lav_h1_implied_logl <- function(lavdata = NULL,
           loglik_x = lavsamplestats@YLp[[g]][[2]]$loglik.x,
           tol = em_h1_tol,
           max_iter = em_h1_max_iter,
-          min_variance = em_h1_min_variance,
+          min_variance = em_h1_min_variance * var_unit,
           acceleration = em_h1_accel,
           fused = em_h1_fused
         )
@@ -279,7 +283,7 @@ lav_h1_implied_logl <- function(lavdata = NULL,
           ylp = lavsamplestats@YLp[[g]],
           lp = lavdata@Lp[[g]],
           tol = em_h1_tol,
-          min_variance = em_h1_min_variance,
+          min_variance = em_h1_min_variance * var_unit,
           max_iter = em_h1_max_iter,
           acceleration = em_h1_accel
         )
@@ -308,6 +312,8 @@ lav_h1_implied_logl <- function(lavdata = NULL,
           if (NROW(sigma_l) == 0L) {
             next
           }
+          var_unit_l <- var_unit[lavdata@Lp[[g]]$ov.idx[[l]]]
+          sigma_l <- sigma_l / sqrt(tcrossprod(var_unit_l))
           msg <- NULL
           near_zero_idx <- which(diag(sigma_l) <= non_pd_tol)
           if (length(near_zero_idx) > 0L) {
@@ -366,4 +372,15 @@ lav_h1_implied_logl <- function(lavdata = NULL,
   }
 
   list(implied = implied, logl = logl)
+}
+
+# two levels: the units for the limits of (near) zero variances: the total
+# variance of each variable, but not more than one
+lav_h1_var_unit <- function(var = NULL, lp = NULL) {
+  p <- length(unique(unlist(lp$ov.idx[1:2])))
+  if (length(var) != p) {
+    return(rep(1, p))
+  }
+  var[!is.finite(var) | var <= 0] <- 1
+  pmin(var, 1)
 }

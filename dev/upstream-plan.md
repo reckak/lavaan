@@ -126,9 +126,13 @@ explicitly asks.
 | [U76](#u76-pml-test-statistic-with-numeric-items) | PML: test statistic with numeric items | N190 | U33 | ready to be prepared |
 | [U77](#u77-local-sam-ordered-outcomes-with-equal-thresholds) | local sam(): ordered outcomes with equal thresholds | N191 | U75 | ready to be prepared |
 | [U78](#u78-two-stage-missing-data-the-first-order-information) | two-stage missing data: the first-order information | N193 | none | ready to be prepared |
+| [U79](#u79-two-levels-the-variance-of-a-covariate-with-small-units) | two levels: the variance of a covariate with small units | N195 | none | ready to be prepared |
+| [U80](#u80-two-levels-the-limits-for-small-variances-of-the-saturated-model) | two levels: the limits for small variances of the saturated model | N196 | none | ready to be prepared |
+| [U81](#u81-estimation-wrong-solutions-with-large-or-small-units) | estimation: wrong solutions with large or small units | N172, N173, N174 | none | ready to be prepared: ask first |
 
-The findings N109, N110, N112, N119, N129, N131, N146, N151, N152, N158, N171
-to N179, N184 to N188 and N192 are still open in the fork and have no unit yet.
+The findings N109, N110, N112, N119, N129, N131, N146, N151, N152, N158, N171,
+N175 to N179, N184 to N188, N192, N194 and N197 are still open in the fork and
+have no unit yet.
 
 ## Units
 
@@ -1922,6 +1926,75 @@ Draft:
 > lavInspect(fit, "information.first.order") with missing = "two.stage" is about 1.6 times
 > too large since commit 3c598e3b (15% missing values), because Gamma is now divided
 > by the proportions of the available cases. This does not hold for the scores.
+
+### U79 two levels: the variance of a covariate with small units
+
+A variance of a covariate below 0.001 is replaced by 0.001. With `fixed.x = TRUE`, this
+is also its final value, and the chi-square statistic is wrong without a message.
+
+- **Findings:** N195
+- **Example:** `dev/repro/N195.R`
+- **Commits:** one
+- **Files:** R/lav_start.R
+- **Size:** 15 lines
+- **Needs:** none
+- **Source in the fork:** pull request 71
+- **State:** ready to be prepared
+
+Draft:
+
+> Two levels, fixed.x = TRUE: a variance of a covariate below 0.001 is replaced by 0.001
+> in lav_start(). For a covariate with a standard deviation of 0.02 (a proportion), the
+> chi-square statistic is 821 instead of 3.7, without a warning. The limit is now relative
+> to the total variance of the variable.
+
+### U80 two levels: the limits for small variances of the saturated model
+
+The limits (1e-5 for the variances within the clusters, and those of the warnings) do not
+depend on the units.
+
+- **Findings:** N196
+- **Example:** `dev/repro/N196.R`
+- **Commits:** one
+- **Files:** R/lav_h1_implied.R, R/lav_h1_logl.R, R/lav_mvnorm_cluster.R,
+  R/lav_mvnorm_cluster_missing.R, R/lav_samplestats.R, man/lavOptions.Rd
+- **Size:** about 50 lines
+- **Needs:** none
+- **Source in the fork:** pull request 71
+- **State:** ready to be prepared
+
+Draft:
+
+> Two levels: the saturated model is wrong if the variables have small units (variances of
+> about 1e-6), because em_h1_args$min_variance (1e-5) is an absolute value. It is now
+> relative for variables with a variance smaller than one; nothing changes for the others.
+
+### U81 estimation: wrong solutions with large or small units
+
+The size of the gradient depends on the units. With large units it is almost zero
+everywhere, and a point far away from the solution passes the check.
+
+- **Findings:** N172, N173, N174
+- **Example:** `dev/repro/N172.R`, `dev/repro/N173.R`, `dev/repro/N174.R`
+- **Commits:** three: the scaling factors (observed variables in the structural part), the
+  check of the gradient, the objective function of ULS
+- **Files:** R/lav_model_estimate.R, R/lav_model_estimate_scale.R,
+  R/lav_lavaan_step11_optim.R, R/lav_lavaan_step13_vcov.R, R/lav_lavaan_step14_test.R,
+  R/lav_bootstrap.R, man/lavOptions.Rd
+- **Size:** about 200 lines
+- **Needs:** none (with small units, the example of N172 also needs U79 and U80)
+- **Source in the fork:** pull request 71
+- **State:** ready to be prepared; ask first whether the check should be on by default
+
+Draft:
+
+> The estimates can be wrong, with converged = TRUE, if the variables have large or small
+> units: chi-square 838 instead of 3.7 (two levels, times 100), 335 instead of 8.4 (WLSMV with
+> ordered and continuous indicators, times 1000), and a standardized loading of 0.24 instead of
+> 0.82 (ULS, times 1e-4). The check of the gradient uses the original parameters. It
+> is now also done in the standardized metric; a solution is only rejected for this
+> reason if another attempt finds a better one. optim.parscale = "standardized" used a
+> latent variance of 1 if there were observed variables in the structural part.
 
 ## Fixed in both versions
 

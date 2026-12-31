@@ -51,10 +51,14 @@ lav_model_est_parscale <- function(lavmodel = NULL,
     if (length(lavh1) > 0L) {
       ov_var <- lapply(lavh1$implied$cov, diag)
     } else {
-      ov_var <- lapply(
-        do.call(c, lapply(lavdata@Lp, "[[", "ov.idx")),
-        function(x) rep(1, length(x))
-      )
+      # (bootstrap samples) the total variances
+      ov_var <- do.call(c, lapply(seq_along(lavdata@Lp), function(g) {
+        lapply(lavdata@Lp[[g]]$ov.idx, function(idx) {
+          out <- lavsamplestats@var[[g]][idx]
+          out[!is.finite(out) | out <= 0] <- 1
+          out
+        })
+      }))
     }
   } else {
     if (lavoptions$conditional.x) {
@@ -119,9 +123,11 @@ lav_model_est_parscale <- function(lavmodel = NULL,
       }
       s2[is.na(s2)] <- 1.0
       # the columns of LAMBDA follow the lv names of the block (the model
-      # matrices carry no dimnames)
-      if (length(lv_names_b) == n_lv) {
-        lv_var[[b]] <- as.numeric(s2)
+      # matrices carry no dimnames); if there are observed variables in the
+      # structural part, they are the last columns (they take the scale of
+      # the observed variable, see lav_standardize_all())
+      if (length(lv_names_b) <= n_lv) {
+        lv_var[[b]][seq_along(lv_names_b)] <- as.numeric(s2)
       }
     }
 
@@ -165,4 +171,66 @@ lav_model_est_parscale_pack <- function(parscale = NULL, lavmodel = NULL) {
     scale <- parscale
   }
   scale
+}
+
+# the factors that transform the gradient with respect to the (packed)
+# parameters to the standardized metric: used to check the convergence
+#
+# x: the free parameters (not packed). If a variance is larger than the
+# observed variance, its own size is used: far away from a solution, the
+# objective function is flat, and the gradient is small
+lav_model_est_dx_factor <- function(x = NULL,
+                                    lavmodel = NULL,
+                                    lavpartable = NULL,
+                                    lavsamplestats = NULL,
+                                    lavdata = NULL,
+                                    lavh1 = NULL,
+                                    lavoptions = NULL,
+                                    pd = NULL) {
+  parscale <- try(lav_model_est_parscale(
+    lavmodel = lavmodel, lavpartable = lavpartable,
+    lavsamplestats = lavsamplestats, lavdata = lavdata,
+    lavh1 = lavh1, lavoptions = lavoptions
+  ), silent = TRUE)
+  if (inherits(parscale, "try-error")) {
+    return(1)
+  }
+  keep <- lavpartable$free > 0L
+  if (lavmodel@ceq.simple.only) {
+    keep <- keep & !duplicated(lavpartable$free)
+  }
+  var_idx <- which((lavpartable$op == "~~" &
+    lavpartable$lhs == lavpartable$rhs)[keep])
+  parscale[var_idx] <- pmin(parscale[var_idx], 1 / abs(x[var_idx]))
+  if (!is.null(pd)) {
+    parscale <- lav_model_pd_parscale(parscale, pd = pd)
+  }
+  scale <- lav_model_est_parscale_pack(parscale = parscale,
+                                       lavmodel = lavmodel)
+  lav_model_est_fx_factor(lavsamplestats = lavsamplestats,
+                          lavoptions = lavoptions) / scale
+}
+
+# ULS: the objective function is a sum of squared (co)variances, and depends
+# on the units of the variables: if they are small, the function is (almost)
+# zero everywhere. This is the factor that makes it independent of common
+# units: 1 / (the smallest variance)^2. (With very different variances, the
+# large ones dominate the function; the smallest one makes sure that the
+# gradient is also checked for the parameters of the other variables.)
+# The other estimators divide by the variances, or use standardized variables.
+lav_model_est_fx_factor <- function(lavsamplestats = NULL,
+                                    lavoptions = NULL) {
+  if (lavoptions$estimator != "ULS") {
+    return(1)
+  }
+  ov_var <- unlist(if (lavoptions$conditional.x) {
+    lavsamplestats@res.var
+  } else {
+    lavsamplestats@var
+  })
+  out <- 1 / min(ov_var)^2
+  if (!is.finite(out) || out <= 0) {
+    out <- 1
+  }
+  out
 }

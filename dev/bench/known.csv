@@ -96,3 +96,6 @@ one_units,^residuals cor.bollen,original,N138 N139 N165,
 condx|WLSMV|theta|pairwise|mixed|PML,^inspect cov\.all,original,N64,without the covariates
 ^two_both\.condx,^inspect (cov\.ov|cov\.all|gamma),original,N59,
 ^two,^inspect (gamma|wls\.obs|wls\.v),original,N66,
+^units\.two\.large,.,original,N172,
+^units\.two\.small_x,.,original,N195,
+^units\.mixed,.,original,N173,

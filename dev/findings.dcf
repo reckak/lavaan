@@ -3370,42 +3370,58 @@ ID: N172
 Title: two levels: wrong estimates if all the variables have large units
 Type: wrong result
 Area: two levels
-Functions: lav_model_est
+Functions: lav_model_est, lav_model_est_parscale, lav_step11_estoptim
 Impact: chi-square 838.1 instead of 3.7, with converged = TRUE
 Trigger: two levels, ML, all variables times 100
+Test: tests/units.R, two levels
 Repro: dev/repro/N172.R
-Fork: open
+Fork: fixed
+Fork-PR: 71
+Fork-Commit: 4817b8d9
 Upstream: present
 Upstream-Checked: 7c16d80c (2026-12-31), example
-Note: the cause is not known yet
+Upstream-PR: U81
+Note: the gradient depends on the units, so it is (almost) zero everywhere with large units; the
+  scaled attempt used a latent variance of one if there are observed variables in the
+  structural part
 
 ID: N173
 Title: WLSMV with ordered and continuous indicators: wrong estimates if the continuous
   variables have large units
 Type: wrong result
 Area: other
-Functions: lav_model_est
+Functions: lav_model_est, lav_step11_estoptim
 Impact: chi-square 335 instead of 8.4, with converged = TRUE
 Trigger: ordered and continuous indicators, the continuous ones times 1000
+Test: tests/units.R, ordered and continuous indicators
 Repro: dev/repro/N173.R
-Fork: open
+Fork: fixed
+Fork-PR: 71
+Fork-Commit: 4817b8d9
 Upstream: present
 Upstream-Checked: 7c16d80c (2026-12-31), example
-Note: the cause is not known yet. Not in every model: no difference with times 100, or with
+Upstream-PR: U81
+Note: the same cause as N172. Not in every model: no difference with times 100, or with
   ordered and continuous indicators of the same factors
 
 ID: N174
 Title: ULS: wrong estimates if all the variables have small units
 Type: wrong result
 Area: other
-Functions: lav_model_est
+Functions: lav_model_est, lav_model_objective
 Impact: a standardized loading of 0.24 instead of 0.82, with converged = TRUE
 Trigger: estimator = "ULS", all variables times 1e-4
+Test: tests/units.R, ULS
 Repro: dev/repro/N174.R
-Fork: open
+Fork: fixed
+Fork-PR: 71
+Fork-Commit: 4817b8d9
 Upstream: present
 Upstream-Checked: 7c16d80c (2026-12-31), example
-Note: the cause is not known yet. Common units do not change the standardized solution of ULS
+Upstream-PR: U81
+Note: the objective function of ULS depends on the units (times 1e-16 here), and the optimizer
+  stopped because it was almost zero. Common units do not change the standardized solution
+  of ULS
 
 ID: N175
 Title: two levels, estimator = "WLS": no standard errors if the variables have different
@@ -3895,3 +3911,70 @@ Upstream-Checked: 7c16d80c (2026-12-31), example
 Upstream-PR: U78
 Note: new in the official version since commit 3c598e3b: Gamma for missing values is now
   that of the pairwise moments, and it is also used here
+
+ID: N194
+Title: an inequality constraint for one parameter is lost if the variables are rescaled
+  internally
+Type: wrong result
+Area: other
+Functions: lav_rescale_pt
+Impact: a loading of 0.559 with the constraint a > 1, with converged = TRUE and the degrees
+  of freedom of the model with the constraint
+Trigger: rescale_data = "auto" (the default) with badly scaled variables (times 1000), or
+  rescale_data = TRUE; "a > 1", not "a > 0.9*b"
+Repro: dev/repro/N194.R
+Fork: open
+Upstream: present
+Upstream-Checked: 7c16d80c (2026-12-31), example
+Note: lav_rescale_pt() removes the columns lower and upper, also if they are from the user;
+  rescale_data = FALSE respects the constraint
+
+ID: N195
+Title: two levels: a covariate with a variance below 0.001 has the variance 0.001 in the
+  model
+Type: wrong result
+Area: two levels
+Functions: lav_start
+Impact: chi-square 821 instead of 3.7 with a covariate with a standard deviation of 0.02
+  (for example a proportion), without a message; the estimates are right
+Trigger: two levels, fixed.x = TRUE, a covariate with a small variance at one of the levels
+Test: tests/units.R, a covariate with a small variance
+Repro: dev/repro/N195.R
+Fork: fixed
+Fork-PR: 71
+Fork-Commit: e2c16123
+Upstream: present
+Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-PR: U79
+
+ID: N196
+Title: two levels, small units: the saturated model has variances of at least 1e-5
+Type: wrong result
+Area: two levels
+Functions: lav_h1_implied_logl, lav_mvn_cl_em_sat, lav_mvn_cl_mi_em_engine
+Impact: within variances of 10 instead of 2.0, 1.7 and 1.6 (in the original units), and a wrong
+  chi-square, with a warning about (near) zero variances
+Trigger: two levels, variables with variances of about 1e-6
+Test: tests/units.R, the saturated model
+Repro: dev/repro/N196.R
+Fork: fixed
+Fork-PR: 71
+Fork-Commit: 39583973
+Upstream: present
+Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-PR: U80
+Note: em_h1_args = list(min_variance = ) is now relative for variables with a variance
+  smaller than one
+
+ID: N197
+Title: two levels, small units: standard errors NA or wrong
+Type: wrong inference
+Area: two levels
+Functions: lav_model_hessian
+Impact: a standard error of 0.0137 instead of 0.0350, with warnings about the Hessian
+Trigger: two levels, all variables times 0.003 or less (right with times 0.01)
+Repro: dev/repro/N197.R
+Fork: open
+Upstream: present
+Upstream-Checked: 7c16d80c (2026-12-31), example
+Note: the step of the numerical derivatives (1e-6) is as large as the variances
