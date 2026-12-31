@@ -145,7 +145,10 @@ anova(object, ...)
     chi-squared difference test is reported instead (the \code{"scaled"}
     attribute of the result is then \code{FALSE}). To ensure a positive
     test statistic, we can use the method proposed by
-    Satorra & Bentler (2010). Alternatively, when \code{method="satorra.2000"},
+    Satorra & Bentler (2010); this evaluates the less restricted model at the
+    point that gives the model-implied moments of the more restricted model
+    (the two models do not need to have the same parameters). Alternatively,
+    when \code{method="satorra.2000"},
     the original formulas of Satorra (2000) are used. The latter is used for
     model comparison when \code{...} contains additional (nested) models.
     Even when test statistics are scaled in \code{object} or \code{...},

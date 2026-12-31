@@ -32,8 +32,7 @@ lav_pml_test_plrt <- function(fit_obj_h0, fit_obj_h1) {
 
   # create a new object 'objH1_h0': the object 'H1', but where
   # the parameter values are from H0
-  stat_idx <- lav_test_diff_stat_idx(m1 = fit_obj_h1, m0 = fit_obj_h0)
-  obj_h1_h0 <- lav_pml_test_h1_h0(fit_obj_h0, fit_obj_h1, stat_idx = stat_idx)
+  obj_h1_h0 <- lav_test_diff_h1_h0(m1 = fit_obj_h1, m0 = fit_obj_h0)
 
   # EqMat # YR: from 0.6-2, use lav_test_diff_a() (again)
   #             this should allow us to test models that are
@@ -41,8 +40,7 @@ lav_pml_test_plrt <- function(fit_obj_h0, fit_obj_h1) {
   #             in the parameter (table) sense
   # both models must be evaluated at the same point (H0): only then, the
   # result does not depend on the parameterization of H1
-  eq_mat <- lav_test_diff_a(m1 = obj_h1_h0, m0 = fit_obj_h0,
-                            stat_idx = stat_idx)
+  eq_mat <- lav_test_diff_a(m1 = obj_h1_h0, m0 = fit_obj_h0)
   # same basis as used inside lav_test_diff_a (also covers ceq.simple.only
   # and equality constraints coexisting with inequality constraints/bounds)
   eq_basis_h1 <- lav_con_eq_basis(obj_h1_h0@Model)
@@ -142,89 +140,6 @@ lav_pml_test_information <- function(object, h = 1e-04) {
     out <- k_inv %*% out %*% t(k_inv)
   }
   out / object@SampleStats@ntotal
-}
-
-# the object 'H1', but with the parameter values that give the model-implied
-# statistics of 'H0'
-#
-# If the parameters of H0 are also those of H1, these are simply the estimates
-# of H0. Otherwise (for example a fixed loading instead of a fixed variance),
-# find the values with the method of Gauss-Newton. As the models are nested, the
-# solution is exact. (All the matrices of the test are evaluated at this point.)
-lav_pml_test_h1_h0 <- function(fit_obj_h0, fit_obj_h1, stat_idx = NULL) {
-  lavmodel <- fit_obj_h1@Model
-  target <- unlist(lav_model_wls_est(fit_obj_h0@Model))[stat_idx]
-  has_ceq <- !is.null(formals(lavmodel@ceq.function))
-
-  # the residuals: also for the equality constraints of H1
-  residuals <- function(x) {
-    lavmodel <- lav_model_set_parameters(lavmodel, x = x)
-    c(target - unlist(lav_model_wls_est(lavmodel)),
-      if (has_ceq) -1 * lavmodel@ceq.function(x))
-  }
-
-  # the estimates of H0; parameters that are not in H0 are zero
-  pt0 <- fit_obj_h0@ParTable
-  pt1 <- fit_obj_h1@ParTable
-  par_key <- function(pt) {
-    swap <- pt$op == "~~" & pt$lhs > pt$rhs
-    paste(ifelse(swap, pt$rhs, pt$lhs), pt$op, ifelse(swap, pt$lhs, pt$rhs),
-          pt$block, sep = "\r")
-  }
-  free_idx <- which(pt1$free > 0L & !duplicated(pt1$free))
-  x <- numeric(length(free_idx))
-  x[pt1$free[free_idx]] <- pt0$est[match(par_key(pt1), par_key(pt0))][free_idx]
-  x[is.na(x)] <- 0
-  res <- try(residuals(x), silent = TRUE)
-  if (!inherits(res, "try-error") && isTRUE(max(abs(res)) < 1e-6)) {
-    return(lav_test_diff_m10(m1 = fit_obj_h1, m0 = fit_obj_h0, test = FALSE))
-  }
-
-  x <- lav_model_get_parameters(lavmodel)
-  res <- residuals(x)
-  for (i in seq_len(100L)) {
-    if (max(abs(res)) < 1e-10) {
-      break
-    }
-    jac <- do.call(rbind,
-                   lav_model_delta(lav_model_set_parameters(lavmodel, x = x)))
-    if (lavmodel@ceq.simple.only) {
-      jac <- jac %*% lavmodel@ceq.simple.K
-    }
-    if (has_ceq) {
-      jac <- rbind(jac, lav_func_jacobian_complex(lavmodel@ceq.function, x))
-    }
-    step <- drop(MASS::ginv(jac) %*% res)
-    # smaller steps, if needed
-    improved <- FALSE
-    for (j in seq_len(15L)) {
-      x_new <- x + step
-      res_new <- residuals(x_new)
-      if (isTRUE(sum(res_new^2) < sum(res^2))) {
-        improved <- TRUE
-        break
-      }
-      step <- step / 2
-    }
-    if (!improved) {
-      break
-    }
-    x <- x_new
-    res <- res_new
-  }
-  if (max(abs(res)) > 1e-6) {
-    lav_msg_warn(gettext(
-      "the less restricted model can not reproduce the model-implied
-       statistics of the more restricted model: the models are not nested, and
-       the difference test may be invalid."))
-  }
-
-  # H1 with these values
-  fit_obj_h1_h0 <- fit_obj_h1
-  fit_obj_h1_h0@ParTable$est <- lav_model_get_parameters(
-    lav_model_set_parameters(lavmodel, x = x), type = "user", extra = TRUE
-  )
-  lav_test_diff_m10(m1 = fit_obj_h1, m0 = fit_obj_h1_h0, test = FALSE)
 }
 
 # for testing: this is the 'original' (using m.el.idx and x.el.idx)
