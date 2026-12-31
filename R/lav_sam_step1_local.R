@@ -160,6 +160,19 @@ lav_sam_step1_local <- function(step1 = NULL, fit = NULL, y = NULL,
   x_free[!is.finite(x_free)] <- 0
 
   lavmodel_tmp <- lav_model_set_parameters(fit@Model, x = x_free)
+  # the latent covariances of the measurement blocks that are not part of the
+  # joint model: update THETA (or DELTA)
+  if (!is.null(step1$psi_extra)) {
+    psi_mm <- which(names(fit@Model@GLIST) == "psi")
+    for (i in seq_len(nrow(step1$psi_extra))) {
+      this_mm <- psi_mm[step1$psi_extra$group[i]]
+      this_idx <- match(c(step1$psi_extra$lhs[i], step1$psi_extra$rhs[i]),
+                        fit@Model@dimNames[[this_mm]][[1L]])
+      lavmodel_tmp@GLIST[[this_mm]][rbind(this_idx, rev(this_idx))] <-
+        step1$psi_extra$est[i]
+    }
+    lavmodel_tmp@GLIST <- lav_model_x2glist(lavmodel_tmp, x = x_free)
+  }
   mm_lambda <- mm_theta <- mm_beta <- mm_psi <- mm_nu <- mm_delta <- NULL
 
   # create LAMBDA
@@ -181,6 +194,9 @@ lav_sam_step1_local <- function(step1 = NULL, fit = NULL, y = NULL,
     delta_idx <- which(names(fit@Model@GLIST) == "delta")
     mm_delta <- lavmodel_tmp@GLIST[delta_idx]
   }
+
+  # TAU
+  mm_tau <- lavmodel_tmp@GLIST[names(fit@Model@GLIST) == "tau"]
 
   # BETA/PSI
   if (lv_higherorder_flag) {
@@ -482,7 +498,25 @@ lav_sam_step1_local <- function(step1 = NULL, fit = NULL, y = NULL,
     # compute EETA
     if (lavoptions$meanstructure) {
       if (lsam_analytic_flag[b]) {
-        eeta[[b]] <- lav_sam_eeta(m = mb, ybar = ybar, mm_nu = mm_nu[[b]])
+        mb_mean <- mb
+        if (!is.null(step1$th_obs)) {
+          # categorical data: use the thresholds
+          th_idx_b <- fit@SampleStats@th.idx[[b]]
+          tmp <- lav_sam_cat_ybar(
+            th = step1$th_obs[[b]], th_idx = th_idx_b, th_w = step1$th_w[[b]],
+            tau = mm_tau[[b]], delta = drop(mm_delta[[b]])
+          )
+          ybar <- tmp$ybar
+          if (!lv_interaction_flag) {
+            mb_mean <- lav_sam_cat_mapping_mean(
+              m = mb, mm_lambda = this_lambda, w = tmp$w,
+              ord_idx = unique(th_idx_b[th_idx_b > 0L]),
+              skip_idx = dummy_lv_idx
+            )
+          }
+        }
+        eeta[[b]] <- lav_sam_eeta(m = mb_mean, ybar = ybar,
+                                  mm_nu = mm_nu[[b]])
       } else {
         # EETA is constrained somehow
         lav_msg_stop(gettext("not ready yet"))
@@ -602,7 +636,9 @@ lav_sam_step1_local <- function(step1 = NULL, fit = NULL, y = NULL,
     # d_std holds the rescaling factors (1 = no rescaling); when lv
     # interactions are present, we will need them to express the factor
     # scores (and related matrices) in the same standardized metric
+    # (std_flag: which variables are rescaled? d_std may be (numerically) one)
     d_std <- rep(1, ncol(veta[[b]]))
+    std_flag <- rep(FALSE, length(d_std))
     if (fit@Options$std.lv) {
       # we should only standardize the LVs, not the observed variables
       # (dummy lvs); but note that the cross-blocks between the dummy lvs
@@ -616,20 +652,35 @@ lav_sam_step1_local <- function(step1 = NULL, fit = NULL, y = NULL,
       if (!lv_higherorder_flag) { # if higher-order, already remapped
         dummy_lv_idx1 <- match(lv_names_b[dummy_lv_idx], lv_names1)
       }
-      if (length(dummy_lv_idx1) == 0L) {
-        d_std <- sqrt(diag(veta[[b]]))
-        veta[[b]] <- stats::cov2cor(veta[[b]])
-      } else {
-        d_std[-dummy_lv_idx1] <- sqrt(diag(veta[[b]]))[-dummy_lv_idx1]
-        veta[[b]] <- t(veta[[b]] / d_std) / d_std
+      # and only the LVs with a variance that is fixed to one: if the factor
+      # loadings are equal across groups, the variances are only fixed in the
+      # first group; in the other groups, they are free, and the scale of the
+      # LVs is determined by the factor loadings
+      std_flag <- !seq_along(d_std) %in% dummy_lv_idx1 &
+        lav_sam_unit_var_flag(pt_1 = step1$PT, lv_names = lv_names1,
+                              block = b)
+      var_lv <- diag(veta[[b]])
+      # conditional.x, continuous data: the measurement blocks are fitted
+      # unconditionally, and the total variance is one (not the residual
+      # variance, given the covariates); for categorical data, the blocks are
+      # fitted with conditional.x = TRUE, and it is the residual variance
+      total_flag <- fit@Model@conditional.x && !fit@Model@categorical
+      if (total_flag) {
+        slopes_b <- step1$SLOPES[[b]]
+        if (is.null(slopes_b)) {
+          slopes_b <- fit@h1$implied$res.slopes[[b]]
+        }
+        if (fit@Model@correlation) {
+          slopes_b <- (1 / drop(mm_delta[[b]])) * slopes_b
+        }
+        slopes_lv <- mb %*% slopes_b
+        var_lv <- var_lv +
+          rowSums((slopes_lv %*% fit@h1$implied$cov.x[[b]]) * slopes_lv)
       }
-    }
-    # which variables were rescaled? (d_std may be (numerically) one)
-    std_flag <- rep(FALSE, length(d_std))
-    if (fit@Options$std.lv) {
-      std_flag[] <- TRUE
-      if (length(dummy_lv_idx1) > 0L) {
-        std_flag[dummy_lv_idx1] <- FALSE
+      d_std[std_flag] <- sqrt(var_lv)[std_flag]
+      veta[[b]] <- t(veta[[b]] / d_std) / d_std
+      if (!total_flag) {
+        diag(veta[[b]])[std_flag] <- 1
       }
     }
     std_flag_all[[b]] <- std_flag
@@ -850,7 +901,7 @@ lav_sam_step1_local <- function(step1 = NULL, fit = NULL, y = NULL,
       }
       # slopes of the latent variables on the exogenous covariates; if
       # std.lv = TRUE, put them (and EETA, the latent intercepts) on the same
-      # standardized metric as the cov2cor() rescaled VETA above, so that the
+      # standardized metric as the rescaled VETA above, so that the
       # full conditional moment vector (intercepts, slopes, residual
       # covariances) is metric-coherent
       res_slopes[[b]] <- (m[[b]] %*% slopes_b) / d_std_all[[b]]
@@ -868,6 +919,12 @@ lav_sam_step1_local <- function(step1 = NULL, fit = NULL, y = NULL,
     attr(veta, "res.slopes") <- res_slopes
     attr(veta, "cov.x") <- cov_x
     attr(veta, "mean.x") <- mean_x
+  } else if (fit@Options$std.lv && !is.null(eeta) && !lv_interaction_flag) {
+    # the same metric as VETA
+    # (already done if the model contains latent interactions)
+    for (b in seq_len(nblocks)) {
+      eeta[[b]] <- eeta[[b]] / d_std_all[[b]]
+    }
   }
   # the rescaling factors of std.lv = TRUE (1 = not rescaled): needed by the
   # (analytic) JACb in the Gamma.eta machinery
@@ -1253,13 +1310,19 @@ lav_sam_jacb_lambda1_g <- function(jacb, step1, g) {
 
 # Numeric jacobian of the stacked structural moments w.r.t. a set of
 # free-parameter rows of step1$PT$est (rows_idx). Used for JACc (rows_idx =
-# keep_idx) and the psi channel (rows_idx = the joint factor (co)variance rows).
+# keep_idx) and the psi channel (rows_idx = the joint factor (co)variance rows;
+# the rows after the last row of step1$PT are those of step1$psi_extra).
 lav_sam_jac_est_rows <- function(rows_idx, step1, fit, groups, meanstructure) {
   conditional_x <- fit@Model@conditional.x
   local_options_1 <- lav_sam_local_options_frozen(step1)
+  n_pt <- length(step1$PT$lhs)
+  extra <- rows_idx > n_pt
   ff <- function(x) {
     step1_1 <- step1
-    step1_1$PT$est[rows_idx] <- x
+    step1_1$PT$est[rows_idx[!extra]] <- x[!extra]
+    if (any(extra)) {
+      step1_1$psi_extra$est[rows_idx[extra] - n_pt] <- x[extra]
+    }
     step1_1 <- lav_sam_step1_local(step1 = step1_1, fit = fit,
       sam_method = step1$sam.method, local_options = local_options_1)
     lav_sam_veta_vec(step1_1, groups, meanstructure, conditional_x)
@@ -1267,15 +1330,15 @@ lav_sam_jac_est_rows <- function(rows_idx, step1, fit, groups, meanstructure) {
   verbose_flag <- lav_verbose()
   lav_verbose(FALSE)
   on.exit(lav_verbose(verbose_flag))
-  numDeriv::jacobian(func = ff, x = step1$PT$est[rows_idx])
+  numDeriv::jacobian(func = ff,
+                     x = c(step1$PT$est, step1$psi_extra$est)[rows_idx])
 }
 
 # Categorical JACb for one group g: numeric jacobian of vech(VETA_g) w.r.t. the
 # off-diagonal (poly)choric correlations and the free continuous variances of
 # step1$COV[[g]] (keeping theta.mm fixed), with the columns mapped (by label)
-# into group g's joint WLS.obs vector. The columns of the thresholds stay zero;
-# the means of the continuous variables are perturbed too (if meanstructure;
-# the statistic is the negative mean, with the label "y|t1"). Under
+# into group g's joint WLS.obs vector. The thresholds (and the negative means)
+# of step1$th_obs[[g]] are only needed if there is a mean structure. Under
 # conditional.x the y-on-x slopes (step1$SLOPES[[g]], raw probit metric) are
 # perturbed as well: the structural moments include RS_eta = M %*% slopes.
 lav_sam_jacb_cat_g <- function(g, step1, fit, joint_labels_g, meanstructure) {
@@ -1292,10 +1355,12 @@ lav_sam_jacb_cat_g <- function(g, step1, fit, joint_labels_g, meanstructure) {
     slopes_g <- step1$SLOPES[[g]]
     x0 <- c(x0, as.vector(slopes_g)) # column-major, like lav_mat_vec()
   }
-  n_slopes <- length(x0) - n_covvar
-  # (YBAR: the intercepts if conditional.x)
-  mean_idx <- if (meanstructure) num_idx else integer(0L)
-  x0 <- c(x0, -1 * drop(step1$YBAR[[g]])[mean_idx])
+  # the thresholds (and the negative means): only for EETA
+  th_flag <- meanstructure && !is.null(step1$th_obs)
+  n_x0 <- length(x0)
+  if (th_flag) {
+    x0 <- c(x0, step1$th_obs[[g]])
+  }
   ffb_cat <- function(xx) {
     step1_1 <- step1
     this_cov <- step1$COV[[g]]
@@ -1308,11 +1373,13 @@ lav_sam_jacb_cat_g <- function(g, step1, fit, joint_labels_g, meanstructure) {
     }
     step1_1$COV[[g]] <- this_cov
     if (conditional_x) {
-      step1_1$SLOPES[[g]] <- matrix(xx[n_covvar + seq_len(n_slopes)],
+      step1_1$SLOPES[[g]] <- matrix(xx[n_covvar + seq_along(slopes_g)],
                                     nrow = nrow(slopes_g),
                                     ncol = ncol(slopes_g))
     }
-    step1_1$YBAR[[g]][mean_idx] <- -1 * xx[-seq_len(n_covvar + n_slopes)]
+    if (th_flag) {
+      step1_1$th_obs[[g]] <- xx[-seq_len(n_x0)]
+    }
     step1_1 <- lav_sam_step1_local(step1 = step1_1, fit = fit,
       sam_method = step1$sam.method,
       local_options = lav_sam_local_options_frozen(step1))
@@ -1345,8 +1412,10 @@ lav_sam_jacb_cat_g <- function(g, step1, fit, joint_labels_g, meanstructure) {
       paste0(rep(ov_g, times = length(x_names_g)), "~",
              rep(x_names_g, each = nvar_g)))
   }
-  if (length(mean_idx) > 0L) {
-    my_labels <- c(my_labels, paste0(ov_g[mean_idx], "|t1"))
+  if (th_flag) {
+    th_idx_g <- fit@SampleStats@th.idx[[g]]
+    my_labels <- c(my_labels,
+      lav_sam_wls_obs_labels(ov_g, th_idx_g)[seq_along(th_idx_g)])
   }
   col_idx <- match(my_labels, joint_labels_g)
   if (anyNA(col_idx)) {
@@ -1371,6 +1440,17 @@ lav_sam_jacb_cont_g <- function(mb, meanstructure) {
     jb <- lav_mat_bdiag(mb, jb)
   }
   jb
+}
+
+# std.lv = TRUE: which latent variables have a variance that is fixed to one
+# in this block? (if there is no variance in the parameter table: TRUE)
+lav_sam_unit_var_flag <- function(pt_1 = NULL, lv_names = character(0L),
+                                  block = 1L) {
+  var_idx <- which(pt_1$op == "~~" & pt_1$lhs == pt_1$rhs &
+    pt_1$block == block)
+  row_idx <- var_idx[match(lv_names, pt_1$lhs[var_idx])]
+  value <- pt_1$ustart[row_idx]
+  is.na(row_idx) | (pt_1$free[row_idx] == 0L & (is.na(value) | value == 1))
 }
 
 # std.lv = TRUE: the latent moments of group g are standardized,
@@ -1441,19 +1521,63 @@ lav_sam_jacb_std_g <- function(jacb, step1, g, meanstructure) {
 #   d vecr(C_eta) / d vecr(C_y)     = M_g %x% I_(q+1)
 #   d vech(VETA)  / d vech(res.cov) = as in the unconditional case
 # (theta.mm -- and hence M_g -- is held fixed here; its influence goes
-# through the JACc channel). If std.lv = TRUE, the intercept/slope rows are
-# on the same standardized metric as VETA (divide the M_g rows by d_std,
-# matching the res.slopes attribute); the vech(VETA) block keeps the raw
-# M_g %x% M_g map, as in the unconditional case.
-lav_sam_jacb_cont_condx_g <- function(mb, nexo, d_std = NULL) {
-  mb_m <- mb
-  if (!is.null(d_std)) {
-    mb_m <- mb / d_std
-  }
-  jb_mean <- mb_m %x% diag(nexo + 1L)
+# through the JACc channel). If std.lv = TRUE, see
+# lav_sam_jacb_std_condx_g() for the rescaling.
+lav_sam_jacb_cont_condx_g <- function(mb, nexo) {
+  jb_mean <- mb %x% diag(nexo + 1L)
   row_idx <- lav_mat_vech_idx(nrow(mb))
   jb_cov <- lav_mat_dup_post(mb %x% mb)[row_idx, , drop = FALSE]
   lav_mat_bdiag(jb_mean, jb_cov)
+}
+
+# std.lv = TRUE, conditional.x (continuous data): as lav_sam_jacb_std_g(), but
+# for the conditional layout; here, the total variance is one: with RS the
+# (unstandardized) slopes of the latent variables on the covariates
+#   d_i^2 = t_i = v_ii + RS_i cov.x RS_i'
+# (cov.x is fixed), so that
+#   d t_i = d v_ii + 2 RS_i cov.x d RS_i'
+#   d c*_i = d c_i / d_i - (c*_i / 2) (d t_i / t_i)    (intercepts and slopes)
+#   d r_ij = d v_ij / (d_i d_j) - (r_ij / 2) (d t_i / t_i + d t_j / t_j)
+lav_sam_jacb_std_condx_g <- function(jacb, step1, g) {
+  d_std <- step1$D.STD[[g]]
+  std_flag <- step1$STD.FLAG[[g]]
+  if (is.null(d_std) || is.null(std_flag) || !any(std_flag)) {
+    return(jacb)
+  }
+  nfac <- length(d_std)
+  slopes <- attr(step1$VETA, "res.slopes")[[g]] # standardized
+  cov_x <- attr(step1$VETA, "cov.x")[[g]]
+  q <- ncol(slopes)
+  pstar <- nfac * (nfac + 1L) / 2L
+  off <- nfac * (q + 1L)
+  idx <- lav_mat_vech_rev(seq_len(pstar))
+  r_idx <- row(idx)[lower.tri(idx, diag = TRUE)]
+  c_idx <- col(idx)[lower.tri(idx, diag = TRUE)]
+
+  # intercepts and slopes (interleaved per latent variable)
+  lv_idx <- rep(seq_len(nfac), each = q + 1L)
+  jm <- jacb[seq_len(off), , drop = FALSE] / d_std[lv_idx]
+  jc <- jacb[off + seq_len(pstar), , drop = FALSE] /
+    (d_std[r_idx] * d_std[c_idx])
+  # d t_i / t_i
+  jt <- jc[diag(idx), , drop = FALSE]
+  slopes_x <- slopes %*% cov_x
+  for (i in seq_len(nfac)) {
+    slope_rows <- (i - 1L) * (q + 1L) + 1L + seq_len(q)
+    jt[i, ] <- jt[i, ] +
+      2 * drop(slopes_x[i, ] %*% jm[slope_rows, , drop = FALSE])
+  }
+  jt <- as.numeric(std_flag) * jt
+
+  eeta <- step1$EETA[[g]]
+  if (is.null(eeta)) {
+    eeta <- numeric(nfac)
+  }
+  jm <- jm - (lav_mat_vecr(cbind(drop(eeta), slopes)) / 2) *
+    jt[lv_idx, , drop = FALSE]
+  jc <- jc - (lav_mat_vech(step1$VETA[[g]]) / 2) *
+    (jt[r_idx, , drop = FALSE] + jt[c_idx, , drop = FALSE])
+  rbind(jm, jc)
 }
 
 # conditional.x, continuous measurement blocks: the blocks themselves are fit
@@ -1561,11 +1685,6 @@ lav_sam_step1_local_jac <- function(step1 = NULL, fit = NULL, p_only = FALSE,
     if (lavdata@nlevels > 1L) {
       lav_msg_stop(gettext(
         "local SEs: not available for multigroup multilevel models (yet)!"))
-    }
-    if (lavmodel@conditional.x) {
-      lav_msg_stop(gettext(
-        "local SEs: not available with multiple groups in combination with
-         conditional_x = TRUE (yet)!"))
     }
     if (length(unlist(lavpta$vnames$lv.interaction)) > 0L) {
       lav_msg_stop(gettext(
@@ -1705,6 +1824,8 @@ lav_sam_step1_local_jac <- function(step1 = NULL, fit = NULL, p_only = FALSE,
     # map the columns of mm_jac (the sample statistics of this
     # measurement block) into the statistics vector of the joint model
     mm_row_idx <- step1$block.mm.idx[[mm]][step1$block.ptm.idx[[mm]]]
+    # (not the := rows)
+    mm_row_idx <- mm_row_idx[mm_keep_idx > 0L]
     if (lavmodel@categorical) {
       # label-based mapping (handles any variable ordering and a block-wise
       # mix of categorical and continuous measurement blocks)
@@ -1744,9 +1865,8 @@ lav_sam_step1_local_jac <- function(step1 = NULL, fit = NULL, p_only = FALSE,
         ja_row <- numeric(ncol(jaca))
         ja_row[mm_col_idx] <- mm_jac_full[mm_ptm_free[k], ]
         # joint partable row for this factor (co)variance (canonical pair)
-        jrow <- which(step1$PT$op == "~~" &
-          ((step1$PT$lhs == bpt$lhs[k] & step1$PT$rhs == bpt$rhs[k]) |
-           (step1$PT$lhs == bpt$rhs[k] & step1$PT$rhs == bpt$lhs[k])))[1]
+        jrow <- lav_sam_psi_row(step1$PT, bpt$lhs[k], bpt$rhs[k],
+                                psi_extra = step1$psi_extra)
         psi_infl_list[[length(psi_infl_list) + 1L]] <- ja_row
         psi_jrow_list <- c(psi_jrow_list, jrow)
       }
@@ -1756,7 +1876,9 @@ lav_sam_step1_local_jac <- function(step1 = NULL, fit = NULL, p_only = FALSE,
   # keep only the free 'measurement' parameters
   pt_1 <- step1$PT
   # only ov.names that are actually used in the measurement models
-  ov_names <- unique(unlist(lapply(step1$MM.FIT, lav_object_vnames, "ov")))
+  # (not the ordered outcomes, see lav_sam_step1_outcome())
+  ov_names <- unique(unlist(lapply(step1$MM.FIT[seq_along(step1$mm.list)],
+                                   lav_object_vnames, "ov")))
   lv_ind <- lav_sam_lv_ind(step1, lavpta)
   lv_struc_only <- as.character(unlist(step1$lv_split$struc_only))
   keep_idx <- lav_sam_meas_keep_idx(pt_1, ov_names, lavmodel, lv_ind,
@@ -1837,9 +1959,9 @@ lav_sam_step1_local_jac <- function(step1 = NULL, fit = NULL, p_only = FALSE,
                                lavmodel@meanstructure)
   } else if (lavmodel@conditional.x) {
     jacb <- lav_sam_jacb_cont_condx_g(step1$M[[g]],
-      nexo = length(fit@Data@ov.names.x[[g]]),
-      d_std = step1$D.STD[[g]])
+      nexo = length(fit@Data@ov.names.x[[g]]))
     jacb <- lav_sam_jacb_lambda1_g(jacb, step1, g)
+    jacb <- lav_sam_jacb_std_condx_g(jacb, step1, g)
   } else { # no latent interactions
     jacb <- lav_sam_jacb_cont_g(step1$M[[g]], lavmodel@meanstructure)
     jacb <- lav_sam_jacb_lambda1_g(jacb, step1, g)
@@ -1924,18 +2046,27 @@ lav_sam_step1_local_jac <- function(step1 = NULL, fit = NULL, p_only = FALSE,
 # exactly like the (D)WLS Gamma.eta: robust (local) SEs + the corrected
 # Satorra-Bentler structural test.
 #
-# Scope (guarded): single group, single level, complete data, all-ordinal,
-# no exogenous covariates, no sampling weights, no equality constraints.
+# Multiple groups: a case of group g contributes to the saturated statistics
+# of group g only, but (if there are equality constraints across groups) to
+# the step-1 estimates of all groups. With v_i the influence of case i on the
+# stacked statistics of all groups,
+#   v_i = JACb_g zeta_i / n_g + JACc I_b^-1 g1_i / N
+# the covariance matrix of the stacked statistics is
+#   sum_g sum_(i in g) (v_i - vbar_g)(v_i - vbar_g)'
+# If its cross-group blocks are not zero, step 2 uses the full matrix
+# (Gamma.eta.full, see lav_sam_step2_se_local_caseB()). The block influences
+# are in the 'unco' metric (one column per unconstrained parameter), and
+# I_b^-1 is the (augmented) inverted information, so that the equality
+# constraints of the measurement blocks are taken into account.
+#
+# Scope (guarded): single level, complete data, all-ordinal, no exogenous
+# covariates, no sampling weights.
 lav_sam_gamma_eta_pml <- function(step1 = NULL, fit = NULL) {
   lavdata <- fit@Data
   lavmodel <- fit@Model
-  g <- 1L
+  ngroups <- lavdata@ngroups
 
   # guards
-  if (lavdata@ngroups > 1L) {
-    lav_msg_stop(gettext(
-      "PML Gamma.eta: not available with multiple groups (yet)!"))
-  }
   if (lavdata@nlevels > 1L) {
     lav_msg_stop(gettext(
       "PML Gamma.eta: not available for multilevel models (yet)!"))
@@ -1945,7 +2076,7 @@ lav_sam_gamma_eta_pml <- function(step1 = NULL, fit = NULL) {
       "PML Gamma.eta: not available with exogenous covariates
        (conditional_x = TRUE) (yet)!"))
   }
-  if (anyNA(lavdata@X[[g]])) {
+  if (any(vapply(lavdata@X, anyNA, logical(1L)))) {
     lav_msg_stop(gettext(
       "PML Gamma.eta: not available for missing data (yet)!"))
   }
@@ -1953,41 +2084,41 @@ lav_sam_gamma_eta_pml <- function(step1 = NULL, fit = NULL) {
     lav_msg_stop(gettext(
       "PML Gamma.eta: not available with sampling weights (yet)!"))
   }
-  if (lavmodel@eq.constraints || lavmodel@ceq.simple.only) {
-    lav_msg_stop(gettext(
-      "PML Gamma.eta: not available with equality constraints (yet)!"))
-  }
-  ov_idx <- match(lavdata@ov.names[[g]], lavdata@ov$name)
-  ov_types <- lavdata@ov$type[ov_idx]
+  ov_types <- lavdata@ov$type[match(unlist(lavdata@ov.names),
+                                    lavdata@ov$name)]
   if (!all(ov_types == "ordered")) {
     lav_msg_stop(gettext(
       "PML Gamma.eta: all observed variables must be ordered (yet)!"))
   }
 
-  y <- lavdata@X[[g]]
-  n <- nrow(y)
   meanstructure <- lavmodel@meanstructure
+  nobs_g <- unlist(lavdata@nobs)
 
   # --- 1. zeta_i: casewise influence of the saturated (th, rho) statistics
-  cat_1 <- muthen1984(
-    data_1 = y,
-    ov_names = lavdata@ov.names[[g]],
-    ov_types = ov_types,
-    ov_levels = lavdata@ov$nlev[ov_idx],
-    wls_w = TRUE
-  )
-  b_inv <- lav_m84_b_inv(
-    a11 = cat_1$A11, a21 = cat_1$A21, a22 = cat_1$A22
-  )$b_inv
-  zeta <- n * (cat_1$SC %*% t(b_inv)) # N x nstats, WLS.obs layout
-
   # --- 2. JACb: d(stats)/d s' (theta1 fixed)
-  joint_labels <- lav_sam_wls_obs_labels(
-    ov_names = lavdata@ov.names[[g]],
-    th_idx = fit@SampleStats@th.idx[[g]],
-    ov_names_x = NULL
-  )
-  jacb <- lav_sam_jacb_cat_g(g, step1, fit, joint_labels, meanstructure)
+  zeta <- jacb <- vector("list", ngroups)
+  for (g in seq_len(ngroups)) {
+    ov_idx <- match(lavdata@ov.names[[g]], lavdata@ov$name)
+    cat_1 <- muthen1984(
+      data_1 = lavdata@X[[g]],
+      ov_names = lavdata@ov.names[[g]],
+      ov_types = lavdata@ov$type[ov_idx],
+      ov_levels = lavdata@ov$nlev[ov_idx],
+      wls_w = TRUE
+    )
+    b_inv <- lav_m84_b_inv(
+      a11 = cat_1$A11, a21 = cat_1$A21, a22 = cat_1$A22
+    )$b_inv
+    # N x nstats, WLS.obs layout
+    zeta[[g]] <- nobs_g[g] * (cat_1$SC %*% t(b_inv))
+    joint_labels <- lav_sam_wls_obs_labels(
+      ov_names = lavdata@ov.names[[g]],
+      th_idx = fit@SampleStats@th.idx[[g]],
+      ov_names_x = NULL
+    )
+    jacb[[g]] <- lav_sam_jacb_cat_g(g, step1, fit, joint_labels,
+                                    meanstructure)
+  }
 
   # --- 3. rows: ALL free block parameters, mapped to step1$PT rows
   pt_1 <- step1$PT
@@ -1996,45 +2127,101 @@ lav_sam_gamma_eta_pml <- function(step1 = NULL, fit = NULL) {
   for (mm in seq_len(n_mmblocks)) {
     fb <- step1$MM.FIT[[mm]]
     ptm <- fb@ParTable
+    # simple equality constraints: one column per unconstrained parameter
+    ptm_free <- ptm$free
+    if (fb@Model@ceq.simple.only) {
+      ptm_free[ptm_free > 0L] <- seq_len(fb@Model@nx.unco)
+    }
     ptm_idx <- step1$block.ptm.idx[[mm]]
-    ok <- ptm$free[ptm_idx] > 0L
+    ok <- ptm_free[ptm_idx] > 0L
     rows_list[[mm]] <- step1$block.mm.idx[[mm]][ptm_idx][ok]
-    cols_list[[mm]] <- ptm$free[ptm_idx][ok]
+    cols_list[[mm]] <- ptm_free[ptm_idx][ok]
+    # the latent covariances that are not part of the joint model
+    lv_mm <- unique(unlist(fb@pta$vnames$lv))
+    for (i in which(ptm$op == "~~" & ptm$free > 0L & ptm$user == 3L &
+                    ptm$lhs %in% lv_mm & ptm$rhs %in% lv_mm)) {
+      row <- lav_sam_psi_row(pt_1, ptm$lhs[i], ptm$rhs[i],
+                             group = if (is.null(ptm$group)) 1L else
+                               ptm$group[i],
+                             psi_extra = step1$psi_extra)
+      if (!is.na(row) && row > length(pt_1$lhs)) {
+        rows_list[[mm]] <- c(rows_list[[mm]], row)
+        cols_list[[mm]] <- c(cols_list[[mm]], ptm_free[i])
+      }
+    }
+    # simple equality constraints in the joint model: the estimates of the
+    # first row are used for all the rows with the same free number
+    if (lavmodel@ceq.simple.only) {
+      in_pt <- which(rows_list[[mm]] <= length(pt_1$lhs))
+      rows_list[[mm]][in_pt] <-
+        match(pt_1$free[rows_list[[mm]][in_pt]], pt_1$free)
+      dup <- duplicated(rows_list[[mm]])
+      rows_list[[mm]] <- rows_list[[mm]][!dup]
+      cols_list[[mm]] <- cols_list[[mm]][!dup]
+    }
   }
   rows_idx <- sort(unique(unlist(rows_list)))
 
-  # JACc: d(stats)/d theta1' (s fixed), columns in rows_idx order
-  jacc <- lav_sam_jac_est_rows(rows_idx, step1, fit, g, meanstructure)
+  # JACc: d(stats)/d theta1' (s fixed), columns in rows_idx order; the rows
+  # are the stacked statistics of all groups
+  jacc <- lav_sam_jac_est_rows(rows_idx, step1, fit, seq_len(ngroups),
+                               meanstructure)
 
   # --- 4. h_i: casewise influence of the block (PML) estimates,
-  #        columns in rows_idx order
-  h <- matrix(0, n, length(rows_idx))
+  #        columns in rows_idx order (divided by N)
+  h <- lapply(nobs_g, function(n) matrix(0, n, length(rows_idx)))
   for (mm in seq_len(n_mmblocks)) {
     fb <- step1$MM.FIT[[mm]]
     # ignore_constraints: the blocks are fitted with bounds =
     # "wide.zerovar", which lavaan represents as (inactive) linear
     # INEQUALITY constraints; lav_sc()'s constraint projection would
     # project the scores onto them and corrupt the casewise influences.
-    # Equality constraints are excluded from this route (guard above).
+    # The EQUALITY constraints are handled by the augmented information.
     scb <- lav_sc(fb, remove_empty_cases = FALSE,
-                  ignore_constraints = TRUE)
+                  ignore_constraints = TRUE, remove_duplicated = FALSE)
     scb[is.na(scb)] <- 0
-    if (nrow(scb) != n) {
-      lav_msg_stop(gettext(
-        "internal error: case alignment failure between a measurement
-         block and the data (PML Gamma.eta)."))
+    ib_inv <- lavTech(lav_sam_block_unbound(fb), "inverted.information")
+    hb <- scb %*% ib_inv / fb@SampleStats@ntotal
+    for (g in seq_len(ngroups)) {
+      case_idx <- fb@Data@case.idx[[g]]
+      if (!identical(as.integer(case_idx),
+                     as.integer(lavdata@case.idx[[g]])) ||
+          max(case_idx) > nrow(hb)) {
+        lav_msg_stop(gettext(
+          "internal error: case alignment failure between a measurement
+           block and the data (PML Gamma.eta)."))
+      }
+      h[[g]][, match(rows_list[[mm]], rows_idx)] <-
+        hb[case_idx, cols_list[[mm]], drop = FALSE]
     }
-    ib <- lavTech(fb, "information") # unit information
-    nb <- fb@SampleStats@ntotal
-    hb <- (n / nb) * scb %*% solve(ib)
-    h[, match(rows_list[[mm]], rows_idx)] <-
-      hb[, cols_list[[mm]], drop = FALSE]
   }
 
   # --- 5. assemble the joint casewise influences + Gamma.eta
-  u <- zeta %*% t(jacb) + h %*% t(jacc)
-  u <- t(t(u) - colMeans(u))
-  list(crossprod(u) / n)
+  veta_offset <- c(0L, cumsum(vapply(jacb, nrow, integer(1L))))
+  gamma_eta_full <- matrix(0, nrow(jacc), nrow(jacc))
+  for (g in seq_len(ngroups)) {
+    r_idx <- (veta_offset[g] + 1L):veta_offset[g + 1L]
+    v <- h[[g]] %*% t(jacc)
+    v[, r_idx] <- v[, r_idx, drop = FALSE] +
+      zeta[[g]] %*% t(jacb[[g]]) / nobs_g[g]
+    v <- t(t(v) - colMeans(v))
+    gamma_eta_full <- gamma_eta_full + crossprod(v)
+  }
+
+  # per group, and detect the cross-group coupling
+  gamma_eta <- vector("list", ngroups)
+  case_b <- FALSE
+  for (g in seq_len(ngroups)) {
+    r_idx <- (veta_offset[g] + 1L):veta_offset[g + 1L]
+    gamma_eta[[g]] <- nobs_g[g] * gamma_eta_full[r_idx, r_idx, drop = FALSE]
+    off_block <- gamma_eta_full[r_idx, -r_idx, drop = FALSE]
+    if (length(off_block) > 0L &&
+        max(abs(off_block)) > 1e-06 * max(abs(gamma_eta_full))) {
+      case_b <- TRUE
+    }
+  }
+
+  list(Gamma.eta = gamma_eta, Gamma.eta.full = gamma_eta_full, caseB = case_b)
 }
 
 # Two-level (single group) Gamma.eta: the NACOV of the structural statistics
@@ -2184,6 +2371,8 @@ lav_sam_gamma_eta_2l <- function(step1 = NULL, fit = NULL) {
                                              add_idx_at_start = TRUE)
     }))
     mm_row_idx <- step1$block.mm.idx[[mm]][step1$block.ptm.idx[[mm]]]
+    # (not the := rows)
+    mm_row_idx <- mm_row_idx[mm_keep_idx > 0L]
     jaca[mm_row_idx, mm_col_idx] <- mm_jac
   }
 
@@ -2352,8 +2541,19 @@ lav_sam_step1_local_jac_mg <- function(step1 = NULL, fit = NULL,
   # map each measurement block's statistics into the right joint columns
   if (lavmodel@categorical) {
     joint_labels <- lapply(seq_len(ngroups), function(g)
-      lav_sam_wls_obs_labels(ov_names = lavdata@ov.names[[g]],
-                             th_idx = fit@SampleStats@th.idx[[g]]))
+      lav_sam_wls_obs_labels(
+        ov_names = if (lavmodel@conditional.x) {
+          lavpta$vnames$ov.nox[[g]]
+        } else {
+          lavdata@ov.names[[g]]
+        },
+        th_idx = fit@SampleStats@th.idx[[g]],
+        ov_names_x = if (lavmodel@conditional.x) {
+          lavdata@ov.names.x[[g]]
+        } else {
+          NULL
+        }
+      ))
   }
 
   # JACa: jacobian of theta.mm = f(vech(S_all))
@@ -2433,6 +2633,8 @@ lav_sam_step1_local_jac_mg <- function(step1 = NULL, fit = NULL,
     }
     mm_keep_idx <- mm_free[step1$block.ptm.idx[[mm]]]
     mm_row_idx  <- step1$block.mm.idx[[mm]][step1$block.ptm.idx[[mm]]]
+    # (not the := rows)
+    mm_row_idx <- mm_row_idx[mm_keep_idx > 0L]
 
     # psi channel: identify this block's free factor (co)variances (ALL groups)
     # ONCE, with their (unconstrained) block-row index and their joint partable
@@ -2447,9 +2649,9 @@ lav_sam_step1_local_jac_mg <- function(step1 = NULL, fit = NULL,
                     bpt$free > 0L & !duplicated(bpt$free))
       for (k in bpsi) {
         psi_fp <- c(psi_fp, mm_free[k]) # unconstrained block-row index
-        jrow <- which(step1$PT$op == "~~" & step1$PT$group == bpt$group[k] &
-          ((step1$PT$lhs == bpt$lhs[k] & step1$PT$rhs == bpt$rhs[k]) |
-           (step1$PT$lhs == bpt$rhs[k] & step1$PT$rhs == bpt$lhs[k])))[1]
+        jrow <- lav_sam_psi_row(step1$PT, bpt$lhs[k], bpt$rhs[k],
+                                group = bpt$group[k],
+                                psi_extra = step1$psi_extra)
         psi_jr <- c(psi_jr, jrow)
       }
     }
@@ -2494,9 +2696,24 @@ lav_sam_step1_local_jac_mg <- function(step1 = NULL, fit = NULL,
       # map the columns (block statistics of group g) into the joint
       # statistics vector of group g
       if (lavmodel@categorical) {
-        mm_col_idx <- stat_offset[g] +
-          lav_sam_mg_cat_col_idx(fit_mm_block, g, joint_labels[[g]],
-                                 ncol(mm_jac_full))
+        mm_col_idx <- lav_sam_mg_cat_col_idx(fit_mm_block, g,
+                                             joint_labels[[g]],
+                                             ncol(mm_jac_full))
+        # sign flips (continuous conditional.x block: block intercept vs the
+        # joint NEGATIVE intercept |t1 entry)
+        mm_sign <- attr(mm_col_idx, "sign")
+        if (!is.null(mm_sign)) {
+          mm_jac <- t(t(mm_jac) * mm_sign)
+        }
+        mm_col_idx <- stat_offset[g] + as.integer(mm_col_idx)
+      } else if (lavmodel@conditional.x) {
+        # the (unconditional) block statistics are exact functions of the
+        # joint conditional statistics: chain through T
+        # (see lav_sam_condx_t_g())
+        mm_jac <- mm_jac %*% lav_sam_condx_t_g(fit, g,
+          ov_block = fit_mm_block@Data@ov.names[[g]],
+          meanstructure = fit_mm_block@Model@meanstructure)
+        mm_col_idx <- stat_offset[g] + seq_len(stat_n[g])
       } else {
         mm_ov_idx <- match(fit_mm_block@Data@ov.names[[g]],
                            lavdata@ov.names[[g]])
@@ -2526,7 +2743,9 @@ lav_sam_step1_local_jac_mg <- function(step1 = NULL, fit = NULL,
 
   # keep only the free 'measurement' parameters
   pt_1 <- step1$PT
-  ov_names <- unique(unlist(lapply(step1$MM.FIT, lav_object_vnames, "ov")))
+  # (not the ordered outcomes, see lav_sam_step1_outcome())
+  ov_names <- unique(unlist(lapply(step1$MM.FIT[seq_along(step1$mm.list)],
+                                   lav_object_vnames, "ov")))
   lv_ind <- lav_sam_lv_ind(step1, lavpta)
   lv_struc_only <- as.character(unlist(step1$lv_split$struc_only))
   keep_idx <- lav_sam_meas_keep_idx(pt_1, ov_names, lavmodel, lv_ind,
@@ -2571,7 +2790,16 @@ lav_sam_step1_local_jac_mg <- function(step1 = NULL, fit = NULL,
     p <- ncol(step1$VETA[[g]])
     # NOTE: %/% binds tighter than *, so parenthesize the vech length
     # (p*(p+1)/2); without the parens p*(p+1L)%/%2L is wrong for even p
-    (if (meanstructure) p else 0L) + (p * (p + 1L)) %/% 2L
+    # conditional.x: (q+1) entries (intercept + slopes) per variable
+    # (see lav_sam_veta_vec())
+    n_mean <- if (lavmodel@conditional.x) {
+      p * (length(lavdata@ov.names.x[[g]]) + 1L)
+    } else if (meanstructure) {
+      p
+    } else {
+      0L
+    }
+    n_mean + (p * (p + 1L)) %/% 2L
   }, integer(1L))
   veta_offset <- c(0L, cumsum(veta_n))
   veta_tot <- sum(veta_n)
@@ -2583,6 +2811,13 @@ lav_sam_step1_local_jac_mg <- function(step1 = NULL, fit = NULL,
     for (g in seq_len(ngroups)) {
       jacb_list[[g]] <- lav_sam_jacb_cat_g(g, step1, fit, joint_labels[[g]],
                                            meanstructure)
+    }
+  } else if (lavmodel@conditional.x) {
+    for (g in seq_len(ngroups)) {
+      jacb_list[[g]] <- lav_sam_jacb_lambda1_g(
+        lav_sam_jacb_cont_condx_g(step1$M[[g]],
+          nexo = length(lavdata@ov.names.x[[g]])), step1, g)
+      jacb_list[[g]] <- lav_sam_jacb_std_condx_g(jacb_list[[g]], step1, g)
     }
   } else {
     for (g in seq_len(ngroups)) {
@@ -2810,7 +3045,9 @@ lav_sam_gamma_add <- function(step1 = NULL, fit = NULL, group = 1L,
   # (cov2cor) and expressed the factor scores in the same standardized
   # metric; we must mirror this inside lbar() below (the rescaling factors
   # depend on the step 1 parameters, so they are differentiated through)
-  std_lv_flag <- fit@Options$std.lv
+  # (only the latent variables with a variance that is fixed to one)
+  std_flag <- step1$STD.FLAG[[1]]
+  std_lv_flag <- fit@Options$std.lv && any(std_flag)
 
   # step 1 free parameters, in the order of step1$step1.free.idx (= the
   # row/column order of step1$Sigma.11: per measurement block, NOT in
@@ -2900,7 +3137,7 @@ lav_sam_gamma_add <- function(step1 = NULL, fit = NULL, group = 1L,
       msm_diag <- rowSums((this_m %*% step1$COV[[1]]) * this_m)
       mtm_diag <- rowSums((this_m %*% this_theta) * this_m)
       d_std <- sqrt(msm_diag - this_lambda1 * mtm_diag)
-      d_std[dummy_lv_idx] <- 1
+      d_std[!std_flag] <- 1
       this_m <- this_m / d_std
     }
     if (mi_flag) {
@@ -2982,7 +3219,8 @@ lav_sam_gamma_add <- function(step1 = NULL, fit = NULL, group = 1L,
     # intermediates needed by the analytic jacobian below
     list(vec = out_vec, nu = this_nu, lambda = this_lambda,
          theta = this_theta, m_pre_std = m_pre_std, m = this_m,
-         b = b_aug, e = e_mat, fs = fs, fs2kc = fs2kc, d_std = d_std)
+         b = b_aug, e = e_mat, fs = fs, fs2kc = fs2kc, d_std = d_std,
+         std_flag = std_flag)
   }
 
   # jacobian of Lbar w.r.t. the step 1 parameters: cveta[a, k] = d Lbar[a]/d x_k
@@ -3223,7 +3461,7 @@ lav_sam_gamma_add_jac <- function(base = NULL, x_step1 = NULL, lavmodel = NULL,
     if (std_lv_flag) {
       d_msm <- 2 * rowSums((dM0 %*% S) * M0)
       d_mtm <- 2 * rowSums((dM0 %*% Th0) * M0) + rowSums((M0 %*% dTh) * M0)
-      d_dstd <- (d_msm - lambda1 * d_mtm) / (2 * d_std0)
+      d_dstd <- base$std_flag * (d_msm - lambda1 * d_mtm) / (2 * d_std0)
       dMf <- dM0 / d_std0 - M0 * (d_dstd / d_std0^2)
     } else {
       dMf <- dM0

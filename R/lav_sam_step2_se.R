@@ -497,11 +497,14 @@ lav_sam_step2_se_free_int <- function(fit = NULL, step1 = NULL,
   }
   pt_1 <- step2$PT.step1
   pts <- step2$FIT.PA@ParTable
-  lv_mean <- lav_sam_lv_mean_implied(fit = fit, pt_1 = step1$PT,
-                                     mm_fit = step1$MM.FIT)
+  lv_mean <- lav_sam_int_shifted(
+    fit = fit, step1 = step1,
+    class = lav_sam_int_class(fit = fit, step1 = step1)
+  )
   # (the mean of a composite is a function of the means of its indicators)
   lv_names <- setdiff(unlist(fit@pta$vnames$lv.regular),
                       unlist(fit@pta$vnames$lv.composite))
+  lv_names <- c(lv_names, lav_sam_outcome_names(fit))
   block_values <- lav_pt_block_values(pt_1)
   pt_idx <- unlist(lapply(seq_along(block_values), function(b) {
     which(pt_1$block == block_values[b] & pt_1$op == "~1" &
@@ -780,7 +783,7 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
   # (also twostep.robust under conditional.x -- see tsrobust_condx_flag above)
   } else if (lavoptions$se %in% c("naive", "local", "local.nt") ||
              tsrobust_condx_flag) {
-    if (isTRUE(step1$caseB) && lavoptions$se %in% c("local", "local.nt")) {
+    if (isTRUE(step1$caseB) && lavoptions$se != "naive") {
       # across-group constraints in the measurement model: build the
       # cross-group sandwich (the per-group FIT.PA vcov is incomplete)
       vcov_1 <- lav_sam_step2_se_local_caseB(fit_pa = fit_pa, step1 = step1)

@@ -85,10 +85,10 @@ sam(model = NULL, data = NULL, aux = NULL, cmd = "sem", se = "default",
     complete-data setting; it uses the cluster-sandwich covariance of the
     saturated (h1) estimates, and also enables the corrected structural
     test statistic. For \code{estimator = "PML"}, \code{se = "local"} is
-    the only available two-step correction (single group, complete data,
-    all-ordinal indicators): it combines the casewise influences of the
-    saturated thresholds/polychoric correlations with the casewise
-    pairwise-likelihood influences of the measurement-block estimates,
+    the only available two-step correction (one or more groups, complete
+    data, all-ordinal indicators, no covariates): it combines the casewise
+    influences of the saturated thresholds/polychoric correlations with the
+    casewise pairwise-likelihood influences of the measurement-block estimates,
     and also enables the corrected structural test statistic.
 
     The covariance matrix of all the estimates (see \code{\link{vcov}}), and
@@ -496,8 +496,8 @@ sam(model = NULL, data = NULL, aux = NULL, cmd = "sem", se = "default",
     Observed exogenous covariates may enter the structural part of the
     model. With continuous data, they are simply treated as (pseudo) latent
     variables (the default \code{conditional_x = FALSE}), but
-    \code{conditional_x = TRUE} is supported as well (single-group,
-    single-level models): the structural part is then fitted to the latent
+    \code{conditional_x = TRUE} is supported as well (single-level
+    models): the structural part is then fitted to the latent
     intercepts, the latent-on-covariate slopes, and the residual latent
     (co)variances, all conditional on the covariates.
 
@@ -515,7 +515,14 @@ sam(model = NULL, data = NULL, aux = NULL, cmd = "sem", se = "default",
     An \emph{ordered endogenous} variable in the structural part is
     supported too (with or without covariates): it enters the structural
     model on its latent-response scale, while its thresholds are fixed at
-    their sample-based values.
+    their sample-based values. If the thresholds are equal across groups (or
+    if \code{conditional_x = FALSE}), the thresholds (and the scaling factors)
+    are estimated: in step 1 (from the data of the outcome only) if
+    \code{sam_method = "local"}, and in step 2 if
+    \code{sam_method = "global"}. For the theta parameterization, use
+    \code{sam_method = "global"}: if \code{sam_method = "local"}, the
+    parameters of the ordered outcomes are in the metric of the delta
+    parameterization (with a warning).
 
     When \code{conditional_x = TRUE} is combined with a local
     \code{sam.method}, \code{se = "twostep"} is automatically
@@ -537,9 +544,17 @@ sam(model = NULL, data = NULL, aux = NULL, cmd = "sem", se = "default",
     interaction moments (with a warning), although they still contribute to
     the first-order moments.
 
+    For categorical data, the means of the latent variables are based on the
+    thresholds (given the measurement parameters of step 1).
+
+    If \code{std_lv = TRUE}, the (total) variance of a latent variable is one
+    if its (residual) variance is fixed to one in the model. If the factor
+    loadings are equal across groups, this is only the case in the first
+    group; in the other groups, the variances of the latent variables are
+    free, and their metric is determined by the factor loadings.
+
     Not (yet) available in combination with \code{conditional_x = TRUE}:
-    multiple groups (for the local standard errors and the corrected test
-    statistic), multilevel models, latent interactions, and the Yuan-Chan
+    latent interactions, and the Yuan-Chan
     scaled global test statistic of \code{sam_method = "global"} (the
     standard, unscaled test is reported instead, with a warning).
 }

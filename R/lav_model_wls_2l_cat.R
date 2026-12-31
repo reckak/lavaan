@@ -63,27 +63,6 @@ lav_m07_model_nocat <- function(lavmodel = NULL) {
   lavmodel2
 }
 
-# the scaling factors of the between block (theta parameterization): those of
-# the same variables in the within block, because the statistics of both levels
-# are in the scale where the within variances are 1 (see above). Without this,
-# the implied between moments would be scaled to variances of 1
-lav_m07_set_delta <- function(lavmodel = NULL, glist = NULL) {
-  if (!lavmodel@multilevel || !lavmodel@categorical ||
-      lavmodel@parameterization != "theta") {
-    return(glist)
-  }
-  delta_mm <- which(names(glist) == "delta")
-  for (g in seq_len(lavmodel@nblocks %/% 2L)) {
-    mm_w <- delta_mm[(g - 1L) * 2L + 1L]
-    mm_b <- delta_mm[(g - 1L) * 2L + 2L]
-    w2b <- match(lavmodel@dimNames[[mm_b]][[1L]],
-                 lavmodel@dimNames[[mm_w]][[1L]])
-    both <- which(!is.na(w2b))
-    glist[[mm_b]][both, 1L] <- glist[[mm_w]][w2b[both], 1L]
-  }
-  glist
-}
-
 # raw thresholds per block: the tau parameters themselves, without any
 # scaling (lav_model_th applies the delta/theta standardization);
 # entries for numeric variables (th.idx == 0) are set to zero
@@ -163,6 +142,38 @@ lav_m07_block_info <- function(lavmodel = NULL, g = NULL,
     b1 = b1, b2 = b2, th_idx_1 = th_idx_1, ord_1 = ord_1,
     w2b = w2b, between_flag = between_flag
   )
+}
+
+# the scaling factors ('delta') of the between level are those of the within
+# level (for the same variable); as a result, the model-implied moments of both
+# levels are in the metric of the unrestricted (h1) statistics
+lav_m07_set_delta <- function(lavmodel = NULL, glist = NULL) {
+  mm_idx <- lav_model_group_mm_indices(lavmodel@nmat)
+  nm <- names(lavmodel@GLIST)
+  for (g in seq_len(lavmodel@nblocks %/% 2L)) {
+    b1 <- (g - 1L) * 2L + 1L
+    b2 <- (g - 1L) * 2L + 2L
+    d1 <- mm_idx[[b1]][nm[mm_idx[[b1]]] == "delta"]
+    d2 <- mm_idx[[b2]][nm[mm_idx[[b2]]] == "delta"]
+    if (length(d1) == 0L || length(d2) == 0L) next
+    delta_w <- glist[[d1]][, 1L]
+    if (length(delta_w) == NROW(glist[[d2]])) {
+      w2b <- seq_along(delta_w)
+    } else {
+      w2b <- integer(0L)
+    }
+    t1 <- mm_idx[[b1]][nm[mm_idx[[b1]]] == "theta"]
+    t2 <- mm_idx[[b2]][nm[mm_idx[[b2]]] == "theta"]
+    ov1 <- lavmodel@dimNames[[t1]][[1]]
+    ov2 <- lavmodel@dimNames[[t2]][[1]]
+    if (!is.null(ov1) && !is.null(ov2)) {
+      w2b <- match(ov2, ov1)
+    }
+    # (between-only variables keep their own scaling factor)
+    b_idx <- which(!is.na(w2b))
+    glist[[d2]][b_idx, 1L] <- delta_w[w2b[b_idx]]
+  }
+  glist
 }
 
 # model-implied (standardized) statistic vector; one vector per GROUP

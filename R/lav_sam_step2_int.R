@@ -19,6 +19,10 @@
 # zero if the measurement model identifies the latent mean (eg an indicator with
 # a fixed intercept), and equal in all the groups if the intercepts of the
 # indicators are equal.
+#
+# An ordered outcome (an ordered variable in the structural part that is not an
+# indicator) is treated in the same way: the origin of its latent response is
+# arbitrary, and it is its own (and only) indicator.
 
 # for every block: the (effective) factor loadings of the latent variables of
 # the structural part (lambda), and the regression coefficients of the
@@ -86,7 +90,8 @@ lav_sam_int_equations <- function(fit = NULL, mm = NULL, lv_names = NULL,
       nm <- s_name[s_idx[s_block[s_idx] == b]]
       load <- mm[[b]]$lambda[, nm, drop = FALSE]
       # (not the observed variables of the structural part)
-      setdiff(rownames(load)[rowSums(load != 0) > 0], colnames(mm[[b]]$lambda))
+      setdiff(rownames(load)[rowSums(load != 0) > 0],
+              setdiff(colnames(mm[[b]]$lambda), nm))
     })))
     for (ov in ov_names) {
       load <- numeric(length(s_name))
@@ -99,6 +104,9 @@ lav_sam_int_equations <- function(fit = NULL, mm = NULL, lv_names = NULL,
       ov_idx <- which(pt_1$lhs == ov & pt_block %in% blocks &
                       pt_1$free > 0L)
       nu_idx <- ov_idx[pt_1$op[ov_idx] == "~1"]
+      if (ov %in% s_name) { # an ordered outcome
+        nu_idx <- integer(0L)
+      }
       # (the thresholds of the within level are fixed to zero)
       th_idx <- which(pt_1$lhs == ov & pt_block == max(blocks) &
                       pt_1$op == "|")
@@ -159,6 +167,10 @@ lav_sam_int_class <- function(fit = NULL, step1 = NULL) {
     setdiff(lavpta$vnames$lv.regular[[b]],
             c(lavpta$vnames$lv.ind[[b]], lavpta$vnames$lv.composite[[b]],
               lavpta$vnames$lv.interaction[[b]]))
+  })
+  y_names <- lav_sam_outcome_names(fit)
+  lv_names <- lapply(seq_along(lv_names), function(b) {
+    c(lv_names[[b]], intersect(y_names, lavpta$vnames$ov[[b]]))
   })
   out <- lapply(lv_names, function(nm) {
     structure(integer(length(nm)), names = nm)
@@ -237,7 +249,16 @@ lav_sam_int_restricted <- function(pt_1 = NULL, class = NULL) {
 # the latent variables (per block) with another origin in the full model than
 # in step 1: their mean is a function of other variables, or it is restricted to
 # a value that is not the one of step 1
+#
+# The estimated mean that defines the origin of step 1 is not always equal to
+# its fixed value: if the intercepts (or thresholds) are equal in several
+# groups, this only holds for ML and complete data. All the means are adapted
+# then (not for PML: the influence of step 1 on the intercepts is not available,
+# so there would be no standard errors)
 lav_sam_int_shifted <- function(fit = NULL, step1 = NULL, class = NULL) {
+  if (!is.null(step1$int.shifted)) { # see lav_sam_step2()
+    return(step1$int.shifted)
+  }
   pt_1 <- step1$PT
   out <- lav_sam_lv_mean_implied(fit = fit, pt_1 = pt_1,
                                  mm_fit = step1$MM.FIT)
@@ -247,6 +268,39 @@ lav_sam_int_shifted <- function(fit = NULL, step1 = NULL, class = NULL) {
                   integer(1L))
   for (b in seq_along(out)) {
     out[[b]] <- union(out[[b]], names(class[[b]])[class[[b]] %in% value])
+  }
+
+  # the estimated means (if conditional.x = TRUE, EETA contains the intercepts;
+  # the origin of categorical data is the mean for x = 0)
+  eeta <- step1$EETA
+  slopes <- attr(step1$VETA, "res.slopes")
+  mean_x <- attr(step1$VETA, "mean.x")
+  condx_flag <- any(vapply(step1$MM.FIT, function(x) x@Model@conditional.x,
+                           logical(1L)))
+  if (!is.null(slopes) && !is.null(mean_x) && !condx_flag) {
+    eeta <- lapply(seq_along(eeta), function(b) {
+      eeta[[b]] + slopes[[b]] %*% mean_x[[b]]
+    })
+  }
+  n_class <- tabulate(unlist(class), nbins = max(0L, unlist(class)))
+  ref_flag <- vapply(lav_sam_int_ref(pt_1 = pt_1, class = class), function(i) {
+    b <- pt_block[i]
+    # (not equal in several groups: nothing to adapt, all the estimates of
+    #  step 1 remain the same)
+    if (!is.na(i) && n_class[class[[b]][[pt_1$lhs[i]]]] < 2L) {
+      return(FALSE)
+    }
+    j <- if (is.na(i)) NA else match(pt_1$lhs[i], step1$LV.NAMES[[b]])
+    if (is.na(j) || is.null(eeta) || pt_1$lhs[i] %in% out[[b]]) {
+      return(FALSE)
+    }
+    isTRUE(abs(eeta[[b]][j] - pt_1$ustart[i]) >
+             1e-06 * sqrt(abs(step1$VETA[[b]][j, j])))
+  }, logical(1L))
+  if (any(ref_flag) && !identical(fit@Options$estimator.orig, "PML")) {
+    out <- lapply(seq_along(out), function(b) {
+      union(out[[b]], names(class[[b]])[class[[b]] > 0L])
+    })
   }
   out
 }
@@ -548,6 +602,7 @@ lav_sam_int_setup <- function(fit = NULL, step1 = NULL, pt_1 = NULL,
     return(NULL)
   }
   class <- lav_sam_int_class(fit = fit, step1 = step1)
+
   lv_mean <- lav_sam_int_shifted(fit = fit, step1 = step1, class = class)
   if (length(unlist(lv_mean)) == 0L) {
     return(NULL)

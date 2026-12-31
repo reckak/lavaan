@@ -171,8 +171,16 @@ local_check <- function(model, data = Data, se = "twostep", ...,
 }
 local_check(simple, miss, "twostep.robust", missing = "ml")
 local_check(simple, miss, "twostep.huber.white", missing = "ml")
-# (the default standard errors of sam() for this setting)
-local_check(model, se = "default", group = "grp", conditional.x = TRUE)
+# the default standard errors of sam() for this setting are robust; without
+# constraints across the groups, they are those of a separate model per group
+local_check(model, se = "default", group = "grp", conditional.x = TRUE,
+            estimator = "MLR")
+fit <- quiet_sam(model, Data, group = "grp", conditional.x = TRUE)
+by_group <- lapply(split(Data, Data$grp), function(d) {
+  quiet_sam(model, d, conditional.x = TRUE)
+})
+near(slopes(fit), unlist(lapply(by_group, slopes)), 1e-05)
+near(slopes(fit, "se"), unlist(lapply(by_group, slopes, "se")), 1e-05)
 local_check(simple, group = "grp", group.equal = c("loadings", "intercepts"))
 local_check(simple, sampling.weights = "w", estimator = "MLR")
 local_check(simple, cluster = "id", estimator = "MLR")
@@ -520,3 +528,74 @@ near(coef(fit), coef(other), 1e-06)
 near(slopes(fit, "se"), slopes(other, "se"), 1e-06)
 near(slopes(fit), slopes(sem(two, Two, cluster = "cluster",
                              conditional.x = TRUE)), 0.05)
+
+## ordered outcomes in the structural part ----------------------------------
+
+# the thresholds are those of the full model, also if the covariates have a
+# mean that is not zero, and if they are equal in the groups. The structural
+# part is almost saturated, so all the estimates are close to those of sem()
+set.seed(5)
+Ord <- Data[rep(seq_len(n), 2), ]
+Ord$z <- Ord$z - 2 + rnorm(2 * n)
+Ord$o <- cut(0.4 * Ord$z + 0.6 * rep(f, 2) + rnorm(2 * n),
+             c(-Inf, 0.5, 2, Inf), labels = FALSE)
+simple_o <- "f =~ x1 + x2 + x3 \n f ~ z \n o ~ f + z"
+struc_par <- function(fit, what) {
+  pt <- parTable(fit)
+  pt <- pt[pt$free > 0 & (pt$op %in% c("~", "|", "~*~") |
+                            pt$lhs == "f" & pt$op == "~1"), ]
+  structure(pt[[what]], names = pt$op)
+}
+near_sem <- function(..., model = simple_o, method = "local", tol = 0.05,
+                     se_tol = 0.12) {
+  fit <- quiet_sam(model, Ord, ordered = "o", sam.method = method, ...)
+  other <- suppressWarnings(sem(model, Ord, ordered = "o", ...))
+  near(struc_par(fit, "est"), struc_par(other, "est"), tol)
+  # (thresholds that are not a function of the structural part have no standard
+  # errors)
+  se <- struc_par(fit, "se")
+  ok <- se > 0
+  stopifnot(ok[names(se) != "|"])
+  near(se[ok] / struc_par(other, "se")[ok], rep(1, sum(ok)), se_tol)
+  invisible(fit)
+}
+eq_all <- c("loadings", "intercepts", "thresholds")
+for (method in c("local", "global")) {
+  for (cond in c(TRUE, FALSE)) {
+    near_sem(method = method, conditional.x = cond)
+    near_sem(method = method, conditional.x = cond, group = "grp")
+    # equal thresholds: a function of the structural part
+    fit <- near_sem(method = method, conditional.x = cond, group = "grp",
+                    group.equal = eq_all, tol = 0.2, se_tol = 0.35)
+    pt <- parTable(fit)
+    stopifnot(pt$se[pt$op == "|"] > 0,
+              pt$est[pt$lhs %in% c("f", "o") & pt$op == "~1" &
+                       pt$free == 0L] == 0)
+  }
+}
+
+## equal intercepts in the groups, not ML with complete data -----------------
+
+# the free means of the factors are the differences between the groups. The
+# expected values are the means of the Bartlett scores, for the sample means
+means_of <- function(..., data = Data) {
+  fit <- quiet_sam(paste(factors, "g ~ f"), data, group = "grp",
+                   group.equal = eq_int, ...)
+  # (missing values: the means of the saturated model for all the items)
+  stat <- lavInspect(fit, "sampstat")
+  diff_means <- vapply(strsplit(factors, "\n")[[1]][1:2], function(m) {
+    mm <- cfa(m, data, group = "grp", group.equal = eq_int, ...)
+    est <- lavInspect(mm, "est")
+    diff(vapply(1:2, function(g) {
+      w <- drop(est[[g]]$lambda) / diag(est[[g]]$theta)
+      sum(w * (stat[[g]]$mean[names(w)] - drop(est[[g]]$nu))) /
+        sum(w * est[[g]]$lambda)
+    }, numeric(1)))
+  }, numeric(1))
+  means <- lavInspect(fit, "mean.lv")
+  near(means[[1]], c(0, 0), 1e-10)
+  near(means[[2]], diff_means, 1e-03)
+}
+means_of()
+for (estimator in c("GLS", "ULS", "WLS")) means_of(estimator = estimator)
+means_of(data = miss, missing = "ml")

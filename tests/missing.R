@@ -589,3 +589,15 @@ shows(cfa(model, Complete[c(1:12, 141:150), ], group = "g",
 shows(lavParseModelString("f =~ y1 + if*y2", parser = "old"), "\"if\"")
 shows(lavParseModelString("f =~ y1 - y2", parser = "old"), "y1 - y2")
 shows(lavParseModelString("y1 \n f =~ y2", parser = "old"), "line: y1.")
+
+## the first-order information with two-stage estimation ---------------------
+
+# close to the one of missing = "ml", with almost the same estimates
+info_first <- function(missing) {
+  Miss <- HolzingerSwineford1939[paste0("x", 1:4)]
+  Miss$x1[1:40] <- NA
+  Miss$x3[31:80] <- NA
+  fit <- quiet(cfa("f =~ x1 + x2 + x3 + x4", Miss, missing = missing))
+  diag(lavInspect(fit, "information.first.order"))
+}
+near(info_first("two.stage") / info_first("ml"), rep(1, 12), 0.35)

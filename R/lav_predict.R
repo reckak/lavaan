@@ -248,10 +248,10 @@ lav_predict_internal <- function(lavmodel = NULL,
   # two-level models: the predicted values are based on the scores of both
   # levels, see lav_predict_yhat_2l()
   if (lavdata@nlevels > 1L && type %in% c("yhat", "resid", "fy")) {
-    if (mdist) {
+    if (mdist && level > 1L) {
       lav_msg_stop(gettextf(
         "for two-level models, %1$s is only available if %2$s.",
-        "mdist = TRUE", "type = \"lv\""))
+        "mdist = TRUE", "type = \"lv\" or level = 1"))
     }
     if (!is.null(eta)) {
       lav_msg_stop(gettextf(
@@ -821,7 +821,13 @@ lav_predict_internal <- function(lavmodel = NULL,
     }
 
     # mdist
-    if (mdist && !mdist_cat_flag) {
+    if (mdist && lavdata@nlevels > 1L) {
+      mdist_1 <- lav_predict_mdist_2l_ov(
+        lavmodel = lavmodel, lavdata = lavdata, lavsamplestats = lavsamplestats,
+        lavimplied = lavimplied, lavpta = lavpta, data_obs = data_obs,
+        exo = exo, type = type, method = method
+      )
+    } else if (mdist && !mdist_cat_flag) {
       lavmodel <- lav_predict_exo_dummies(lavmodel = lavmodel, lavpta = lavpta)
       mm_lambda <- lav_predict_yhat_slopes(
         lavmodel = lavmodel, lavsamplestats = lavsamplestats, exo = exo

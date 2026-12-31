@@ -462,7 +462,10 @@ same_pml <- function(model, ..., data = Data) {
                                                      data$k), ])))
   near(coef(weighted), coef(replicated), 1e-5)
   near(vcov(weighted), vcov(replicated), 1e-5)
-  near(weighted@test[[2]]$stat, replicated@test[[2]]$stat, 1e-3)
+  # (NA in some small samples, with a warning)
+  stat <- lapply(list(weighted, replicated), function(fit) fit@test[[2]]$stat)
+  stopifnot(is.na(stat[[1]]) == is.na(stat[[2]]))
+  if (!is.na(stat[[1]])) near(stat[[1]], stat[[2]], 1e-3)
 }
 # all kinds of pairs, also with missing values, and the univariate part
 Mis <- Data
@@ -485,9 +488,59 @@ loglik_pairs <- function(x) {
 }
 near(lavScores(fit), jacobian(loglik_pairs, coef(fit)), 1e-5)
 
-# not available: covariates and numeric variables, if conditional.x = TRUE
-fails(sem("f =~ u1 + u2 + y4 \n f ~ z", Data, estimator = "PML",
-          ordered = c("u1", "u2")), "not available (yet) for models with")
+# covariates (conditional.x = TRUE): the casewise pairwise loglikelihood of two
+# ordered items and two numeric items
+same_pml("f =~ u1 + u2 + y4 + y5 \n f ~ z")
+loglik_mixed <- function(x, d = Mix) {
+  lambda <- c(1, x[1:3])
+  mean_z <- outer(d$z, lambda * x[4])
+  R <- x[5] * tcrossprod(lambda)
+  diag(R) <- c(1, 1, diag(R)[3:4] + x[6:7])
+  th <- rbind(c(-Inf, x[8:9], Inf), c(-Inf, x[10:11], Inf))
+  E <- cbind(d$y4 - x[12] - mean_z[, 3], d$y5 - x[13] - mean_z[, 4])
+  cuts <- lapply(1:2, function(i) {
+    cbind(th[i, d[[i]] + 1L], th[i, d[[i]] + 2L]) - mean_z[, i]
+  })
+  prob <- function(lo, up) pnorm(up) - pnorm(lo)
+  # two ordered items: integrate over the first one
+  both <- vapply(seq_len(nrow(d)), function(i) {
+    r <- R[1, 2]
+    integrate(function(v) {
+      dnorm(v) * prob((cuts[[2]][i, 1] - r * v) / sqrt(1 - r^2),
+                      (cuts[[2]][i, 2] - r * v) / sqrt(1 - r^2))
+    }, max(cuts[[1]][i, 1], -9), min(cuts[[1]][i, 2], 9),
+    rel.tol = 1e-10)$value
+  }, numeric(1))
+  out <- log(both)
+  for (i in 1:2) {
+    for (j in 1:2) {
+      s <- R[j + 2, j + 2]
+      b <- R[i, j + 2] / s
+      v <- sqrt(1 - b * R[i, j + 2])
+      out <- out + dnorm(E[, j], sd = sqrt(s), log = TRUE) +
+        log(prob((cuts[[i]][, 1] - b * E[, j]) / v,
+                 (cuts[[i]][, 2] - b * E[, j]) / v))
+    }
+  }
+  S <- R[3:4, 3:4]
+  out - log(2 * pi) - log(det(S)) / 2 - rowSums((E %*% solve(S)) * E) / 2
+}
+Mix <- Data[1:120, c("u1", "u2", "y4", "y5", "z")]
+fit <- sem("f =~ u1 + u2 + y4 + y5 \n f ~ z", Mix, estimator = "PML",
+           ordered = c("u1", "u2"), test = "none", baseline = FALSE,
+           optim.gradient = "analytic")
+order_x <- match(c("f=~u2", "f=~y4", "f=~y5", "f~z", "f~~f", "y4~~y4",
+                   "y5~~y5", "u1|t1", "u1|t2", "u2|t1", "u2|t2", "y4~1",
+                   "y5~1"), names(coef(fit)))
+x <- coef(fit)[order_x]
+scores <- jacobian(loglik_mixed, x)
+near(colSums(scores), rep(0, 13), 0.02)
+near(lavScores(fit)[, order_x], scores, 1e-4)
+hess <- jacobian(function(x) {
+  colSums(jacobian(loglik_mixed, x))
+}, x, h = 1e-3)
+expected <- sqrt(diag(solve(hess) %*% crossprod(scores) %*% solve(hess)))
+near(sqrt(diag(vcov(fit)))[order_x] / expected, rep(1, 13), 0.01)
 
 ## estimator = "PML": the test statistic with covariates --------------------
 
@@ -500,6 +553,22 @@ fit <- pml(model)
 test <- unlist(fit@test[[2]][c("stat", "df")])
 # the origin and the unit of the covariate do not matter
 near(unlist(pml(model, 2, 3)@test[[2]][c("stat", "df")]), test, 0.01)
+# also with numeric items, and if the thresholds are restricted
+set.seed(4)
+One <- data.frame(z = rnorm(400))
+fac <- 0.5 * One$z + rnorm(400)
+for (v in c("y4", "y5", "u1", "u2")) One[[v]] <- fac + rnorm(400)
+for (v in c("u1", "u2")) One[[v]] <- findInterval(One[[v]], c(0, 1))
+mixed <- function(shift, scale = 1, extra = "", ...) {
+  d <- transform(One, z = shift + scale * z)
+  fit <- sem(paste("f =~ u1 + u2 + y4 + y5 \n f ~ z \n", extra), d,
+             estimator = "PML", ordered = c("u1", "u2"), baseline = FALSE, ...)
+  unlist(fit@test[[2]][c("stat", "df")])
+}
+near(mixed(2, 3), mixed(0), 0.01)
+# (the thresholds are part of the test: another adjustment)
+equal <- "u1 | a*t1 + b*t2 \n u2 | a*t1 + b*t2 \n u1 ~ 0*z \n u2 ~ 0*z"
+near(mixed(0, 1, equal, ceq.simple = TRUE), mixed(0, 1, equal), 0.01)
 # the mean of the unadjusted statistic, df / scaling factor, is the trace of
 # U Gamma: the saturated model, evaluated at the moments of the model; the
 # parameters x are the loadings, the slope, the variance, and the thresholds

@@ -1386,7 +1386,7 @@ lav_pt_vnames <- function(partable, type = NULL, ...,
     if (!is.null(ov_names_da)) {
       return_value <- lapply(return_value, function(x) {
         for (b in seq_along(x)) {
-          ov_names_data <- if (is.list(ov_names_da)) {
+          order_b <- if (is.list(ov_names_da)) {
             ov_names_da[[b]]
           } else {
             ov_names_da
@@ -1397,7 +1397,7 @@ lav_pt_vnames <- function(partable, type = NULL, ...,
           # "ov" ordering under ov_order = "data" (order() is stable, so
           # t1, t2, ... keep their relative order within a variable).
           base_name <- sub("\\|.*$", "", x[[b]])
-          m <- match(base_name, ov_names_data)
+          m <- match(base_name, order_b)
           target_idx <- which(!is.na(m))
           if (length(target_idx) > 1L) {
             x[[b]][target_idx] <- x[[b]][target_idx][order(m[target_idx])]
