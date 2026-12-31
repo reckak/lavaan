@@ -106,6 +106,7 @@ explicitly asks.
 | [U56](#u56-two-levels-with-ordered-items-implied-between-moments) | two levels with ordered items: implied between moments | N147 | U40 | ready to be prepared |
 | [U57](#u57-manlavoptionsrd-non_pd_action) | man/lavOptions.Rd: non_pd_action | N149 | none | ready to be prepared |
 | [U70](#u70-parallel--snow-the-version-of-lavaan-in-the-processes) | parallel = "snow": the version of lavaan in the processes | L12 | none | ready to be prepared |
+| [U71](#u71-two-levels-a-covariate-that-is-dependent-at-the-other-level) | two levels: a covariate that is dependent at the other level | N181 | none | ready to be prepared |
 
 The findings N109, N110, N112, N119, N129, N131, N133 to N139, N146 and N151 to
 N166 are still open in the fork and have no unit yet.
@@ -1467,6 +1468,31 @@ Draft:
 > version. For optim_method = "newton" the right library is used already; now
 > it is used for the other methods too.
 
+### U71 two levels: a covariate that is dependent at the other level
+
+With `fixed.x = TRUE`, the within variance of a covariate `x` (`fw ~ x` at level
+1, `x ~ w` at level 2) is fixed at its value in the saturated model. But the
+between part of `x` is modelled, so this is not the maximum of the likelihood.
+
+- **Findings:** N181
+- **Example:** `dev/repro/N181.R`
+- **Commits:** 1. a covariate that is a dependent variable at the other level is
+  not fixed
+- **Files:** R/lav_partable.R
+- **Size:** about 20 lines
+- **Needs:** none
+- **Source in the fork:** the merge of the official version 0bfaa717
+- **State:** ready to be prepared
+
+Draft:
+
+> In a two-level model, a covariate at the within level can be a dependent
+> variable at the between level. Its within variance was fixed at the estimate
+> in the saturated model, but this estimate depends on the model for the
+> between level. The estimates and standard errors of this variable were
+> slightly different from those with fixed.x = FALSE. The variance is now
+> a free parameter in these models.
+
 ## Fixed in both versions
 
 These need no pull request. "Taken over" means that the fork has the official
@@ -1483,6 +1509,7 @@ code.
 | L33 | 4cc598cb | taken over |
 | L34 | a5f00cf7 | taken over |
 | L35 | aa33c6f2, d7ca9dbf | taken over |
+| N180 | f5de17f1, 710b9f06, 19a5da5b, a88e605c, 904753d6, f1c88f6b | taken over |
 | E1 | 8e9b0fbb, a6e7bf59 | different code, the fork combines both. Same results: observed information and standard errors with 12 and 45 items, an empty row and a row with one value (relative differences below 1e-8) |
 | E2 | f642bc9c | taken over, the files are the same |
 | E3 | a6e7bf59 | taken over, `R/lav_model_hessian.R` is the same |
