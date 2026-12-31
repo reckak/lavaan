@@ -1432,6 +1432,16 @@ rule_cases <- function() {
       estimator = "GLS")
   add("units.two", TRUE, "rule_units", two[["two_x"]], "two",
       list(y1 = 10, y3 = 0.2, z = 5, w = 0.5), cluster = "id")
+  hundred <- as.list(c(y1 = 100, y2 = 100, y3 = 100, y4 = 100, z = 100,
+                       w = 100))
+  add("units.two.large", FALSE, "rule_units", two[["two_x"]], "two",
+      hundred, cluster = "id")
+  add("units.two.small_x", TRUE, "rule_units", two[["two_x"]], "two",
+      list(z = 0.01, w = 0.01), cluster = "id")
+  add("units.mixed", FALSE, "rule_units",
+      "f1 =~ u1 + u2 + u3\nf2 =~ y4 + y5 + y6", "one",
+      list(y4 = 1000, y5 = 1000, y6 = 1000),
+      ordered = c("u1", "u2", "u3"))
   # the Wishart likelihood
   add("wishart.ML", FALSE, "rule_wishart", one[["mimic"]], "one")
   add("wishart.MLM", FALSE, "rule_wishart", one[["mimic"]], "one",

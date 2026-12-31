@@ -13,17 +13,17 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 
 | Type | Open | Fixed | Fixed in the fork only |
 |---|---|---|---|
-| wrong result | 6 | 90 | 58 |
-| wrong inference | 11 | 35 | 26 |
+| wrong result | 4 | 95 | 63 |
+| wrong inference | 12 | 35 | 26 |
 | crash | 2 | 42 | 25 |
 | unclear message | 1 | 17 | 10 |
 | inaccuracy | 4 | 8 | 6 |
 | slow | 1 | 11 | 4 |
-| **Total** | 25 | 203 | 129 |
+| **Total** | 24 | 208 | 134 |
 
 | Official version | Findings |
 |---|---|
-| present | 154 |
+| present | 158 |
 | absent | 8 |
 | fixed | 66 |
 | unverified | 0 |
@@ -37,10 +37,8 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 |---|---|---|---|---|---|
 | N112 | wrong result | lavPredict: ordered data | BFGS and nlminb, ordered items with residual covariances: the objective function is still flat for extremely improbable answers | a score of exactly 0 with the prior standard error, without a warning; for example 0 instead of 2.11 | present |
 | N151 | wrong result | lavPredict: ordered data | GHK probabilities can be inaccurate enough for the order of the items to change the factor scores and standard errors | EBM score 0.535 instead of 0.351, standard error 0.185 instead of 0.260 | present |
-| N172 | wrong result | two levels | two levels: wrong estimates if all the variables have large units | chi-square 838.1 instead of 3.7, with converged = TRUE | present |
-| N173 | wrong result | other | WLSMV with ordered and continuous indicators: wrong estimates if the continuous variables have large units | chi-square 335 instead of 8.4, with converged = TRUE | present |
-| N174 | wrong result | other | ULS: wrong estimates if all the variables have small units | a standardized loading of 0.24 instead of 0.82, with converged = TRUE | present |
 | N192 | wrong result | sam | local sam() with estimator = "PML" and equal thresholds in the groups: the means of the factors are slightly wrong | about 0.005 for the mean of a factor in the second group | present |
+| N194 | wrong result | other | an inequality constraint for one parameter is lost if the variables are rescaled internally | a loading of 0.559 with the constraint a > 1, with converged = TRUE and the degrees of freedom of the model with the constraint | present |
 | N119 | wrong inference | PML | PML: the mean and the variance of the test statistic are only approximated | a model with one degree of freedom has 1.14 or 1.96 adjusted degrees of freedom; the variance can be negative (NA) if the model does not fit | present |
 | N129 | wrong inference | weights and clusters | sampling.weights.type = "frequency" is ignored by the robust standard errors and tests of ML | standard errors of 0.08 more or less than those of the replicated rows, without a message | present |
 | N158 | wrong inference | weights and clusters | sampling weights and clusters, complete data: the expected information is the default | a standard error of 0.138; with the observed information it is 0.323. The manual says that the default is "observed" with sampling weights | present |
@@ -52,6 +50,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N186 | wrong inference | sam | local sam() with constraints across the groups: the test slot has another scaled test than fitMeasures() | lavInspect(fit, "test") gives 1.26, fitMeasures() the corrected value 2.00 | present |
 | N187 | wrong inference | sam | local sam(): one degree of freedom too many with a free mean of a factor in the syntax | df 1 instead of 0; the estimates of the slopes do not change | present |
 | N188 | wrong inference | other | lavTestLRT(method = "satorra.bentler.2010") depends on the order of the factors in the larger model | -2.18 instead of 27.21 (MLR), 27.02 instead of 27.51 (MLM), without a message with MLM | present |
+| N197 | wrong inference | two levels | two levels, small units: standard errors NA or wrong | a standard error of 0.0137 instead of 0.0350, with warnings about the Hessian | present |
 | N131 | crash | lavPredict: ordered data | lavPredict() stops if a covariate is missing for a single case | no scores at all: "initial value in 'vmmin' is not finite" | present |
 | N178 | crash | other | lavResiduals() stops for a model with se = "bootstrap" | "h1 ACOV not available for se = bootstrap" | present |
 | N179 | unclear message | weights and clusters | continuous data with cluster= and GLS, WLS, ULS or DLS stops with an obscure message | "invalid value(s) in test= argument", or "information = first.order not available", although the user set neither of them | present |
@@ -297,13 +296,14 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N166 | lavTestLRT() stops if the models are given as long expressions or with do.call() | crash | PR [64](https://github.com/reckak/lavaan/pull/64) | present | U60 |
 | N168 | random numbers in the arguments: cfa(model, d[sample(n), ]) uses the same sample in every call | wrong result | PR [61](https://github.com/reckak/lavaan/pull/61) | present | U74 |
 | N171 | lavTestLRT(method = "satorra.bentler.2010") with MLR: the test depends on how the models are written, also with the same parameters | wrong inference | **open** | present |  |
-| N173 | WLSMV with ordered and continuous indicators: wrong estimates if the continuous variables have large units | wrong result | **open** | present |  |
-| N174 | ULS: wrong estimates if all the variables have small units | wrong result | **open** | present |  |
+| N173 | WLSMV with ordered and continuous indicators: wrong estimates if the continuous variables have large units | wrong result | PR [71](https://github.com/reckak/lavaan/pull/71) | present | U81 |
+| N174 | ULS: wrong estimates if all the variables have small units | wrong result | PR [71](https://github.com/reckak/lavaan/pull/71) | present | U81 |
 | N176 | lavTestLRT(method = "satorra.bentler.2010") with a saturated larger model is not scaled | wrong inference | **open** | present |  |
 | N178 | lavResiduals() stops for a model with se = "bootstrap" | crash | **open** | present |  |
 | E9 | full matrix products with a sparse Jacobian | slow | PR [8](https://github.com/reckak/lavaan/pull/8) | present | U29 |
 | E10 | DESCRIPTION is read from disk for every call; full products for the loadings | slow | PR [9](https://github.com/reckak/lavaan/pull/9) | present | U29 |
 | N188 | lavTestLRT(method = "satorra.bentler.2010") depends on the order of the factors in the larger model | wrong inference | **open** | present |  |
+| N194 | an inequality constraint for one parameter is lost if the variables are rescaled internally | wrong result | **open** | present |  |
 
 ### PML
 
@@ -360,10 +360,13 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N116 | start = <fit>, two levels: a parameter with the same name at both levels gets the default start value | inaccuracy | PR [39](https://github.com/reckak/lavaan/pull/39) | fixed | U31 |
 | N122 | lavTestLRT(method = "satorra.2000", A.method = "exact") stops for two levels | crash | PR [56](https://github.com/reckak/lavaan/pull/56) | present | U46 |
 | N161 | two levels and ordered items: the implied thresholds ignore the mean of a random covariate | wrong result | PR [67](https://github.com/reckak/lavaan/pull/67) | present | U69 |
-| N172 | two levels: wrong estimates if all the variables have large units | wrong result | **open** | present |  |
+| N172 | two levels: wrong estimates if all the variables have large units | wrong result | PR [71](https://github.com/reckak/lavaan/pull/71) | present | U81 |
 | N175 | two levels, estimator = "WLS": no standard errors if the variables have different units | wrong inference | **open** | present |  |
 | N181 | two levels: a covariate at the within level that is a dependent variable at the between level is fixed at a wrong within variance | inaccuracy | PR [62](https://github.com/reckak/lavaan/pull/62) | present | U71 |
 | N183 | two levels, conditional.x = TRUE and baseline.type = "nested": the baseline model can not be estimated | crash | PR [70](https://github.com/reckak/lavaan/pull/70) | fixed |  |
+| N195 | two levels: a covariate with a variance below 0.001 has the variance 0.001 in the model | wrong result | PR [71](https://github.com/reckak/lavaan/pull/71) | present | U79 |
+| N196 | two levels, small units: the saturated model has variances of at least 1e-5 | wrong result | PR [71](https://github.com/reckak/lavaan/pull/71) | present | U80 |
+| N197 | two levels, small units: standard errors NA or wrong | wrong inference | **open** | present |  |
 
 ### two levels: conditional.x
 
@@ -464,6 +467,9 @@ The official version still has these problems. "Unit" is the planned pull reques
 | U76 | N190 |
 | U77 | N191 |
 | U78 | N193 |
+| U79 | N195 |
+| U80 | N196 |
+| U81 | N172, N173, N174 |
 
 ## Index of functions
 
@@ -475,7 +481,7 @@ The official version still has these problems. "Unit" is the planned pull reques
 | `lav_data_simulate_sl()` | L28 |
 | `lav_fit()` | L30, E2 |
 | `lav_fit_fiml_corrected()` | E2 |
-| `lav_h1_implied_logl()` | N88, N107 |
+| `lav_h1_implied_logl()` | N88, N107, N196 |
 | `lav_inspect_cov_all()` | N64, N83 |
 | `lav_inspect_data()` | N59 |
 | `lav_inspect_mi_patterns()` | N65 |
@@ -497,12 +503,13 @@ The official version still has these problems. "Unit" is the planned pull reques
 | `lav_model()` | N25 |
 | `lav_model_cov_both()` | N64, N83 |
 | `lav_model_est()` | N18, N28, N55, N103, N172, N173, N174, E4 |
+| `lav_model_est_parscale()` | N172 |
 | `lav_model_grad()` | L35, N135, E4 |
 | `lav_model_grad_mml()` | N10, N18 |
 | `lav_model_h1_acov()` | N139, N155, N178 |
 | `lav_model_h1_info_ed()` | N47 |
 | `lav_model_h1_info_firstorder()` | N47, N70, N129, N180 |
-| `lav_model_hessian()` | E3 |
+| `lav_model_hessian()` | E3, N197 |
 | `lav_model_implied()` | N147, N161 |
 | `lav_model_implied_cond2uncond()` | N52 |
 | `lav_model_implied_cond2uncond_jac()` | N47 |
@@ -510,7 +517,7 @@ The official version still has these problems. "Unit" is the planned pull reques
 | `lav_model_info_firstorder()` | N68 |
 | `lav_model_lik_mml()` | N10, N18, N53, N54 |
 | `lav_model_loglik()` | N27 |
-| `lav_model_objective()` | L31, E4 |
+| `lav_model_objective()` | L31, N174, E4 |
 | `lav_model_objective_mml()` | N54 |
 | `lav_model_pt()` | N25, N46, N48, N57, N62, N181 |
 | `lav_model_test()` | L29, N105 |
@@ -518,8 +525,9 @@ The official version still has these problems. "Unit" is the planned pull reques
 | `lav_model_yhat()` | L8, N1, N19 |
 | `lav_msg()` | N67 |
 | `lav_mvn_cl_em_h0()` | N89 |
-| `lav_mvn_cl_em_sat()` | N88 |
+| `lav_mvn_cl_em_sat()` | N88, N196 |
 | `lav_mvn_cl_loglik_samp_2l()` | N109 |
+| `lav_mvn_cl_mi_em_engine()` | N196 |
 | `lav_mvn_h1_info_firstorder_gamma()` | N193 |
 | `lav_mvn_mi_h1_est_moments()` | E5 |
 | `lav_mvn_mi_h1_est_moments_chol()` | N106, N140 |
@@ -568,6 +576,7 @@ The official version still has these problems. "Unit" is the planned pull reques
 | `lav_rescale_estimate()` | N101 |
 | `lav_rescale_mono()` | N45 |
 | `lav_rescale_prep()` | N45 |
+| `lav_rescale_pt()` | N194 |
 | `lav_residuals_acov()` | N148, N165 |
 | `lav_residuals_casewise()` | N33 |
 | `lav_residuals_rescale()` | N138 |
@@ -597,13 +606,13 @@ The official version still has these problems. "Unit" is the planned pull reques
 | `lav_samp_wishart_y()` | N180 |
 | `lav_sc()` | N142, N156 |
 | `lav_sc_wls()` | N137, N143 |
-| `lav_start()` | N25, N44, N46, N116, N188 |
+| `lav_start()` | N25, N44, N46, N116, N188, N195 |
 | `lav_step01_ovnames_group()` | N57, N61 |
 | `lav_step01_ovnames_grouporder()` | N182 |
 | `lav_step03_data()` | L32 |
 | `lav_step08_start()` | N44 |
 | `lav_step10_cache()` | N54, N118 |
-| `lav_step11_estoptim()` | N89, N101 |
+| `lav_step11_estoptim()` | N89, N101, N172, N173 |
 | `lav_test_browne()` | N52 |
 | `lav_test_diff_a()` | N122, N134 |
 | `lav_test_diff_h1_h0()` | N171, N188 |

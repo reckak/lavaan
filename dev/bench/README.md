@@ -23,8 +23,8 @@ official version moves.
 |---|---|---|---|
 | [cases.R](cases.R) | 224 fitted models: 23 one-level and 10 two-level models with 51 settings (estimators, missing values, weights, clusters, covariates, groups) | 99 | all outputs are the same in two versions |
 | [scores.R](scores.R) | 372 models with known parameters for `lavPredict()`: a grid of structures and types of items, awkward parameters, random models | 25 | the scores (EBM, ML, EAP) are the same; the EBM scores of eight cases are those of [reference.R](reference.R) |
-| [rules.R](rules.R) | 240 checks with an independent computation or a rule | 68 | the result is right |
-| `../repro/` | 216 examples of known bugs | 0 | the bug does not show |
+| [rules.R](rules.R) | 243 checks with an independent computation or a rule | 69 | the result is right |
+| `../repro/` | 220 examples of known bugs | 0 | the bug does not show |
 
 [data.R](data.R) simulates the data, and [outputs.R](outputs.R) collects the
 results of a model: estimates, standard errors, tests, fit measures, implied and
@@ -97,10 +97,12 @@ standard errors, predictions, reliabilities, distances, warnings and errors.
 
 ## State (2026-12-31)
 
-`original` (7c16d80c) against the fork after pull request 70: 2750 outputs of
+`original` (7c16d80c) against the fork after pull request 71: 2750 outputs of
 581 cases are different, and `known.csv` explains all of them. `original`
-breaks 437 rules (the fork: 27, of which 25 are the examples of the bugs that
+breaks 450 rules (the fork: 26, of which 24 are the examples of the bugs that
 are still open). Without the examples, the fork breaks two: N109 and N110.
+Eleven rules of `sam.means` and `sam.zero` are still broken in `original`,
+although the examples of N126, N127 and N132 do not show there any more.
 After a merge of the official version, remove the rows of `known.csv` for bugs
 that are fixed there: they could hide other differences.
 
@@ -108,7 +110,7 @@ All bugs that were fixed in the fork are detected in `original` by their
 examples. These are detected only by their example, so a similar bug in another
 model would not be noticed by the other cases: L6, L21, L22, N6, N8, N9, N11,
 N15, N21, N26, N33, N35, N40 to N43, N48, N51, N55, N67, N69, N101 to N103,
-N136, N156, N166, N170, N189.
+N136, N156, N166, N170, N174, N189, N196.
 The series can not detect slow code (E4, E5, E9, E10) by a rule; look
 at the times in the comparison.
 
@@ -117,5 +119,5 @@ of the quick set are broken, and the comparison lists the standard errors of
 several models.
 
 **Not covered:** `efa()`, `sam()` with latent interactions, composites or higher-order
-factors, bootstrap tests, random slopes, nonlinear constraints, plots and printed output, and two-level categorical models
+factors, bootstrap tests, random slopes, nonlinear constraints (only in tests/units.R), plots and printed output, and two-level categorical models
 with several groups. `R CMD check` and the examples cover a part of this.
