@@ -244,9 +244,9 @@ lav_sam_step2 <- function(step1 = NULL, fit = NULL,
       pts$level <- NULL
       pts$group <- NULL
       pts$group <- pts$block
-      # the 'groups' of the structural part are the levels
+      # the 'groups' of the structural part are the levels (of all groups)
       lavoptions_pa$group.label <- NULL
-      nobs_1 <- fit@Data@Lp[[1]]$nclusters
+      nobs_1 <- unlist(lapply(fit@Data@Lp, function(x) x$nclusters))
     } else {
       # (with sampling weights: the sum of the weights; the sample sizes of
       #  a fit without raw data are integers, see lav_sam_gamma_eta_nobs())
@@ -475,7 +475,12 @@ lav_sam_step2 <- function(step1 = NULL, fit = NULL,
     exclude_nonpar = FALSE
   )
   # fill in
-  pt_1$est[pt_idx] <- fit_pa@ParTable$est[pts_idx]
+  mean_trans <- lav_sam_step2_mean_trans(fit_pa = fit_pa, step1 = step1)
+  pts_est <- fit_pa@ParTable$est
+  for (tr in mean_trans) {
+    pts_est[tr$row] <- pts_est[tr$row] + sum(pts_est[tr$reg_idx] * tr$mean_x)
+  }
+  pt_1$est[pt_idx] <- pts_est[pts_idx]
 
   # create step2.free.idx
   p2_idx <- seq_along(pt_1$lhs) %in% pt_idx & pt_1$free > 0 # no def!
@@ -500,7 +505,8 @@ lav_sam_step2 <- function(step1 = NULL, fit = NULL,
   int_setup <- NULL
   if (sam_method %in% c("local", "fsr", "cfsr")) {
     int_setup <- lav_sam_int_setup(
-      fit = fit, step1 = step1, pt_1 = pt_1, fit_pa = fit_pa
+      fit = fit, step1 = step1, pt_1 = pt_1, fit_pa = fit_pa,
+      pts_est = pts_est
     )
   }
   pt_step1 <- pt_1
@@ -508,15 +514,135 @@ lav_sam_step2 <- function(step1 = NULL, fit = NULL,
     pt_1$est <- int_setup$new
   }
 
+  # the defined parameters may depend on the estimates of both steps
+  pt_1 <- lav_sam_step2_def(pt_1 = pt_1, fit = fit)
+  lav_sam_step2_check_con(pt_1 = pt_1, step2_idx = pt_idx)
+
   step2 <- list(
     FIT.PA = fit_pa, PT = pt_1, reg.idx = reg_idx,
     step2.free.idx = step2_free_idx, extra.id = extra_id,
     pt.idx = pt_idx, pts.idx = pts_idx,
     # the same as PT, but with the intercepts of step 1
-    PT.step1 = pt_step1, int = int_setup
+    PT.step1 = pt_step1, int = int_setup, mean.trans = mean_trans
   )
 
   step2
+}
+
+# the rows of the parameters that are used in the expressions in the rows idx
+# (:= and constraints), also by way of other defined parameters
+lav_sam_step2_used <- function(pt_1 = NULL, idx = integer(0L)) {
+  def_idx <- which(pt_1$op == ":=")
+  vars <- function(i) {
+    all.vars(parse(text = c(if (pt_1$op[i] != ":=") pt_1$lhs[i], pt_1$rhs[i])))
+  }
+  lapply(idx, function(i) {
+    names <- vars(i)
+    repeat {
+      new <- unlist(lapply(def_idx[pt_1$lhs[def_idx] %in% names], vars))
+      if (all(new %in% names)) {
+        break
+      }
+      names <- union(names, new)
+    }
+    which(nzchar(pt_1$plabel) &
+          (pt_1$label %in% names | pt_1$plabel %in% names))
+  })
+}
+
+# the values of the defined parameters, given the estimates of both steps; they
+# belong to step 2 if they depend on a parameter of the structural part
+lav_sam_step2_def <- function(pt_1 = NULL, fit = NULL) {
+  def_idx <- which(pt_1$op == ":=")
+  if (length(def_idx) == 0L) {
+    return(pt_1)
+  }
+  x <- pt_1$est[match(seq_len(max(pt_1$free)), pt_1$free)]
+  pt_1$est[def_idx] <- as.numeric(fit@Model@def.function(x))
+  used <- lav_sam_step2_used(pt_1 = pt_1, idx = def_idx)
+  struc_flag <- vapply(used, function(i) any(pt_1$step[i] == 2L), logical(1L))
+  pt_1$step[def_idx[struc_flag]] <- 2L
+  pt_1
+}
+
+# a constraint that involves parameters of both steps can not be imposed (for an
+# inequality constraint, this is not a problem if the estimates satisfy it);
+# (for the intercepts, see lav_sam_int_solve())
+#
+# step2_idx: the rows of the parameters that are estimated in step 2
+lav_sam_step2_check_con <- function(pt_1 = NULL, step2_idx = integer(0L)) {
+  par_flag <- pt_1$free > 0L & !pt_1$op %in% c("~1", "|")
+  both_steps <- function(idx) {
+    length(unique(idx[par_flag[idx]] %in% step2_idx)) > 1L
+  }
+
+  # the same label
+  shared <- unique(pt_1$free[par_flag & duplicated(pt_1$free)])
+  shared <- shared[vapply(shared, function(k) both_steps(which(pt_1$free == k)),
+                          logical(1L))]
+  bad <- pt_1$label[match(shared, pt_1$free)]
+
+  con_idx <- which(pt_1$op %in% c("==", "<", ">"))
+  used <- lav_sam_step2_used(pt_1 = pt_1, idx = con_idx)
+  con_idx <- con_idx[vapply(used, both_steps, logical(1L))]
+  par_idx <- which(nzchar(pt_1$plabel))
+  values <- as.list(pt_1$est[par_idx])
+  names(values) <- pt_1$plabel[par_idx]
+  lab_idx <- which(nzchar(pt_1$label) & (nzchar(pt_1$plabel) | pt_1$op == ":="))
+  values[pt_1$label[lab_idx]] <- pt_1$est[lab_idx]
+  for (i in con_idx) {
+    text <- paste(pt_1$lhs[i], pt_1$op[i], pt_1$rhs[i])
+    if (pt_1$op[i] == "==" || !isTRUE(eval(parse(text = text), values))) {
+      bad <- c(bad, text)
+    }
+  }
+  if (length(bad) > 0L) {
+    lav_msg_stop(gettextf(
+      "sam() estimates the measurement part and the structural part in two
+       separate steps; constraints (or equal labels) that involve parameters of
+       both parts are not available: %s.", lav_msg_view(bad, log_sep = "none")))
+  }
+  invisible(NULL)
+}
+
+# conditional.x = TRUE: a latent variable that does not depend on the covariates
+# has free regressions on the covariates in the structural part only (see
+# lav_pt_subset_sm()); its mean (the intercept of the full model) is the
+# intercept plus the regression coefficients times the means of the covariates
+#
+# returns a list with, for each of these intercepts, the row in the parameter
+# table of FIT.PA (row), the rows of the regressions (reg_idx), and the means
+lav_sam_step2_mean_trans <- function(fit_pa = NULL, step1 = NULL) {
+  mean_x <- attr(step1$VETA, "mean.x")
+  if (!fit_pa@Model@conditional.x || is.null(mean_x)) {
+    return(list())
+  }
+  pts <- fit_pa@ParTable
+  extra_idx <- which(pts$op == "~" & pts$user == 3L & pts$free > 0L)
+  out <- lapply(which(pts$op == "~1"), function(i) {
+    reg_idx <- extra_idx[pts$lhs[extra_idx] == pts$lhs[i] &
+                         pts$block[extra_idx] == pts$block[i]]
+    list(row = i, reg_idx = reg_idx,
+         mean_x = unname(mean_x[[pts$block[i]]][pts$rhs[reg_idx]]))
+  })
+  out[vapply(out, function(x) length(x$reg_idx) > 0L, logical(1L))]
+}
+
+# the same transformation, for a matrix with the free parameters of FIT.PA in
+# the rows (unconstrained numbering)
+lav_sam_step2_mean_trans_rows <- function(x, fit_pa = NULL,
+                                          mean_trans = list()) {
+  free <- fit_pa@ParTable$free
+  if (fit_pa@Model@ceq.simple.only) {
+    free[free > 0L] <- seq_len(sum(free > 0L))
+  }
+  for (tr in mean_trans) {
+    if (free[tr$row] > 0L) {
+      x[free[tr$row], ] <- x[free[tr$row], ] +
+        drop(tr$mean_x %*% x[free[tr$reg_idx], , drop = FALSE])
+    }
+  }
+  x
 }
 
 # global SAM: which intercepts (and thresholds) of the measurement part must

@@ -862,6 +862,82 @@ rule_sam_zero <- function(model, data, zero, ...) {
   sam_same(fits[[1]], fits[[2]], 1e-5)
 }
 
+# a factor that does not depend on the covariates: conditional.x = TRUE and
+# FALSE are the same structural model
+rule_sam_exogenous <- function(model, data, ...) {
+  fits <- lapply(c(TRUE, FALSE), function(condx) {
+    quiet_fit(model, bench_data(data), fun = "sam", conditional.x = condx, ...)
+  })
+  paths <- lapply(fits, sam_paths)
+  list(estimates = check(apart(paths[[1]], paths[[2]]), 1e-3),
+       `chi-square` = check(apart(chisq(fits[[1]]), chisq(fits[[2]])), 1e-2))
+}
+
+# equal latent means in the groups: the restriction of sem(), local as global
+rule_sam_equal_means <- function(model, data, ...) {
+  equal <- c("loadings", "intercepts", "means")
+  fit <- function(equal, ...) {
+    quiet_fit(model, bench_data(data), group = "g", group.equal = equal, ...)
+  }
+  a <- fit(equal, fun = "sam", ...)
+  b <- fit(equal, fun = "sam", sam.method = "global", ...)
+  df <- function(...) {
+    chisq(fit(equal, ...))[[2]] - chisq(fit(equal[-3], ...))[[2]]
+  }
+  list(estimates = check(apart(sam_paths(a), sam_paths(b)), 0.05),
+       `degrees of freedom` = check(df(fun = "sam", ...) - df(), 1e-6))
+}
+
+# a defined parameter with labels of both steps (a loading times a slope): the
+# product, and nearly the standard error of sem()
+rule_sam_defined <- function(model, data, name = "d", ...) {
+  a <- quiet_fit(model, bench_data(data), fun = "sam", ...)
+  b <- quiet_fit(model, bench_data(data), estimator = "MLR")
+  value <- function(fit, what) {
+    p <- parTable(fit)
+    p[[what]][p$op == ":=" & p$lhs == name]
+  }
+  x <- coef(a)
+  list(estimate = check(value(a, "est") - x[["a"]] * x[["s"]], 1e-6),
+       `ratio of the standard errors` =
+         check(log(value(a, "se") / value(b, "se")), 0.15))
+}
+
+# two levels: several groups = separate models
+rule_sam_two_groups <- function(model, data, ...) {
+  d <- bench_data(data)
+  label <- unique(d$g)
+  a <- quiet_fit(paste0("group: ", label, "\n", model, collapse = "\n"), d,
+                 fun = "sam", group = "g", cluster = "id", se = "twostep", ...)
+  b <- lapply(label, function(g) {
+    quiet_fit(model, d[d$g == g, ], fun = "sam", cluster = "id",
+              se = "twostep", ...)
+  })
+  both <- function(what) {
+    unname(sam_paths(a, what)) - unlist(lapply(b, sam_paths, what))
+  }
+  list(estimates = check(both("est"), 1e-3),
+       `standard errors` = check(both("se"), 5e-3))
+}
+
+# two levels, ordered items: the mean of a covariate does not matter
+rule_implied_origin <- function(model, data, variable, ...) {
+  d <- e <- bench_data(data)
+  e[[variable]] <- d[[variable]] + 3
+  fits <- lapply(list(d, e), function(data) {
+    quiet_fit(model, data, conditional.x = FALSE, fixed.x = FALSE, ...)
+  })
+  th <- function(fit, what) {
+    x <- lavInspect(fit, what)
+    x[[1]]$th + x[[2]]$th
+  }
+  paths <- lapply(fits, sam_paths)
+  list(estimates = check(apart(paths[[1]], paths[[2]]), 1e-3),
+       `chi-square` = check(apart(chisq(fits[[1]]), chisq(fits[[2]])), 1e-2),
+       thresholds = check(th(fits[[2]], "implied") - th(fits[[2]], "sampstat"),
+                          1e-2))
+}
+
 # two levels: conditional.x = TRUE and FALSE have the same regressions
 rule_sam_condx <- function(model, data, ...) {
   sam_same(quiet_fit(model, bench_data(data), fun = "sam",
@@ -1481,6 +1557,30 @@ rule_cases <- function() {
         one[["mimic"]], "one_missing", missing = "ml", cluster = "id",
         method = method)
   }
+  add("sam.exogenous", TRUE, "rule_sam_exogenous",
+      paste(one[["cfa1"]], "o1 ~ f1 + x", sep = "\n"), "one")
+  add("sam.exogenous.groups", FALSE, "rule_sam_exogenous",
+      paste(one[["cfa3"]], "f3 ~ f1 + f2 + x + z", sep = "\n"), "one",
+      group = "g")
+  add("sam.equal_means", FALSE, "rule_sam_equal_means", one[["mimic"]], "one")
+  add("sam.equal_means.condx", FALSE, "rule_sam_equal_means",
+      one[["outcome"]], "one", conditional.x = TRUE)
+  defined <- paste0("f1 =~ y1 + a*y2 + y3\nf2 =~ y4 + y5 + y6\n",
+                    "f2 ~ s*f1 + x\nf1 ~ z\nd := a*s")
+  add("sam.defined", TRUE, "rule_sam_defined", defined, "one")
+  add("sam.defined.twostep", FALSE, "rule_sam_defined", defined, "one",
+      se = "twostep")
+  add("sam.defined.global", FALSE, "rule_sam_defined", defined, "one",
+      sam.method = "global")
+  add("sam.two.groups", FALSE, "rule_sam_two_groups", two[["two_x"]], "two")
+  add("sam.two.groups.global", FALSE, "rule_sam_two_groups", two[["two_x"]],
+      "two", sam.method = "global")
+  add("sam.two.FIML", FALSE, "rule_sam_se", two[["two_x"]], "two_missing",
+      missing = "ml", cluster = "id")
+  add("implied.origin.two", FALSE, "rule_implied_origin",
+      "level: 1\nfw =~ v1 + v2 + y3\nfw ~ z\nlevel: 2\nfb =~ v1 + v2 + y3",
+      "two", "z", cluster = "id", ordered = c("v1", "v2"),
+      estimator = "WLSMV")
   add("sam.condx.two", FALSE, "rule_sam_condx", two[["two_x"]], "two",
       cluster = "id")
   # arguments

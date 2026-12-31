@@ -479,7 +479,8 @@ lav_sam_step1 <- function(cmd = "sem", mm_list = NULL, mm_args = list(),
     # are given by mm_idx
     ptm_idx <- which((ptm$free > 0L | ptm$op %in% c(":=", "<", ">")) &
       ptm$user != 3L)
-    block_ptm_idx[[mm]] <- ptm_idx
+    # (only the free parameters: the other rows have no influence function)
+    block_ptm_idx[[mm]] <- ptm_idx[ptm$free[ptm_idx] > 0L]
     pt_1$est[mm_idx[ptm_idx]] <- ptm$est[ptm_idx]
 
     # if categorical, add non-free residual variances

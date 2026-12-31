@@ -712,8 +712,8 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
 
   # V2
   if (nlevels > 1L) {
-    # FIXME: not ok for multigroup multilevel
-    n <- fit@Data@Lp[[1]]$nclusters[[2]] # first group only
+    # (the information matrix is the one of a single cluster)
+    n <- sum(vapply(fit@Data@Lp, function(x) x$nclusters[[2L]], numeric(1L)))
   } else {
     n <- nobs(fit)
   }
@@ -784,13 +784,10 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
       # across-group constraints in the measurement model: build the
       # cross-group sandwich (the per-group FIT.PA vcov is incomplete)
       vcov_1 <- lav_sam_step2_se_local_caseB(fit_pa = fit_pa, step1 = step1)
-      if (length(step2_rm_idx) > 0L) {
-        vcov_1 <- vcov_1[-step2_rm_idx, -step2_rm_idx, drop = FALSE]
-      }
     } else if (tsrobust_condx_flag) {
-      vcov_1 <- lav_sam_step2_se_vcov_pa_robust(fit_pa, step2_rm_idx)
+      vcov_1 <- lav_sam_step2_se_vcov_pa_robust(fit_pa)
     } else {
-      vcov_1 <- lav_sam_step2_se_vcov_pa(fit_pa, step2_rm_idx)
+      vcov_1 <- lav_sam_step2_se_vcov_pa(fit_pa)
     }
     # information.meat.hc (new in 0.7-3): small-sample correction of the
     # local sandwich (see lav_vcov_hc.R); HC2/HC3 leverage-adjust the
@@ -829,13 +826,21 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
             dQuote(hc, q = FALSE)))
         }
         vcov_1 <- lav_sam_hc_local(
-          fit_pa = fit_pa, step1 = step1, fit = fit, hc = hc,
-          step2_rm_idx = step2_rm_idx
+          fit_pa = fit_pa, step1 = step1, fit = fit, hc = hc
         )
       } else {
         vcov_1 <- vcov_1 * lav_hc1_factor(
           n = n, npar = lav_hc_npar_struc(fit_pa@ParTable))
       }
+    }
+    # the means of latent variables (conditional.x = TRUE)
+    vcov_1 <- lav_sam_step2_mean_trans_rows(vcov_1, fit_pa = fit_pa,
+                                            mean_trans = step2$mean.trans)
+    vcov_1 <- lav_sam_step2_mean_trans_rows(t(vcov_1), fit_pa = fit_pa,
+                                            mean_trans = step2$mean.trans)
+    # remove the 'extra' parameters
+    if (length(step2_rm_idx) > 0L) {
+      vcov_1 <- vcov_1[-step2_rm_idx, -step2_rm_idx, drop = FALSE]
     }
     # order rows/cols of VCOV, so that they correspond with the (step 2)
     # parameters of the JOINT model, but remove := parameters first
@@ -868,6 +873,7 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
 
     robust <- (lavoptions$se == "twostep.robust")
     gamma_nt <- NULL
+    cov_11 <- NULL
     if (twostep_nt_flag) {
       gamma_nt <- try(if (joint@SampleStats@missing.flag) {
         tmp <- lav_model_info(
@@ -971,6 +977,7 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
       v1 <- 1 / n_vcov * (a_inv %*%
         (m_b %*% v12 + v21 %*% t(m_b) + m_b %*% v11 %*% t(m_b)) %*% a_inv)
       cov_21 <- -1 / n_vcov * (a_inv %*% (v21 + m_b %*% v11))
+      cov_11 <- v11 / n_vcov
       # information.meat.hc (new in 0.7-3): the casewise influence rows of
       # the stacked sandwich are IF_i = a_inv (g2_i + M_b h_i), and
       # V2 + V1 = crossprod(IF) / n^2 (or / (n * (N - G)) for the wishart
@@ -1093,6 +1100,7 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
       v1 <- 1 / n_vcov * (a_inv %*%
         (m_b %*% v12 + v21 %*% t(m_b) + m_b %*% v11 %*% t(m_b)) %*% a_inv)
       cov_21 <- -1 / n_vcov * (a_inv %*% (v21 + m_b %*% v11))
+      cov_11 <- v11 / n_vcov
     }
 
     # only keep the original step 2 parameters (see above)
@@ -1115,6 +1123,7 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
         vcov_corrected <- vcov_corrected + hc_adj
       }
       vcov_1 <- alpha_n1 * vcov_naive + (1 - alpha_n1) * vcov_corrected
+      cov_21 <- (1 - alpha_n1) * cov_21
     } else {
       # no alpha correction
       vcov_1 <- v2 + v1
@@ -1125,6 +1134,7 @@ lav_sam_step2_se <- function(fit = NULL, joint = NULL,
 
     # store in out
     out$cov_21 <- cov_21[seq_len(n_step2_orig), , drop = FALSE]
+    out$cov_11 <- cov_11
     out$V2 <- v2
     out$V1 <- v1
     out$VCOV <- vcov_1

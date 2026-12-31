@@ -17,6 +17,12 @@
 # means AND the between covariance matrix (note: the between matrix is
 # scaled by the WITHIN scale factors -- a cross-block standardization).
 #
+# The thresholds and the between means belong to the TOTAL mean of the variable.
+# The structured model may imply a mean in both blocks (eg fw ~ x, where x has a
+# mean; a free mean of a between factor in the second group): they are part of
+# the between means of the continuous variables, and for an ordinal variable,
+# they are subtracted from the thresholds.
+#
 # statistic vector layout (per group; matches lav_samp_wls_2l_cat):
 #   1. th: thresholds (ordinal, standardized); 0 for continuous variables
 #   2. within means of the within-only (continuous) variables
@@ -109,6 +115,10 @@ lav_m07_implied_raw <- function(lavmodel = NULL, glist = NULL) {
                                    delta = FALSE)
   }
   imp$th.raw <- lav_m07_th_raw(lavmodel = lavmodel, glist = glist)
+  # lav_model_implied() sets the means of the ordinal variables to zero (they
+  # are about y); here, we need the means of the latent responses
+  imp$mean.raw <- lav_model_mu(lavmodel = lav_m07_model_nocat(lavmodel),
+                               glist = glist)
   imp
 }
 
@@ -174,15 +184,13 @@ lav_m07_wls_est <- function(lavmodel = NULL, glist = NULL) {
     nvar <- NROW(sigma_w)
     nb <- NROW(sigma_b)
     bi <- lav_m07_block_info(lavmodel, g = g, nw = nvar, nb = nb)
+    mean_w <- imp$mean.raw[[bi$b1]]
+    mu_b <- imp$mean.raw[[bi$b2]]
 
     if (conditional_x) {
-      mean_w <- imp$res.int[[bi$b1]]
-      mu_b <- imp$res.int[[bi$b2]]
       pi_w <- imp$res.slopes[[bi$b1]]
       pi_b <- imp$res.slopes[[bi$b2]]
     } else {
-      mean_w <- imp$mean[[bi$b1]]
-      mu_b <- imp$mean[[bi$b2]]
       pi_w <- matrix(0, nvar, 0L)
       pi_b <- matrix(0, nb, 0L)
     }
@@ -195,13 +203,15 @@ lav_m07_wls_est <- function(lavmodel = NULL, glist = NULL) {
     delta_1 <- ifelse(ord, 1 / sqrt(diag(sigma_w)), 1.0)
 
     # 1. thresholds (standardized); 0 entries for continuous variables
+    # (minus the implied means of both levels)
     # (the k-th ordinal threshold at level 1 corresponds to the k-th
     #  threshold parameter at level 2)
     th_std <- numeric(length(bi$th_idx_1))
     ord_pos_1 <- which(bi$th_idx_1 > 0L)
     ord_pos_2 <- which(th_idx_2 > 0L)
-    th_std[ord_pos_1] <- th_raw2[ord_pos_2] *
-      delta_1[bi$th_idx_1[ord_pos_1]]
+    mean_tot <- lav_m07_mean_total(mean_w = mean_w, mu_b = mu_b, w2b = bi$w2b)
+    th_std[ord_pos_1] <- (th_raw2[ord_pos_2] -
+      mean_tot[bi$th_idx_1[ord_pos_1]]) * delta_1[bi$th_idx_1[ord_pos_1]]
 
     # 2. within means/intercepts of the within-only (continuous) variables
     mu_w <- mean_w[!bi$between_flag]
@@ -219,7 +229,7 @@ lav_m07_wls_est <- function(lavmodel = NULL, glist = NULL) {
     # 6./7./8. standardized between means/intercepts + slopes +
     # covariance matrix (all scaled by the WITHIN scale factors)
     delta_b <- delta_1[bi$w2b]
-    mub_std <- delta_b * mu_b
+    mub_std <- ifelse(ord, 0, mean_tot)[bi$w2b]
     pib_std <- as.numeric(delta_b * pi_b)
     sb_std <- diag(delta_b, nrow = nb) %*% sigma_b %*%
       diag(delta_b, nrow = nb)
@@ -231,6 +241,13 @@ lav_m07_wls_est <- function(lavmodel = NULL, glist = NULL) {
   }
 
   out
+}
+
+# the implied means of the within variables, over both levels
+lav_m07_mean_total <- function(mean_w = NULL, mu_b = NULL, w2b = NULL) {
+  mean_tot <- as.numeric(mean_w)
+  mean_tot[w2b] <- mean_tot[w2b] + as.numeric(mu_b)
+  mean_tot
 }
 
 # the standardization map H (per group): rows = statistics, columns = raw
@@ -245,7 +262,7 @@ lav_m07_wls_est <- function(lavmodel = NULL, glist = NULL) {
 #       {int_k, slopes_k (nq2)} x nb ; vech(Sigma_b) ]
 #
 # (the unconditional case is the nq1 = nq2 = 0 special case)
-lav_m07_hmat <- function(sigma_w = NULL, sigma_b = NULL, mu_b = NULL,
+lav_m07_hmat <- function(sigma_w = NULL, sigma_b = NULL, mean_tot = NULL,
                          pi_w = NULL, pi_b = NULL,
                          th_raw2 = NULL, th_idx_1 = NULL,
                          th_idx_2 = NULL, w2b = NULL) {
@@ -298,7 +315,7 @@ lav_m07_hmat <- function(sigma_w = NULL, sigma_b = NULL, mu_b = NULL,
   h <- matrix(0, nstat, nraw)
   row <- 0L
 
-  # 1. thresholds: th*_k = delta_p th_k
+  # 1. thresholds: th*_k = delta_p (th_k - mean_w,p - mean_b,p)
   ord_pos_2 <- which(th_idx_2 > 0L)
   kk <- 0L
   for (k in seq_len(nth1)) {
@@ -307,7 +324,10 @@ lav_m07_hmat <- function(sigma_w = NULL, sigma_b = NULL, mu_b = NULL,
     if (p > 0L) {
       kk <- kk + 1L
       h[row, r_th[ord_pos_2[kk]]] <- delta_1[p]
-      h[row, r_sw[diag_pos[p]]] <- th_raw2[ord_pos_2[kk]] * ddelta[p]
+      h[row, r_int1[p]] <- -1 * delta_1[p]
+      h[row, r_int2[match(p, w2b)]] <- -1 * delta_1[p]
+      h[row, r_sw[diag_pos[p]]] <- (th_raw2[ord_pos_2[kk]] - mean_tot[p]) *
+        ddelta[p]
     }
     # continuous entries: fixed at zero (zero row)
   }
@@ -347,12 +367,14 @@ lav_m07_hmat <- function(sigma_w = NULL, sigma_b = NULL, mu_b = NULL,
     }
   }
 
-  # 6. standardized between means/intercepts (between variables only)
+  # 6. between means/intercepts (between variables only): the means of both
+  # levels for the continuous variables, zero for the ordinal variables
   for (k in seq_len(nb)) {
     row <- row + 1L
     p <- w2b[k]
-    h[row, r_int2[k]] <- delta_1[p]
-    h[row, r_sw[diag_pos[p]]] <- mu_b[k] * ddelta[p]
+    if (!ord[p]) {
+      h[row, c(r_int1[p], r_int2[k])] <- 1
+    }
   }
 
   # 7. standardized between slopes: pi*_kq = delta_{w2b(k)} pi_kq
@@ -445,12 +467,12 @@ lav_m07_delta <- function(lavmodel = NULL, glist = NULL) {
     nvar <- NROW(sigma_w)
     nb <- NROW(sigma_b)
     bi <- lav_m07_block_info(lavmodel, g = g, nw = nvar, nb = nb)
+    mean_w <- imp$mean.raw[[bi$b1]]
+    mu_b <- imp$mean.raw[[bi$b2]]
     if (conditional_x) {
-      mu_b <- imp$res.int[[bi$b2]]
       pi_w <- imp$res.slopes[[bi$b1]]
       pi_b <- imp$res.slopes[[bi$b2]]
     } else {
-      mu_b <- imp$mean[[bi$b2]]
       pi_w <- pi_b <- NULL
     }
     th_raw2 <- imp$th.raw[[bi$b2]]
@@ -461,7 +483,8 @@ lav_m07_delta <- function(lavmodel = NULL, glist = NULL) {
     draw <- rbind(th_jac[[bi$b2]], delta_raw[[g]])
 
     h <- lav_m07_hmat(
-      sigma_w = sigma_w, sigma_b = sigma_b, mu_b = mu_b,
+      sigma_w = sigma_w, sigma_b = sigma_b,
+      mean_tot = lav_m07_mean_total(mean_w, mu_b, w2b = bi$w2b),
       pi_w = pi_w, pi_b = pi_b,
       th_raw2 = th_raw2, th_idx_1 = bi$th_idx_1,
       th_idx_2 = th_idx_2, w2b = bi$w2b

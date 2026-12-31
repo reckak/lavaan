@@ -1149,12 +1149,29 @@ sam <- function(model = NULL,
       joint@vcov$vcov[step2$step2.free.idx, step2$step2.free.idx] <- vcov_1$VCOV
     }
 
+    # the covariances between the estimates of the two steps
+    cov_all <- NULL
+    if (!lavoptions$se %in% c("bootstrap", "standard", "naive")) {
+      if (is.null(vcov_1$cov_21) ||
+          (!is.null(step2$int) && vcov_1$se != "twostep")) {
+        cov_all <- tryCatch(
+          lav_sam_cov_influence(fit = fit, step1 = step1, step2 = step2),
+          error = function(e) NULL
+        )
+      }
+      joint@vcov$vcov <- lav_sam_vcov_steps(
+        vcov = joint@vcov$vcov, fit = fit, step1 = step1, step2 = step2,
+        cov_21 = vcov_1$cov_21, cov_11 = vcov_1$cov_11, cov_all = cov_all
+      )
+    }
+
     # local: the intercepts and thresholds of the indicators, if they are not
     # those of step 1 (bootstrap: already done)
     if (!is.null(step2$int) && lavoptions$se != "bootstrap") {
       joint@vcov$vcov <- lav_sam_int_vcov(
         vcov = joint@vcov$vcov, fit = fit, joint = joint, step1 = step1,
-        step2 = step2, se = vcov_1$se, cov_21 = vcov_1$cov_21
+        step2 = step2, se = vcov_1$se, cov_21 = vcov_1$cov_21,
+        cov_all = cov_all
       )
     }
     step1$JACa <- step1$stat_gamma <- NULL # not needed anymore
@@ -1163,12 +1180,10 @@ sam <- function(model = NULL,
     mc_coef <- NULL
     if (sum(pt_1$op == ":=") > 0L && lavoptions$se != "bootstrap" &&
       lav_model_vcov_se_mc_active(lavoptions)) {
-      vcov_mc <- joint@vcov$vcov
-      if (!is.null(step2$int)) {
-        vcov_mc <- lav_sam_int_vcov_mc(
-          vcov = vcov_mc, fit = fit, step1 = step1, step2 = step2
-        )
-      }
+      vcov_mc <- lav_sam_vcov_mc(
+        vcov = joint@vcov$vcov, fit = fit, step1 = step1, step2 = step2,
+        se = vcov_1$se
+      )
       mc_coef <- lav_model_vcov_mc(lavmodel = joint@Model,
                                    vcov = vcov_mc,
                                    lavoptions = lavoptions)

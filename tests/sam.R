@@ -399,6 +399,114 @@ fits <- lapply(c("speed ~ textual + a*visual \n a == 0",
 })
 near(fits[[1]]@test$yuan.chan$stat, fits[[2]]@test$yuan.chan$stat, 1e-03)
 
+## conditional.x = TRUE: factors that do not depend on the covariates --------
+
+# the relations of these factors and the covariates are free in the structural
+# part, as for conditional.x = FALSE: the same estimates, tests and degrees of
+# freedom
+Data$z2 <- rnorm(n) + 0.5 * f + 2
+free_check <- function(model, df, data = Data, tol = 1e-04, ratio = 0.1, ...) {
+  fits <- lapply(c(TRUE, FALSE), function(cond) {
+    quiet_sam(model, data, meanstructure = TRUE, conditional.x = cond, ...)
+  })
+  test <- sapply(fits, fitMeasures, c("chisq", "df"))
+  near(slopes(fits[[1]]), slopes(fits[[2]]), tol)
+  near(test[1, 1], test[1, 2], 0.01)
+  near(test[2, ], c(df, df), 1e-10)
+  near(slopes(fits[[1]], "se") / slopes(fits[[2]], "se"),
+       rep(1, length(slopes(fits[[1]]))), ratio)
+}
+free_check("f =~ x1 + x2 + x3 \n mz ~ f + z", 0)
+free_check(paste(factors, "mz ~ f + g + z + z2"), 0)
+# (g and z are related only by f)
+free_check(paste(factors, "g ~ f + z2 \n mz ~ g + z"), 3, ratio = 0.15)
+fits <- lapply(c(TRUE, FALSE), function(cond) {
+  quiet_sam(paste(factors, "mz ~ f + g + z + z2"), Data, group = "grp",
+            conditional.x = cond)
+})
+near(slopes(fits[[1]]), slopes(fits[[2]]), 1e-04)
+near(sapply(fits, fitMeasures, "df"), c(0, 0), 1e-10)
+ord$z2 <- Data$z2
+fit <- quiet_sam(paste(factors, "mz ~ f + g + z + z2"), ord, ordered = y,
+                 conditional.x = TRUE)
+near(fitMeasures(fit, "df"), 0, 1e-10)
+
+## sam_method = "local": equal latent means in the groups --------------------
+
+# with equal intercepts of the indicators, group.equal = "means" (or fixed
+# intercepts of the factors in all the groups) is a restriction of the
+# structural part, with the same degrees of freedom as in sem()
+Data$grp3 <- rep(1:3, length.out = n)
+means_equal <- function(model, df, tol = 0.03, line = "", means = "means",
+                        ...) {
+  fits <- lapply(c(FALSE, TRUE), function(equal) {
+    quiet_sam(if (equal) paste(model, line) else model, Data,
+              meanstructure = TRUE,
+              group.equal = c("loadings", "intercepts", if (equal) means), ...)
+  })
+  global <- quiet_sam(paste(model, line), Data, meanstructure = TRUE,
+                      sam.method = "global",
+                      group.equal = c("loadings", "intercepts", means), ...)
+  near(fitMeasures(fits[[2]], "df") - fitMeasures(fits[[1]], "df"), df, 1e-10)
+  stopifnot(fitMeasures(fits[[2]], "chisq") >
+              fitMeasures(fits[[1]], "chisq") + 1e-04)
+  near(slopes(fits[[2]]), slopes(global), tol)
+  near(slopes(fits[[2]], "se") / slopes(global, "se"),
+       rep(1, length(slopes(global))), 0.2)
+  own <- ints(fits[[2]])
+  own <- own[grep("^x", names(own))] # the indicators
+  near(own, ints(global)[names(own)], 0.1)
+  invisible(fits[[2]])
+}
+chisq <- vapply(c(TRUE, FALSE), function(cond) {
+  means_equal(shifted(simple), 2, group = "grp", conditional.x = cond)
+  means_equal(shifted(simple), 4, group = "grp3", conditional.x = cond)
+  # f does not depend on z; the intercept of mz is equal in the groups
+  fit <- means_equal("f =~ x1 + x2 + x3 \n mz ~ f + z", 1, group = "grp",
+                     tol = 0.07, conditional.x = cond)
+  fitMeasures(fit, "chisq")[[1]]
+}, numeric(1))
+near(chisq[1] / chisq[2], 1, 0.5)
+fit <- means_equal(shifted(simple), 2, group = "grp")
+other <- means_equal(shifted(simple), 2, group = "grp", means = NULL,
+                     line = "\n f ~ c(0, 0)*1 \n g ~ c(0, 0)*1")
+near(slopes(fit), slopes(other), 1e-06)
+# the free means of a factor that does not depend on the covariate (they are
+# means also for conditional.x = TRUE)
+fits <- lapply(c(TRUE, FALSE), function(cond) {
+  quiet_sam("f =~ x1 + x2 + x3 \n mz ~ f + z \n
+             f ~ c(0, NA, NA)*1 + c(m1, m2, m2)*1", Data, group = "grp3",
+            group.equal = c("loadings", "intercepts"), conditional.x = cond)
+})
+means <- lapply(fits, function(fit) {
+  pt <- parTable(fit)
+  pt[pt$lhs == "f" & pt$op == "~1", c("est", "se")]
+})
+near(means[[1]]$est, means[[2]]$est, 1e-02)
+near(means[[1]]$est[2], means[[1]]$est[3], 1e-06)
+near(means[[1]]$se[2:3] / means[[2]]$se[2:3], c(1, 1), 0.1)
+
+# without covariates: the equal mean is not the one of the first group; the
+# test is the one of the difference with sem()
+shift2 <- Data
+shift2[shift2$grp == "b", y] <- shift2[shift2$grp == "b", y] + 0.3
+eq_int <- c("loadings", "intercepts")
+latent <- paste(factors, "g ~ f")
+fit <- quiet_sam(latent, shift2, group = "grp",
+                 group.equal = c(eq_int, "means"))
+fits <- lapply(list(eq_int, c(eq_int, "means")), function(equal) {
+  sem(latent, shift2, group = "grp", group.equal = equal)
+})
+sem_diff <- fitMeasures(fits[[2]], c("chisq", "df")) -
+  fitMeasures(fits[[1]], c("chisq", "df"))
+near(fitMeasures(fit, "df"), sem_diff[2], 1e-10)
+near(fitMeasures(fit, "chisq.scaled") / sem_diff[1], 1, 0.25)
+struc <- quiet_sam(latent, shift2, group = "grp", output = "list",
+                   group.equal = c(eq_int, "means"))$FIT.PA
+means <- parTable(struc)
+means <- means$est[means$lhs == "f" & means$op == "~1"]
+near(means[1], means[2], 1e-06)
+
 ## two-level models with conditional.x = TRUE --------------------------------
 
 for (method in c("local", "global")) {

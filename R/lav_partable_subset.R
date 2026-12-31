@@ -923,46 +923,54 @@ lav_pt_subset_sm <- function(pt_1 = NULL,
   } # fixed.x
 
   # if conditional.x, check if we have 'additional' ov.x variables
-  # that were not ov.x in the global model
+  # that were not ov.x in the global model (eg exogenous latent variables): as
+  # for conditional.x = FALSE (see add_exo_cov above), their relations with the
+  # covariates and with each other are not restricted; the former are free
+  # regression coefficients here
   if (conditional_x) {
-    for (b in 1:nblocks) {
-      global_ov_x <- lavpta$vnames$ov.x[[b]]
-      local_ov_x <- lav_pt_vnames(pt_1, type = "ov.x",
-        block = block_values[b]
+    extra_ov_x <- lapply(seq_len(nblocks), function(b) {
+      setdiff(
+        lav_pt_vnames(pt_1, type = "ov.x", block = block_values[b]),
+        lavpta$vnames$ov.x[[b]]
       )
-      extra_idx <- which(!local_ov_x %in% global_ov_x)
-      if (length(extra_idx) > 0L) {
-        extra_ov_names <- local_ov_x[extra_idx]
-        for (i in seq_along(extra_idx)) {
-          add <- list(
-            lhs = extra_ov_names[i],
-            op = "~",
-            rhs = global_ov_x[1],
-            user = 3L,
-            free = 0L,
-            block = b,
-            ustart = 0,
-            exo = 1L
-          )
-          # add group column
-          if (!is.null(pt_1$group)) {
-            add$group <- unique(pt_1$group[pt_1$block == b])
-          }
-          # add level column
-          if (!is.null(pt_1$level)) {
-            add$level <- unique(pt_1$level[pt_1$block == b])
-          }
-          # add lower column
-          if (!is.null(pt_1$lower)) {
-            add$lower <- as.numeric(-Inf)
-          }
-          # add upper column
-          if (!is.null(pt_1$upper)) {
-            add$upper <- as.numeric(+Inf)
-          }
-          pt_1 <- lav_pt_add(pt_1, add = add)
-        } # i
-      } # extra.idx
+    })
+    if (add_exo_cov && length(unlist(extra_ov_x)) > 0L) {
+      pt_1 <- lav_pt_add_exo_cov(pt_1, ov_names_x = extra_ov_x)
+    }
+    for (b in seq_len(nblocks)) {
+      extra_reg <- expand.grid(
+        rhs = lavpta$vnames$ov.x[[b]], lhs = extra_ov_x[[b]],
+        stringsAsFactors = FALSE
+      )
+      for (i in seq_len(nrow(extra_reg))) {
+        add <- list(
+          lhs = extra_reg$lhs[i],
+          op = "~",
+          rhs = extra_reg$rhs[i],
+          user = 3L,
+          free = if (add_exo_cov) max(pt_1$free) + 1L else 0L,
+          block = b,
+          ustart = if (add_exo_cov) as.numeric(NA) else 0,
+          exo = 1L
+        )
+        # add group column
+        if (!is.null(pt_1$group)) {
+          add$group <- unique(pt_1$group[pt_1$block == b])
+        }
+        # add level column
+        if (!is.null(pt_1$level)) {
+          add$level <- unique(pt_1$level[pt_1$block == b])
+        }
+        # add lower column
+        if (!is.null(pt_1$lower)) {
+          add$lower <- as.numeric(-Inf)
+        }
+        # add upper column
+        if (!is.null(pt_1$upper)) {
+          add$upper <- as.numeric(+Inf)
+        }
+        pt_1 <- lav_pt_add(pt_1, add = add)
+      } # i
     } # b
   } # conditional.x
 
