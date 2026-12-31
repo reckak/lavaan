@@ -720,8 +720,15 @@ lav_mvn_cl_em_sat <- function(ylp = NULL,
   # within_idx <- lp$within.idx[[2]]
   y2 <- ylp[[2]]$Y2
 
-  # starting values: zero means, identity covariance matrices
+  # the lower bounds of the variances (one per variable)
   ov_idx <- lp$ov.idx
+  min_variance <- rep_len(min_variance, length(unique(unlist(ov_idx[1:2]))))
+  min_var_w <- min_variance
+  if (length(between_idx) > 0L) {
+    min_var_w <- min_variance[-between_idx]
+  }
+
+  # starting values: zero means, identity covariance matrices
   sigma_w_1 <- diag(length(ov_idx[[1]]))
   sigma_b_1 <- diag(length(ov_idx[[2]]))
   mu_w_1 <- numeric(length(ov_idx[[1]]))
@@ -817,11 +824,11 @@ lav_mvn_cl_em_sat <- function(ylp = NULL,
 
     # check for (near-zero) variances at the within level, and set
     # them to min.variance
-    zero_var <- which(diag(estep$sigma_w) < min_variance)
+    zero_var <- which(diag(estep$sigma_w) < min_var_w)
     if (length(zero_var) > 0L) {
       sigma_w_new[, zero_var] <- 0
       sigma_w_new[zero_var, ] <- 0
-      diag(sigma_w_new)[zero_var] <- min_variance
+      diag(sigma_w_new)[zero_var] <- min_var_w[zero_var]
     }
 
     em_pack(estep$mu_w, estep$mu_b, sigma_w_new, estep$sigma_b,
@@ -969,12 +976,13 @@ lav_mvn_cl_em_sat <- function(ylp = NULL,
 lav_mvn_cl_sat_refine <- function(out, lp = NULL, logl_fn = NULL,
                                   dlogl_fn = NULL, tol = 1e-04,
                                   min_variance = 1e-05, max_rounds = 5L) {
-  # a variance at the lower bound: the likelihood has no maximum
-  if (any(diag(out$Sigma.W) <= 1.01 * min_variance)) {
-    return(out)
-  }
   ov_idx <- lp$ov.idx
   p <- length(unique(unlist(ov_idx[1:2])))
+  # a variance at the lower bound: the likelihood has no maximum
+  min_variance <- rep_len(min_variance, p)
+  if (any(diag(out$Sigma.W) <= 1.01 * min_variance[ov_idx[[1]]])) {
+    return(out)
+  }
   nw <- length(ov_idx[[1]])
   nb <- length(ov_idx[[2]])
 

@@ -1003,7 +1003,9 @@ Estimation options:
       solution of the EM algorithm. The \code{min_variance} element sets
       the minimum value a variance can take during the EM iterations
       (multilevel only): whenever a within-level variance drops below this value, it is fixed
-      to this value (and the corresponding covariances are set to zero).
+      to this value (and the corresponding covariances are set to zero);
+      for a variable with a total variance smaller than one, the minimum is
+      \code{min_variance} times this variance.
       If the \code{warn} element is \code{TRUE} (the default),
       a warning is produced if the EM algorithm reaches \code{max_iter}
       iterations without converging. The \code{non_pd_action} element
