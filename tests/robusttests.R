@@ -850,6 +850,18 @@ local({
     vcov(sem(model, Data, cluster = "cl", se = se))
   })
   near(se[[1]], se[[2]], 1e-8)
+  # missing = "ml": the standard errors of se = "standard" do not depend on the
+  # clusters, and the scaled test does not depend on se=
+  for (weights in list(NULL, "w")) {
+    fit_missing <- function(...) {
+      sem(model, missing, missing = "ml", sampling.weights = weights, ...)
+    }
+    standard <- fit_missing(se = "standard", cluster = "cl")
+    near(vcov(standard), vcov(fit_missing(se = "standard")), 1e-8)
+    near(fitMeasures(standard, "chisq.scaled"),
+         fitMeasures(fit_missing(se = "robust.cluster", cluster = "cl"),
+                     "chisq.scaled"), 1e-6)
+  }
   # a choice of the user is respected
   options <- lavInspect(fit_model(model, Data, information = "expected"),
                         "options")
