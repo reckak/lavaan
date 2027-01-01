@@ -28,6 +28,28 @@ were checked there with the examples in `dev/repro/`
 Sizes are the added lines in `R/` and `man/` in the fork, rounded. The files are
 those that the fork changed.
 
+## Issue or pull request
+
+For every finding that could go to the official version, recommend one of the two
+to the user, with a short reason. The user decides, and nothing is sent without an
+explicit order.
+
+- **Pull request:** the fix is small or undisputed.
+- **Issue first:** the change is large, or the right definition of the result is
+  debatable, so that the maintainer can decide.
+
+If the maintainer says what they prefer, that comes first.
+
+**Finish the fix first, for an issue as well as for a pull request.** No doubts may
+remain in the text:
+
+- Solve and check the related cases too, for example `conditional.x = TRUE`, several
+  groups, two levels, missing values and sampling weights, where they apply.
+- No sentences such as "these changes are not enough for `conditional.x = TRUE`, so
+  this case needs something more".
+- If a case really can not be solved, tell the user before the text is
+  recommended for sending. Never hide a known limit: the user decides what to do.
+
 ## Issues
 
 An issue for the official version is prepared as a draft, and only sent if the user

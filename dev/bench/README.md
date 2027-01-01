@@ -71,6 +71,18 @@ standard errors, predictions, reliabilities, distances, warnings and errors.
 | `random.*` | data that are drawn in the call of `cfa()`: every call has a new sample |
 | `integration.*` | MML, EAP scores and polychoric correlations by numerical integration |
 
+## How to look for bugs
+
+1. **Vary** the type of model, the data (also missing values), the way the same
+   model is written or parameterized, and the arguments.
+2. **Compare** calls that must give the same result (see [the rules](#the-rules)),
+   or the result with an independent computation.
+3. **Standard errors and tests:** if there is no exact rule, use a simulation or a
+   bootstrap, with enough replications to tell an error from chance.
+4. A difference is not yet a bug: first rule out convergence, tolerances and
+   different definitions. Then follow
+   [How to fix a bug](../../AGENTS.md#how-to-fix-a-bug).
+
 ## Reading the comparison
 
 - Differences larger than the tolerance are listed: 1e-4 for estimates, moments
