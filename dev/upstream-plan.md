@@ -43,10 +43,10 @@ If the maintainer says what they prefer, that comes first.
 **Finish the fix first, for an issue as well as for a pull request.** No doubts may
 remain in the text:
 
-- Solve and check the related cases too, for example `conditional.x = TRUE`, several
-  groups, two levels, missing values and sampling weights, where they apply.
-- No sentences such as "these changes are not enough for `conditional.x = TRUE`, so
-  this case needs something more".
+- Solve and check the related cases too: all the types of models, data and settings
+  that the problem or its fix can affect.
+- No sentences that leave a part open, such as "this is not enough for some models,
+  so they need something more".
 - If a case really can not be solved, tell the user before the text is
   recommended for sending. Never hide a known limit: the user decides what to do.
 
