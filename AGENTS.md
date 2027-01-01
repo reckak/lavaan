@@ -12,7 +12,7 @@ Faster code must give the same results (within the tolerances of `dev/bench/`).
 |---|---|
 | [dev/architecture.md](dev/architecture.md) | how lavaan works: steps, slots, which function computes what, common traps |
 | [dev/findings.md](dev/findings.md) | all known bugs and slow code (generated; edit `dev/findings.dcf`) |
-| [dev/bench/README.md](dev/bench/README.md) | the test series: run it for every change |
+| [dev/bench/README.md](dev/bench/README.md) | the test series: run it for every change; [how to look for bugs](dev/bench/README.md#how-to-look-for-bugs) |
 | [dev/upstream-plan.md](dev/upstream-plan.md) | the planned pull requests for the official version |
 | [coding_style_guide.md](coding_style_guide.md) | the style of the code and of messages: binding, see [Style](#style) |
 | [dev/branches.md](dev/branches.md) | how to create, choose and clean up branches, with the commands |
@@ -34,7 +34,7 @@ change the rules here. Local paths, and other notes about one computer, are in
   GitHub would show in `yrosseel/lavaan` (its name with `#` and a number, URLs of its
   issues, pull requests or commits). Plain hashes and "the official version"
   are fine.
-- New issue for the official version: [look for related ones, and mention them](dev/upstream-plan.md#issues).
+- For the official version, [recommend an issue or a pull request](dev/upstream-plan.md#issue-or-pull-request); for an issue, [look for related ones, and mention them](dev/upstream-plan.md#issues).
 - The fork is public: no local paths, names or e-mail addresses in files.
 - **Do ask** if the right definition of a result is debatable, if results
   outside the described problem would change, or if a check fails and the
@@ -83,7 +83,7 @@ change old code only because of its style.
    callers and the exported functions that can change. Also read the notes about
    slots and traps in `dev/architecture.md`.
 5. **Test:** add a test to `tests/` that fails with the old code.
-6. **Fix** the cause, not the symptom. Update `man/` if the behaviour changes.
+6. **Fix** the cause, not the symptom, and [finish it](dev/upstream-plan.md#issue-or-pull-request): also the related cases. Update `man/` if the behaviour changes.
 7. **Check** (see below).
 8. **Pull request** to `reckak/lavaan`, and merge it when all the checks pass.
 9. **After the merge:** set `Fork`, `Fork-PR` and `Fork-Commit` in
