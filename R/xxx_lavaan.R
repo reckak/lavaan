@@ -100,6 +100,18 @@ lavaan <- function(
     dotdotdot$verbose <- NULL
   }
 
+  # ------------ random seed -----------------------
+  # evaluate all the arguments first: they may use random numbers, for example
+  # data = d[sample(nrow(d), replace = TRUE), ]; if the seed is stored before
+  # they are evaluated, every call uses the same random numbers
+  mget(setdiff(names(formals(lavaan)), "..."))
+  # store current random seed (if any), it is restored at the end
+  if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
+    temp_seed <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+  } else {
+    temp_seed <- NULL
+  }
+
   # ------------ check data ------------------------
   temp <- lav_step00_checkdata(
     data        = data,
@@ -121,18 +133,6 @@ lavaan <- function(
   nacov <- temp$nacov
   wls_v <- temp$wls_v
   ov_order <- temp$ov_order
-
-  # store current random seed (if any); not earlier: the arguments are only
-  # evaluated above, and they may need random numbers themselves, for example
-  # data = d[sample(nrow(d), replace = TRUE), ]. If these were 'given back',
-  # every call would use the same sample
-  force(model)
-  force(constraints)
-  if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
-    temp_seed <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
-  } else {
-    temp_seed <- NULL
-  }
 
   timing <- lav_add_timing(timing, "init")
 
