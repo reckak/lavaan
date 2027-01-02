@@ -1,7 +1,7 @@
 # Plan of pull requests for the official version
 
 A plan only. **Nothing here is sent without an explicit order of the user**.
-Only U28 (it is merged there) and U82 were sent. The units are ordered: small and
+Only U28 (it is merged there), U74 and U82 were sent. The units are ordered: small and
 undisputed fixes first, then larger ones, and at the end faster code and changes of
 a definition.
 
@@ -143,7 +143,7 @@ explicitly asks.
 | [U71](#u71-two-levels-a-covariate-that-is-dependent-at-the-other-level) | two levels: a covariate that is dependent at the other level | N181 | none | done: in the official version |
 | [U72](#u72-sam-two-levels-with-several-groups-or-missing-data) | sam(): two levels with several groups or missing data | N163, N164, N167 | U34 | ready to be prepared |
 | [U73](#u73-sam-parameters-of-both-steps) | sam(): parameters of both steps | N162, N169, N170 | U68 | ready to be prepared, partly done |
-| [U74](#u74-random-numbers-in-the-arguments-of-lavaan) | random numbers in the arguments of lavaan() | N168 | none | ready to be prepared |
+| [U74](#u74-random-numbers-in-the-arguments-of-lavaan) | random numbers in the arguments of lavaan() | N168 | none | sent: pull request 688 |
 | [U75](#u75-local-sam-equal-intercepts-and-another-estimator-than-ml) | local sam(): equal intercepts and another estimator than ML | N189 | none | ready to be prepared |
 | [U76](#u76-pml-test-statistic-with-numeric-items) | PML: test statistic with numeric items | N190 | U33 | ready to be prepared |
 | [U77](#u77-local-sam-ordered-outcomes-with-equal-thresholds) | local sam(): ordered outcomes with equal thresholds | N191 | U75 | ready to be prepared |
@@ -1855,7 +1855,7 @@ every call.
 - **Size:** about 12 lines
 - **Needs:** none
 - **Source in the fork:** pull requests 61 and 77
-- **State:** prepared and checked (local branch `upstream-u74-random-arguments`), not sent
+- **State:** sent on 2027-01-02: pull request 688 of the official version
 - **Note:** Send it early: it can invalidate simulations of users, and it is in
   the version on CRAN.
 
