@@ -3935,12 +3935,16 @@ Impact: a loading of 0.559 with the constraint a > 1, with converged = TRUE and 
   of freedom of the model with the constraint
 Trigger: rescale_data = "auto" (the default) with badly scaled variables (times 1000), or
   rescale_data = TRUE; "a > 1", not "a > 0.9*b"
+Test: tests/units.R, a constraint for one parameter
 Repro: dev/repro/N194.R
-Fork: open
+Fork: fixed
+Fork-PR: 80
+Fork-Commit: cc29a9eb
 Upstream: present
 Upstream-Checked: fe03fa06 (2027-01-02), example
-Note: lav_rescale_pt() removes the columns lower and upper, also if they are from the user;
-  rescale_data = FALSE respects the constraint
+Upstream-PR: U83
+Note: a > 1, lower() and upper() are only stored in the columns lower and upper, and
+  lav_rescale_pt() removed them; rescale_data = FALSE respects the constraint
 
 ID: N195
 Title: two levels: a covariate with a variance below 0.001 has the variance 0.001 in the

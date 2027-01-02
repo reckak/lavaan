@@ -13,13 +13,13 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 
 | Type | Open | Fixed | Fixed in the fork only |
 |---|---|---|---|
-| wrong result | 4 | 95 | 61 |
+| wrong result | 3 | 96 | 62 |
 | wrong inference | 13 | 36 | 24 |
 | crash | 2 | 42 | 25 |
 | unclear message | 1 | 17 | 10 |
 | inaccuracy | 4 | 8 | 5 |
 | slow | 1 | 11 | 4 |
-| **Total** | 25 | 209 | 129 |
+| **Total** | 24 | 210 | 130 |
 
 | Official version | Findings |
 |---|---|
@@ -38,7 +38,6 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N112 | wrong result | lavPredict: ordered data | BFGS and nlminb, ordered items with residual covariances: the objective function is still flat for extremely improbable answers | a score of exactly 0 with the prior standard error, without a warning; for example 0 instead of 2.11 | present |
 | N151 | wrong result | lavPredict: ordered data | GHK probabilities can be inaccurate enough for the order of the items to change the factor scores and standard errors | EBM score 0.535 instead of 0.351, standard error 0.185 instead of 0.260 | present |
 | N192 | wrong result | sam | local sam() with estimator = "PML" and equal thresholds in the groups: the means of the factors are slightly wrong | about 0.005 for the mean of a factor in the second group | present |
-| N194 | wrong result | other | an inequality constraint for one parameter is lost if the variables are rescaled internally | a loading of 0.559 with the constraint a > 1, with converged = TRUE and the degrees of freedom of the model with the constraint | present |
 | N119 | wrong inference | PML | PML: the mean and the variance of the test statistic are only approximated | a model with one degree of freedom has 1.14 or 1.96 adjusted degrees of freedom; the variance can be negative (NA) if the model does not fit | present |
 | N129 | wrong inference | weights and clusters | sampling.weights.type = "frequency" is ignored by the robust standard errors and tests of ML | standard errors of 0.08 more or less than those of the replicated rows, without a message | present |
 | N171 | wrong inference | other | lavTestLRT(method = "satorra.bentler.2010") with MLR: the test depends on how the models are written, also with the same parameters | -13.4 with a fixed loading, 12.1 with a fixed variance | present |
@@ -305,7 +304,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | E9 | full matrix products with a sparse Jacobian | slow | PR [8](https://github.com/reckak/lavaan/pull/8) | present | U29 |
 | E10 | DESCRIPTION is read from disk for every call; full products for the loadings | slow | PR [9](https://github.com/reckak/lavaan/pull/9) | present | U29 |
 | N188 | lavTestLRT(method = "satorra.bentler.2010") depends on the order of the factors in the larger model | wrong inference | **open** | fixed |  |
-| N194 | an inequality constraint for one parameter is lost if the variables are rescaled internally | wrong result | **open** | present |  |
+| N194 | an inequality constraint for one parameter is lost if the variables are rescaled internally | wrong result | PR [80](https://github.com/reckak/lavaan/pull/80) | present | U83 |
 
 ### PML
 
@@ -468,6 +467,7 @@ The official version still has these problems. "Unit" is the planned pull reques
 | U80 | N196 |
 | U81 | N172, N173, N174 |
 | U82 | N158 |
+| U83 | N194 |
 
 ## Index of functions
 
