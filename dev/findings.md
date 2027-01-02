@@ -296,7 +296,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N149 | man/lavOptions.Rd: the default of non_pd_action (em.h1.args) is "warn", not "stop" | inaccuracy | PR [55](https://github.com/reckak/lavaan/pull/55) | present | U57 |
 | N156 | lavScores() for ordered data and ULSMV stops with an internal message | unclear message | PR [66](https://github.com/reckak/lavaan/pull/66) | present | U63 |
 | N166 | lavTestLRT() stops if the models are given as long expressions or with do.call() | crash | PR [64](https://github.com/reckak/lavaan/pull/64) | present | U60 |
-| N168 | random numbers in the arguments: cfa(model, d[sample(n), ]) uses the same sample in every call | wrong result | PR [61](https://github.com/reckak/lavaan/pull/61) | present | U74 |
+| N168 | random numbers in the arguments: cfa(model, d[sample(n), ]) uses the same sample in every call | wrong result | PR [61](https://github.com/reckak/lavaan/pull/61), [77](https://github.com/reckak/lavaan/pull/77) | present | U74 |
 | N171 | lavTestLRT(method = "satorra.bentler.2010") with MLR: the test depends on how the models are written, also with the same parameters | wrong inference | **open** | present |  |
 | N173 | WLSMV with ordered and continuous indicators: wrong estimates if the continuous variables have large units | wrong result | PR [71](https://github.com/reckak/lavaan/pull/71) | present | U81 |
 | N174 | ULS: wrong estimates if all the variables have small units | wrong result | PR [71](https://github.com/reckak/lavaan/pull/71) | present | U81 |

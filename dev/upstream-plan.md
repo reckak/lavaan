@@ -1854,8 +1854,8 @@ every call.
 - **Files:** R/xxx_lavaan.R
 - **Size:** about 12 lines
 - **Needs:** none
-- **Source in the fork:** pull request 61
-- **State:** ready to be prepared
+- **Source in the fork:** pull requests 61 and 77
+- **State:** prepared and checked (local branch `upstream-u74-random-arguments`), not sent
 - **Note:** Send it early: it can invalidate simulations of users, and it is in
   the version on CRAN.
 
@@ -1863,7 +1863,7 @@ Draft:
 
 > lavaan() stores the seed at the start and restores it at the end. As R
 > evaluates arguments later, the data were drawn after the seed was stored.
-> The arguments are now evaluated first.
+> All the arguments are now evaluated first.
 
 ### U75 local sam(): equal intercepts and another estimator than ML
 
