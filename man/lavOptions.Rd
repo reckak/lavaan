@@ -316,14 +316,16 @@ Data options:
       floating point), the model is fitted in the well-scaled metric,
       and the solution -- estimates, standard errors, tests -- is
       mapped back to the original metric through the exact
-      reparameterization; fixed parameter values and starting values
-      are transformed along, so the fitted model (and all output) is
+      reparameterization; fixed parameter values, starting values, and
+      bounds (also a constraint for a single parameter, such as
+      \code{a > 1}) are transformed along, so the fitted model (and all output) is
       exactly the user's model in the original units. \code{TRUE}
       forces the rescaling; \code{FALSE} (or \code{"none"}) disables
       it. The rescaling is skipped (with a warning if forced) for
       settings it does not support: summary-statistics input,
       multilevel or categorical data, composites if
-      \code{composites = FALSE}, EFA blocks, product terms, estimator ULS, inequality constraints, and equality
+      \code{composites = FALSE}, EFA blocks, product terms, estimator ULS, other inequality constraints
+      (such as \code{a > b}), and equality
       constraints that tie parameters with different scaling factors
       (e.g., equal loadings across indicators with very different
       variances -- such constraints would not survive a change of

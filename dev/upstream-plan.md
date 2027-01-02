@@ -152,9 +152,10 @@ explicitly asks.
 | [U80](#u80-two-levels-the-limits-for-small-variances-of-the-saturated-model) | two levels: the limits for small variances of the saturated model | N196 | none | ready to be prepared |
 | [U81](#u81-estimation-wrong-solutions-with-large-or-small-units) | estimation: wrong solutions with large or small units | N172, N173, N174 | none | ready to be prepared: ask first |
 | [U82](#u82-sampling-weights-and-clusters-the-observed-information) | sampling weights and clusters: the observed information | N158 | none | sent: pull request 687 |
+| [U83](#u83-rescaling-bounds-of-the-parameters) | rescaling: bounds of the parameters | N194 | none | ready to be prepared |
 
 The findings N109, N110, N112, N119, N129, N131, N146, N151, N152, N171,
-N175 to N179, N184 to N188, N192, N194, N197, N198 and N199 are still open in the fork and
+N175 to N179, N184 to N188, N192, N197, N198 and N199 are still open in the fork and
 have no unit yet.
 
 ## Units
@@ -2040,6 +2041,28 @@ Draft:
 > With sampling weights and clusters together, the default standard errors and the scaled
 > test of estimator = "ML" are based on the expected information, and not on the observed
 > one as with only weights, with only clusters, or with estimator = "MLR".
+
+### U83 rescaling: bounds of the parameters
+
+With badly scaled variables (`rescale_data = "auto"`, the default), a constraint for a
+single parameter, such as `a > 1`, is ignored without a message.
+
+- **Findings:** N194
+- **Example:** `dev/repro/N194.R`
+- **Commits:** one (with the sentence in the manual)
+- **Files:** R/lav_rescale.R, man/lavOptions.Rd
+- **Size:** about 10 lines
+- **Needs:** none
+- **Source in the fork:** pull request 80
+- **State:** ready to be prepared
+
+Draft:
+
+> If badly scaled variables are rescaled internally, the columns lower and upper of the
+> parameter table were removed. A constraint for a single parameter (a > 1, or the
+> modifiers lower() and upper()) is only stored there, so it was ignored: a loading of
+> 0.559 with the constraint a > 1, with converged = TRUE. The bounds are now transformed
+> to the rescaled metric, like the fixed values.
 
 ## Fixed in both versions
 

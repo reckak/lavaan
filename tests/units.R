@@ -85,6 +85,31 @@ b <- quiet(cfa(paste0(model, con[3]), d * 1000, rescale_data = FALSE))
 near(loadings(b), loadings(a), 1e-3)
 near(chisq(b), chisq(a), 1e-3)
 
+## a constraint for one parameter, and the internal rescaling -----------------
+
+# a > 1 is an active bound, so the result is the same as with a == 1
+fixed <- quiet(cfa("f =~ x1 + 1*x2 + x3 \n g =~ x4 + x5 + x6", d))
+for (unit in list(rep(1000, 6), c(1000, 4000, 1, 1, 1, 0.01))) {
+  bound <- unit[2] / unit[1]
+  e <- as.data.frame(Map(`*`, d, unit))
+  for (syntax in c("a*x2 + x3 \n a > %s", "x3 + lower(%s)*x2")) {
+    fit <- quiet(suppressMessages(cfa(paste0(
+      "g =~ x4 + x5 + x6 \n f =~ x1 + ", sprintf(syntax, bound)
+    ), e)))
+    stopifnot(!is.null(fit@Options$.rescale.cj)) # it was rescaled
+    pt <- parTable(fit)
+    near(pt$est[pt$op == "=~" & pt$rhs == "x2"] / bound, 1, 1e-5)
+    near(chisq(fit), chisq(fixed), 1e-3)
+  }
+}
+# an upper bound, and a bound that is not active
+free <- quiet(cfa(model, d))
+fit <- quiet(suppressMessages(cfa(paste(model, "\n a < 0.3"), d * 1000)))
+near(coef(fit)["a"], 0.3, 1e-5)
+fit <- quiet(suppressMessages(cfa(paste(model, "\n a < 5"), d * 1000)))
+near(loadings(fit), loadings(free), 1e-3)
+near(sqrt(vcov(fit)["a", "a"]), sqrt(vcov(free)["a", "a"]), 1e-4)
+
 ## two levels ----------------------------------------------------------------
 
 model <- "level: 1 \n fw =~ y1 + a*y2 + b*y3 \n fw ~ x1 + x2
