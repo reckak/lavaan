@@ -235,6 +235,20 @@ model_names <- replicate(5, {
 })
 stopifnot(length(unique(model_names)) > 1L)
 
+# and in the arguments that lavaan() uses later than the data
+set.seed(1)
+groups <- replicate(8, {
+  lavInspect(cfa("f =~ x1 + x2 + x3", HS,
+                 group = sample(c("school", "sex"), 1)), "group")
+})
+stopifnot(length(unique(groups)) == 2L)
+set.seed(1)
+fixed <- replicate(3, {
+  coef(cfa("f =~ x1 + x2 + a*x3", HS,
+           constraints = paste("a ==", runif(1))))[["a"]]
+})
+stopifnot(length(unique(round(fixed, 6))) == 3L)
+
 # a fit does not change the random numbers of the user
 set.seed(1)
 want <- runif(1)
