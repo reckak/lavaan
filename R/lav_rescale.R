@@ -325,8 +325,8 @@ lav_rescale_data <- function(lavdata = NULL, cj = NULL) {
   lavdata2
 }
 
-# the scaled-metric input parameter table: transform the fixed values
-# and user starting values, drop the computed columns
+# the scaled-metric input parameter table: transform the fixed values,
+# the user starting values and the bounds, drop the computed columns
 lav_rescale_pt <- function(lavpartable = NULL, mono = NULL) {
   pt <- as.data.frame(lavpartable, stringsAsFactors = FALSE)
   if (!is.null(pt$ustart)) {
@@ -335,12 +335,18 @@ lav_rescale_pt <- function(lavpartable = NULL, mono = NULL) {
       pt$ustart[idx] <- pt$ustart[idx] / mono[idx]
     }
   }
+  # the bounds: a constraint for a single parameter (a > 1) is only stored
+  # here; the monomials are always positive
+  if (!is.null(pt$lower)) {
+    pt$lower <- pt$lower / mono
+  }
+  if (!is.null(pt$upper)) {
+    pt$upper <- pt$upper / mono
+  }
   # drop everything that will be recomputed in the scaled metric
   pt$est <- NULL
   pt$se <- NULL
   pt$start <- NULL
-  pt$lower <- NULL
-  pt$upper <- NULL
   pt
 }
 
