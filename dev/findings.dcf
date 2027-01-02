@@ -3309,18 +3309,19 @@ Area: other
 Functions: lavaan
 Impact: a bootstrap or simulation that draws the data in the call has no variation, without a
   message
-Trigger: the data (or the model) are drawn in the call of lavaan(), cfa(), sem() or growth()
+Trigger: the data (or another argument) are drawn in the call of lavaan(), cfa(), sem() or
+  growth()
 Test: tests/syntax.R
 Repro: dev/repro/N168.R
 Fork: fixed
-Fork-PR: 61
-Fork-Commit: 902b78b7
+Fork-PR: 61, 77
+Fork-Commit: 902b78b7, d4b20859
 Upstream: present
 Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U74
 Note: the seed was stored before the arguments were evaluated, and restored at the end. In
   the code since September 2024. Data that are drawn before the call, or with do.call(),
-  are not affected
+  are not affected. The first fix did not cover group and a few other arguments
 
 ID: N169
 Title: local sam(): a defined parameter that uses parameters of both steps is 0
