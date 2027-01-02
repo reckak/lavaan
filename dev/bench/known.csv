@@ -99,3 +99,5 @@ condx|WLSMV|theta|pairwise|mixed|PML,^inspect cov\.all,official,N64,without the 
 ^units\.two\.large,.,official,N172,
 ^units\.two\.small_x,.,official,N195,
 ^units\.mixed,.,official,N173,
+^cfa3\.weightscluster\.,.,official,N158,
+^robust\.default\.both,.,official,N158 N148,

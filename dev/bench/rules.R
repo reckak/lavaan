@@ -1137,6 +1137,18 @@ rule_se_none <- function(model, data, ...) {
   list(tests = check(apart(all_tests(a), all_tests(b)), 1e-6))
 }
 
+# weights or clusters, and estimator = "ML": by default, lavaan uses the robust
+# standard errors and the scaled test of estimator = "MLR"
+rule_robust_default <- function(model, data, ...) {
+  d <- bench_data(data)
+  a <- quiet_fit(model, d, estimator = "ML", ...)
+  b <- quiet_fit(model, d, estimator = "MLR", ...)
+  scaled <- function(fit) fitMeasures(fit, c("chisq.scaled", "df.scaled"))
+  list(`standard errors` = check(apart(estimates(a, "se"),
+                                       estimates(b, "se")), 1e-6),
+       tests = check(apart(scaled(a), scaled(b)), 1e-6))
+}
+
 # ceq.simple = TRUE: the same as with explicit equality constraints
 rule_ceq_simple <- function(model, data, ...) {
   d <- bench_data(data)
@@ -1312,6 +1324,20 @@ rule_cases <- function() {
       sampling.weights = "w")
   add("se.none.FIML", FALSE, "rule_se_none", f4, "one_missing",
       cluster = "id", missing = "ml")
+  # the default of estimator = "ML" with weights or clusters
+  add("robust.default.weights", FALSE, "rule_robust_default", f4, "one",
+      sampling.weights = "w")
+  add("robust.default.cluster", FALSE, "rule_robust_default", f4, "one",
+      cluster = "id")
+  add("robust.default.both", TRUE, "rule_robust_default", f4, "one",
+      sampling.weights = "w", cluster = "id")
+  add("robust.default.both.condx", FALSE, "rule_robust_default",
+      one[["mimic"]], "one", sampling.weights = "w", cluster = "id",
+      conditional.x = TRUE)
+  add("robust.default.both.groups", FALSE, "rule_robust_default", f4, "one",
+      sampling.weights = "w", cluster = "id", group = "g")
+  add("robust.default.both.FIML", FALSE, "rule_robust_default", f4,
+      "one_missing", sampling.weights = "w", cluster = "id", missing = "ml")
   # equality constraints
   add("ceq.simple.PML", FALSE, "rule_ceq_simple", "f =~ u1 + a*u2 + a*u3 + u4",
       "one", estimator = "PML", ordered = paste0("u", 1:4))

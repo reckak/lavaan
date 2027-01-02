@@ -754,3 +754,104 @@ local({
   }
   near(diff_test(ceq.simple = TRUE), diff_test(), 1e-3)
 })
+
+## sampling weights and clusters together ------------------------------------
+
+# the sandwich standard errors and the scaled test of a one-factor model, from
+# the numerical derivatives of the weighted log-likelihood
+own_sandwich <- function(y, w, cluster) {
+  w <- w / mean(w)
+  n <- nrow(y)
+  p <- ncol(y)
+  correction <- length(unique(cluster)) / (length(unique(cluster)) - 1)
+  logl <- function(mean, cov) {
+    e <- t(t(y) - mean)
+    -0.5 * w * (p * log(2 * pi) + c(determinant(cov)$modulus) +
+                  rowSums((e %*% solve(cov)) * e))
+  }
+  lower <- lower.tri(diag(p), TRUE)
+  model <- function(x) {
+    lambda <- c(1, x[seq_len(p - 1)])
+    logl(x[p - 1 + seq_len(p)],
+         x[2 * p] * tcrossprod(lambda) + diag(x[2 * p + seq_len(p)]))
+  }
+  saturated <- function(x) {
+    cov <- matrix(0, p, p)
+    cov[lower] <- x[-seq_len(p)]
+    logl(x[seq_len(p)], cov + t(cov) - diag(diag(cov)))
+  }
+  sandwich <- function(fun, x) {
+    k <- length(x)
+    step <- function(i, h) replace(numeric(k), i, h)
+    h <- 1e-4
+    scores <- sapply(seq_len(k), function(i) {
+      (fun(x + step(i, h)) - fun(x - step(i, h))) / (2 * h)
+    })
+    meat <- crossprod(rowsum(scores, cluster))
+    h <- 1e-3
+    total <- function(x) sum(fun(x))
+    hessian <- outer(seq_len(k), seq_len(k), Vectorize(function(i, j) {
+      a <- step(i, h)
+      b <- step(j, h)
+      (total(x + a + b) - total(x + a - b) - total(x - a + b) +
+         total(x - a - b)) / (4 * h^2)
+    }))
+    bread <- solve(-hessian)
+    list(se = sqrt(correction * diag(bread %*% meat %*% bread)),
+         trace = correction * sum(bread * meat), logl = total(x))
+  }
+  mean <- colSums(w * y) / n
+  cov <- crossprod(sqrt(w) * t(t(y) - mean)) / n
+  list(model = function(x) sandwich(model, x),
+       saturated = sandwich(saturated, c(mean, cov[lower])))
+}
+
+local({
+  model <- "f =~ y1 + y2 + y3 + y4"
+  fit_model <- function(...) {
+    suppressWarnings(sem(..., sampling.weights = "w", cluster = "cl"))
+  }
+  # the default of estimator = "ML", and the independent computation
+  fit <- fit_model(model, Data)
+  own <- own_sandwich(as.matrix(Data[paste0("y", 1:4)]), Data$w, Data$cl)
+  names <- c(paste0("f=~y", 2:4), paste0("y", 1:4, "~1"), "f~~f",
+             paste0("y", 1:4, "~~y", 1:4))
+  h0 <- own$model(coef(fit)[names])
+  near(sqrt(diag(vcov(fit)))[names] / h0$se, rep(1, 12), 0.002)
+  chisq <- 2 * (own$saturated$logl - h0$logl)
+  near(fitMeasures(fit, "chisq"), chisq, 0.001)
+  near(fitMeasures(fit, "chisq.scaled"),
+       chisq / ((own$saturated$trace - h0$trace) / 2), 0.02)
+
+  # the same as with estimator = "MLR"
+  missing <- Data
+  missing$y1[seq(1, n, 7)] <- NA
+  covariate <- paste(model, "\n f ~ z")
+  for (args in list(
+    list(model, Data),
+    list(covariate, Data),
+    list(covariate, Data, conditional.x = TRUE),
+    list(model, Data, group = "g"),
+    list(model, Data, likelihood = "wishart"),
+    list(model, missing, missing = "ml"),
+    list("f =~ y1 + a*y2 + b*y3 + y4 \n a == b", Data)
+  )) {
+    ml <- do.call(fit_model, args)
+    mlr <- do.call(fit_model, c(args, estimator = "MLR"))
+    near(vcov(ml), vcov(mlr), 1e-8)
+    near(fitMeasures(ml, "chisq.scaled"), fitMeasures(mlr, "chisq.scaled"),
+         1e-6)
+  }
+  # without standard errors: the same test
+  near(fitMeasures(fit_model(model, Data, se = "none"), "chisq.scaled"),
+       fitMeasures(fit, "chisq.scaled"), 1e-6)
+  # se = "robust.huber.white" uses the clusters, also without weights
+  se <- lapply(c("robust.huber.white", "robust.cluster"), function(se) {
+    vcov(sem(model, Data, cluster = "cl", se = se))
+  })
+  near(se[[1]], se[[2]], 1e-8)
+  # a choice of the user is respected
+  options <- lavInspect(fit_model(model, Data, information = "expected"),
+                        "options")
+  stopifnot(options$information == "expected")
+})

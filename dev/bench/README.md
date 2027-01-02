@@ -21,9 +21,9 @@ official version moves.
 
 | File | Cases | Quick | What is checked |
 |---|---|---|---|
-| [cases.R](cases.R) | 224 fitted models: 23 one-level and 10 two-level models with 51 settings (estimators, missing values, weights, clusters, covariates, groups) | 99 | all outputs are the same in two versions |
+| [cases.R](cases.R) | 225 fitted models: 23 one-level and 10 two-level models with 52 settings (estimators, missing values, weights, clusters, covariates, groups) | 99 | all outputs are the same in two versions |
 | [scores.R](scores.R) | 372 models with known parameters for `lavPredict()`: a grid of structures and types of items, awkward parameters, random models | 25 | the scores (EBM, ML, EAP) are the same; the EBM scores of eight cases are those of [reference.R](reference.R) |
-| [rules.R](rules.R) | 243 checks with an independent computation or a rule | 69 | the result is right |
+| [rules.R](rules.R) | 249 checks with an independent computation or a rule | 70 | the result is right |
 | `../repro/` | 220 examples of known bugs | 0 | the bug does not show |
 
 [data.R](data.R) simulates the data, and [outputs.R](outputs.R) collects the
@@ -43,6 +43,7 @@ standard errors, predictions, reliabilities, distances, warnings and errors.
 | `zero.*` | cases with a sampling weight of zero = the data without these cases (missing patterns without any weight) |
 | `clusters.*` | clusters of two identical rows: the standard errors of the single rows, also for the residuals |
 | `se.none.*` | `se = "none"` does not change the test statistics |
+| `robust.default.*` | weights or clusters with `estimator = "ML"`: the standard errors and the scaled test of `estimator = "MLR"` |
 | `ceq.simple.*` | `ceq.simple = TRUE` = explicit equality constraints |
 | `casewise.*` | `lavScores()`: the columns add up to zero, some of the groups = separate models |
 | `std.ov.*` | `std.ov = TRUE` = the items standardized by hand |
