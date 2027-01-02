@@ -10,7 +10,7 @@
 #   (--fast: not callgraph.csv, which takes half a minute)
 # - every fix that is missing in the official version is part of the plan
 # - no local paths or e-mail addresses
-# - the branch "original" is the official master (only a warning, and only if
+# - the branch "official" is the official master (only a warning, and only if
 #   there is a network connection)
 #
 # The exit status is 1 if there are problems.
@@ -33,8 +33,8 @@ matches <- function(pattern, x) {
 }
 
 functions <- names(package_functions())
-old_functions <- names(package_functions("origin/original"))
-if (is.null(old_functions)) note("the branch origin/original is not available")
+old_functions <- names(package_functions("origin/official"))
+if (is.null(old_functions)) note("the branch origin/official is not available")
 # R functions, and the functions of the scripts in dev/
 known <- function(name) {
   name %in% functions || exists(name, mode = "function") ||
@@ -135,7 +135,7 @@ for (id in setdiff(x$ID[nzchar(x$Repro)], examples)) {
 for (id in x$ID[!nzchar(x$Repro) & x$Type != "slow" & !nzchar(x$Note)]) {
   problem(id, ": no example, and no reason in the field Note")
 }
-for (ref in c("original", "master")) {
+for (ref in c("official", "master")) {
   file <- file.path(dir, "dev/repro", paste0("status-", ref, ".csv"))
   if (!file.exists(file)) {
     problem("dev/repro/status-", ref, ".csv is missing")
@@ -146,7 +146,7 @@ for (ref in c("original", "master")) {
     problem(id, ": not in dev/repro/status-", ref, ".csv")
   }
   k <- match(status$ID, x$ID)
-  want <- if (ref == "original") x$Upstream[k] == "present" else
+  want <- if (ref == "official") x$Upstream[k] == "present" else
     x$Fork[k] == "open"
   for (i in which(!is.na(want) &
                     status$Result != ifelse(want, "present", "absent"))) {
@@ -231,14 +231,14 @@ for (file in c("AGENTS.md", file.path("dev", list.files(
   }
 }
 
-## the branch "original" ----------------------------------------------------
+## the branch "official" ----------------------------------------------------
 heads <- dev_git("ls-remote", "https://github.com/yrosseel/lavaan",
                  "refs/heads/master")
-own <- dev_git("ls-remote", "origin", "refs/heads/original")
+own <- dev_git("ls-remote", "origin", "refs/heads/official")
 if (length(heads) && length(own)) {
   if (substr(heads, 1, 40) != substr(own, 1, 40)) {
     note("the official version has moved to ", substr(heads, 1, 8),
-         "; original is ", substr(own, 1, 8), " (see AGENTS.md)")
+         "; official is ", substr(own, 1, 8), " (see AGENTS.md)")
   }
 } else {
   note("the official repository can not be reached")

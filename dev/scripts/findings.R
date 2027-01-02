@@ -2,7 +2,7 @@
 #
 #   Rscript dev/scripts/findings.R           # write the file
 #   Rscript dev/scripts/findings.R --status  # first copy the results of
-#       # dev/repro/status-original.csv into Upstream-Checked (and report
+#       # dev/repro/status-official.csv into Upstream-Checked (and report
 #       # findings where the result does not fit the field Upstream)
 
 source(file.path(dirname(sub("^--file=", "", grep("^--file=", commandArgs(),
@@ -100,7 +100,7 @@ findings_md <- function(x) {
 
 # the result of the examples for the official version
 update_status <- function(dir) {
-  status <- utils::read.csv(file.path(dir, "dev/repro/status-original.csv"))
+  status <- utils::read.csv(file.path(dir, "dev/repro/status-official.csv"))
   file <- file.path(dir, "dev/findings.dcf")
   lines <- readLines(file, encoding = "UTF-8")
   x <- read_findings(file)

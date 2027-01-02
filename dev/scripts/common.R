@@ -17,10 +17,10 @@ dev_git <- function(...) {
   if (!is.null(attr(out, "status"))) character(0) else out
 }
 
-# "origin/master" and "origin/original" are up to date after a git fetch; the
+# "origin/master" and "origin/official" are up to date after a git fetch; the
 # local branches with these names may be behind
 dev_ref <- function(ref) {
-  if (ref %in% c("master", "original")) paste0("origin/", ref) else ref
+  if (ref %in% c("master", "official")) paste0("origin/", ref) else ref
 }
 
 # the value of an option --name=value

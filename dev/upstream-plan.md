@@ -5,13 +5,13 @@ Only U28 was sent; it is merged there. The units are ordered: small and
 undisputed fixes first, then larger ones, and at the end faster code and changes of
 a definition.
 
-State of the official version: 7c16d80c (2026-12-31). All findings with a unit
+State of the official version: fe03fa06 (2027-01-01). All findings with a unit
 were checked there with the examples in `dev/repro/`
-(`Rscript dev/scripts/run_repro.R --version=original`).
+(`Rscript dev/scripts/run_repro.R --version=official`).
 
 ## Rules for a unit
 
-1. The branch starts from `original`, never from `master`. The commits of the
+1. The branch starts from `official`, never from `master`. The commits of the
    fork are a source, not something to merge: most of them touch other units.
 2. One commit for each part in the list below. Tests are a separate, last
    commit, because the official version has no folder `tests/`; ask whether they
@@ -19,9 +19,9 @@ were checked there with the examples in `dev/repro/`
 3. The description consists of the draft, the example (from `dev/repro/`,
    without the helper functions) with the results before and after, and the
    checks that were made. The change was made with the help of an AI tool: say so.
-4. Before it is sent: run the test series for the branch against `original`,
+4. Before it is sent: run the test series for the branch against `official`,
    `R CMD check` (on GitHub: see
-   [branches.md](branches.md#checks-of-a-pull-request-with-base-original)), and
+   [branches.md](branches.md#checks-of-a-pull-request-with-base-official)), and
    the examples of the unit. All differences must belong to the unit.
 5. Then write the number of the pull request (without a link) into the state here.
 
@@ -110,7 +110,7 @@ explicitly asks.
 | [U38](#u38-update-any-expression-as-the-model-argument) | update(): any expression as the model argument | N87 | none | ready to be prepared |
 | [U39](#u39-two-level-ml-the-maximum-of-the-likelihood) | two-level ML: the maximum of the likelihood | N88, N89 | U23 | ready to be prepared |
 | [U40](#u40-lavinspect-ordered-items) | lavInspect(): ordered items | N72, N73, N83 | U12 | ready to be prepared, partly done |
-| [U41](#u41-missing--ml-sampling-weights-and-cases-without-any-observed-value) | missing = "ml": sampling weights and cases without any observed value | N115 | U02, U30 | ready to be prepared |
+| [U41](#u41-missing--ml-sampling-weights-and-cases-without-any-observed-value) | missing = "ml": sampling weights and cases without any observed value | N115 | U02, U30 | done: in the official version |
 | [U42](#u42-missing--ml-items-that-are-never-observed-together) | missing = "ml": items that are never observed together | N105, N106, N140 | none | ready to be prepared |
 | [U43](#u43-several-groups-with-fixed-covariates-a-group-without-covariates) | several groups with fixed covariates: a group without covariates | N104 | U09 | ready to be prepared |
 | [U44](#u44-h1missingmethod--fiml-with-several-groups) | h1.missing.method = "fiml" with several groups | N107 | none | ready to be prepared |
@@ -127,8 +127,8 @@ explicitly asks.
 | [U55](#u55-local-sam-latent-means-and-intercepts) | local sam(): latent means and intercepts | N126, N127, N132 | U34 | done: in the official version |
 | [U56](#u56-two-levels-with-ordered-items-implied-between-moments) | two levels with ordered items: implied between moments | N147 | U40 | done: in the official version |
 | [U57](#u57-manlavoptionsrd-non_pd_action) | man/lavOptions.Rd: non_pd_action | N149 | none | ready to be prepared |
-| [U58](#u58-satorrabentler2010-the-larger-model-at-the-moments-of-the-smaller-one) | satorra.bentler.2010: the larger model at the moments of the smaller one | N133 | U48 | ready to be prepared |
-| [U59](#u59-satorra2000-another-order-of-the-variables) | satorra.2000: another order of the variables | N134 | U48 | ready to be prepared |
+| [U58](#u58-satorrabentler2010-the-larger-model-at-the-moments-of-the-smaller-one) | satorra.bentler.2010: the larger model at the moments of the smaller one | N133 | U48 | done: in the official version |
+| [U59](#u59-satorra2000-another-order-of-the-variables) | satorra.2000: another order of the variables | N134 | U48 | done: in the official version |
 | [U60](#u60-lavtestlrt-and-lavtestwald-names-of-the-models-se--none) | lavTestLRT() and lavTestWald(): names of the models, se = "none" | N136, N166 | none | ready to be prepared |
 | [U61](#u61-lavresiduals-the-units-of-the-variables) | lavResiduals(): the units of the variables | N138, N139, N165 | U54 | ready to be prepared |
 | [U62](#u62-lavresiduals-two-stage-missing-data) | lavResiduals(): two-stage missing data | N155 | none | ready to be prepared |
@@ -138,9 +138,9 @@ explicitly asks.
 | [U66](#u66-se--none-the-same-test-statistics) | se = "none": the same test statistics | N157 | none | ready to be prepared |
 | [U67](#u67-estimator--pml-with-ceqsimple--true) | estimator = "PML" with ceq.simple = TRUE | N135 | none | done: in the official version |
 | [U68](#u68-local-sam-conditionalx--true-and-equal-latent-means) | local sam(): conditional.x = TRUE and equal latent means | N159, N160 | U55 | ready to be prepared |
-| [U69](#u69-two-levels-with-ordered-items-means-in-the-structural-part) | two levels with ordered items: means in the structural part | N161 | U56 | ready to be prepared |
+| [U69](#u69-two-levels-with-ordered-items-means-in-the-structural-part) | two levels with ordered items: means in the structural part | N161 | U56 | done: in the official version |
 | [U70](#u70-parallel--snow-the-version-of-lavaan-in-the-processes) | parallel = "snow": the version of lavaan in the processes | L12 | none | ready to be prepared |
-| [U71](#u71-two-levels-a-covariate-that-is-dependent-at-the-other-level) | two levels: a covariate that is dependent at the other level | N181 | none | ready to be prepared |
+| [U71](#u71-two-levels-a-covariate-that-is-dependent-at-the-other-level) | two levels: a covariate that is dependent at the other level | N181 | none | done: in the official version |
 | [U72](#u72-sam-two-levels-with-several-groups-or-missing-data) | sam(): two levels with several groups or missing data | N163, N164, N167 | U34 | ready to be prepared |
 | [U73](#u73-sam-parameters-of-both-steps) | sam(): parameters of both steps | N162, N169, N170 | U68 | ready to be prepared, partly done |
 | [U74](#u74-random-numbers-in-the-arguments-of-lavaan) | random numbers in the arguments of lavaan() | N168 | none | ready to be prepared |
@@ -151,9 +151,10 @@ explicitly asks.
 | [U79](#u79-two-levels-the-variance-of-a-covariate-with-small-units) | two levels: the variance of a covariate with small units | N195 | none | ready to be prepared |
 | [U80](#u80-two-levels-the-limits-for-small-variances-of-the-saturated-model) | two levels: the limits for small variances of the saturated model | N196 | none | ready to be prepared |
 | [U81](#u81-estimation-wrong-solutions-with-large-or-small-units) | estimation: wrong solutions with large or small units | N172, N173, N174 | none | ready to be prepared: ask first |
+| [U82](#u82-sampling-weights-and-clusters-the-observed-information) | sampling weights and clusters: the observed information | N158 | none | ready to be prepared |
 
-The findings N109, N110, N112, N119, N129, N131, N146, N151, N152, N158, N171,
-N175 to N179, N184 to N188, N192, N194 and N197 are still open in the fork and
+The findings N109, N110, N112, N119, N129, N131, N146, N151, N152, N171,
+N175 to N179, N184 to N188, N192, N194, N197, N198 and N199 are still open in the fork and
 have no unit yet.
 
 ## Units
@@ -934,8 +935,8 @@ that everything that is based on U Gamma is wrong.
 - **Needs:** U10, U12
 - **Source in the fork:** pull request 39
 - **State:** ready to be prepared
-- **Done:** the official version (0bfaa717) has own fixes for N116. Leave
-  them out, and write the unit for its new code
+- **Done:** the official version has own fixes for N116 (0bfaa717) and for the
+  difference test of N71 (37e7ce96). Only the scale of `lavInspect(, "ugamma")` is left
 
 Draft:
 
@@ -1164,7 +1165,7 @@ size, which gives wrong estimates, even if all the weights are 1.
 - **Size:** about 180 lines
 - **Needs:** U02, U30
 - **Source in the fork:** pull request 44
-- **State:** ready to be prepared
+- **State:** done: the official version has an own fix (commit ee81c697)
 
 Draft:
 
@@ -1433,8 +1434,8 @@ have a standard error of zero.
 - **Needs:** none
 - **Source in the fork:** pull request 55
 - **State:** ready to be prepared
-- **Note:** Changes default standard errors: mention it first. N158 is the same
-  question for complete data.
+- **Note:** Changes default standard errors: mention it first. After U82, only the
+  residuals remain: U82 also changes the default information for missing = "ml".
 
 Draft:
 
@@ -1514,7 +1515,7 @@ negative.
 - **Size:** about 125 lines
 - **Needs:** U48
 - **Source in the fork:** pull request 64
-- **State:** ready to be prepared
+- **State:** done: the official version has own fixes (commits e59cf1da and 37e7ce96)
 - **Note:** N171 (MLR, the same parameters) is not part of it: ask.
 
 Draft:
@@ -1537,7 +1538,7 @@ the two models.
 - **Size:** about 10 lines
 - **Needs:** U48
 - **Source in the fork:** pull request 64
-- **State:** ready to be prepared
+- **State:** done: the official version has own fixes (commits e59cf1da and 37e7ce96)
 
 Draft:
 
@@ -1743,7 +1744,7 @@ that the estimates are wrong, for example if a covariate has a mean.
 - **Size:** about 40 lines
 - **Needs:** U56
 - **Source in the fork:** pull request 67
-- **State:** ready to be prepared
+- **State:** done: the official version has an own fix (commit d6efc5cc)
 
 Draft:
 
@@ -1786,7 +1787,7 @@ between part of `x` is modelled, so this is not the maximum of the likelihood.
 - **Size:** about 20 lines
 - **Needs:** none
 - **Source in the fork:** the merge of the official version 0bfaa717
-- **State:** ready to be prepared
+- **State:** done: the official version has an own fix (commit e18e6430)
 
 Draft:
 
@@ -2017,6 +2018,28 @@ Draft:
 > is now also done in the standardized metric; a solution is only rejected for this
 > reason if another attempt finds a better one. optim.parscale = "standardized" used a
 > latent variance of 1 if there were observed variables in the structural part.
+
+### U82 sampling weights and clusters: the observed information
+
+With weights and clusters together, estimator = "ML" uses the expected information by
+default, and the results are not those of estimator = "MLR".
+
+- **Findings:** N158
+- **Example:** `dev/repro/N158.R`
+- **Commits:** one (with the sentence in the manual)
+- **Files:** R/lav_options.R, man/lavOptions.Rd
+- **Size:** 10 lines
+- **Needs:** none
+- **Source in the fork:** pull request 73
+- **State:** ready to be prepared
+- **Note:** Changes the default standard errors of these models: say so in the
+  description. `sam()` does not change.
+
+Draft:
+
+> With sampling weights and clusters together, the default standard errors and the scaled
+> test of estimator = "ML" are based on the expected information, and not on the observed
+> one as with only weights, with only clusters, or with estimator = "MLR".
 
 ## Fixed in both versions
 

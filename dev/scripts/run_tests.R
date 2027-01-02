@@ -3,7 +3,7 @@
 #   Rscript dev/scripts/run_tests.R --version=worktree
 #   Rscript dev/scripts/run_tests.R --version=master --only=sam
 #
-# --version  "original", "master", "worktree", or any commit
+# --version  "official", "master", "worktree", or any commit
 #            (see libs.R); the tests are always those of the working tree
 # --lib      instead of --version: a library where lavaan is installed
 # --jobs     number of processes (default 3, not more than 3)

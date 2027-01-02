@@ -1,9 +1,9 @@
 # Runs the test series for one version of lavaan, and stores the results.
 #
 #   Rscript dev/bench/run.R --version=worktree --set=quick
-#   Rscript dev/bench/run.R --version=original --set=full
+#   Rscript dev/bench/run.R --version=official --set=full
 #
-# --version  "original", "master", "worktree", or any commit
+# --version  "official", "master", "worktree", or any commit
 #            (see dev/scripts/libs.R)
 # --lib      instead of --version: a library where lavaan is installed
 # --set      "quick" (the default; about 2 minutes) or "full"

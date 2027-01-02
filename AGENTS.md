@@ -44,15 +44,15 @@ change the rules here. Local paths, and other notes about one computer, are in
 
 - `master`: the fork. Changes come in through pull requests, merged with a
   merge commit (not squashed).
-- `original`: always exactly the official `master`. Never commit to it, and
+- `official`: always exactly the official `master`. Never commit to it, and
   never merge own changes into it. It is only moved forward, never forced.
-- Compare the two at any time: `git diff origin/original origin/master -- R/`.
-- **Never commit directly to `master` or `original`.** The main folder stays on
+- Compare the two at any time: `git diff origin/official origin/master -- R/`.
+- **Never commit directly to `master` or `official`.** The main folder stays on
   `master`, and is only for reading: several sessions share it.
 - **Every task that changes files gets its own branch and its own worktree**, from
   the remote branch after a `git fetch`: `fix-`, `faster-`, `test-` and `dev-`
   from `origin/master`; `upstream-` (a pull request for the official version) from
-  `origin/original`.
+  `origin/official`.
 - One topic per branch. After the merge of its pull request, never use it again.
 - **Clean up right after the merge:** the worktree, the local and the remote branch.
   Ask first if something is not merged or not committed. Commands and
@@ -125,7 +125,7 @@ users, and the results of these checks, including what was not checked.
 ```sh
 # install versions side by side (in the folder of the
 # environment variable LAVAAN_DEV_LIBS), print the libraries
-Rscript dev/scripts/libs.R original master worktree
+Rscript dev/scripts/libs.R official master worktree
 # examples: which bugs show?
 Rscript dev/scripts/run_repro.R --version=worktree [--verbose] [N61 N70 ...]
 # findings.md from findings.dcf, call graph, checks of the documents

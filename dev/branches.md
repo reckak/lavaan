@@ -11,7 +11,7 @@ commands. They are the same for people and for every AI tool.
 | faster code | `origin/master` | `faster-<topic>` | `master` |
 | tests, documents, `dev/`, instructions | `origin/master` | `test-<topic>`, `dev-<topic>` | `master` |
 | take over the official version | `origin/master` | `merge-upstream-<version>` | `master` |
-| a pull request for the official version | `origin/original` | `upstream-uNN-<topic>` (NN: the unit in [upstream-plan.md](upstream-plan.md)) | `original`, as a draft: never merged |
+| a pull request for the official version | `origin/official` | `upstream-uNN-<topic>` (NN: the unit in [upstream-plan.md](upstream-plan.md)) | `official`, as a draft: never merged |
 
 - **Use an existing branch** only if the change belongs to its topic and its pull
   request is still open: for example corrections after a review.
@@ -40,7 +40,7 @@ git worktree add --no-track -b fix-topic .claude/worktrees/fix-topic origin/mast
 - Push early (`git push -u origin fix-topic`): it is also the backup. A `wip-`
   branch is only a backup, and is deleted when the work has its real branch.
 - If the branch is behind, merge `origin/master` (for `upstream-` branches:
-  `origin/original`) into it. No rebase after a push: it needs a force push.
+  `origin/official`) into it. No rebase after a push: it needs a force push.
 
 ## Checks of a pull request with base `master`
 
@@ -59,18 +59,18 @@ After the merge (a push to `master`), nothing runs if the branch contained all o
 Otherwise, for example if the branch was behind, the jobs run again. So merge only
 when all jobs are finished. This file differs from the official version.
 
-## Checks of a pull request with base `original`
+## Checks of a pull request with base `official`
 
 `CI.yml` only reacts to `master`. For the drafts for the official version there is
-[check-original.yml](../.github/workflows/check-original.yml): one job with the whole
+[check-official.yml](../.github/workflows/check-official.yml): one job with the whole
 `R CMD check`, including the tests, for the head commit of the pull request. It is
-read from `master`, so neither `original` nor the `upstream-` branch needs it. **It
+read from `master`, so neither `official` nor the `upstream-` branch needs it. **It
 belongs only to the fork: never add it to an `upstream-` branch.**
 
 ```sh
 # Ubuntu; with -F all_systems=true also Windows and macOS
-gh workflow run check-original.yml --repo reckak/lavaan -F pr=<number>
-gh run list --repo reckak/lavaan --workflow check-original.yml
+gh workflow run check-official.yml --repo reckak/lavaan -F pr=<number>
+gh run list --repo reckak/lavaan --workflow check-official.yml
 ```
 
 - Only for branches of this repository, not of forks. It has no secrets, and does
@@ -101,7 +101,7 @@ only behind; if not, the branch is **not merged**, so stop and ask.
 
 **Never delete**
 
-- `master` and `original`. `original` is always listed by
+- `master` and `official`. `official` is always listed by
   `git branch --merged origin/master`: exclude it from every list;
 - `upstream-` branches before the official version has decided about them;
 - branches that are linked from outside: `faster-lavpredict-newton-split`,
@@ -122,16 +122,16 @@ from its pull request.
 
 ## When the official version has moved
 
-1. move `original` forward (never with force; if it is rejected, stop and ask):
+1. move `official` forward (never with force; if it is rejected, stop and ask):
 
    ```sh
    git fetch upstream
-   git push origin upstream/master:original
+   git push origin upstream/master:official
    ```
 
 2. run the examples and the test series for it
-   (`dev/scripts/run_repro.R --version=original --store`,
-   `dev/bench/run.R --version=original --set=full`);
+   (`dev/scripts/run_repro.R --version=official --store`,
+   `dev/bench/run.R --version=official --set=full`);
 3. update the fields `Upstream*` in `dev/findings.dcf` and the plan;
-4. merge `original` into `master` through a pull request, with all the checks;
-5. merge `original` into the open `upstream-` branches.
+4. merge `official` into `master` through a pull request, with all the checks;
+5. merge `official` into the open `upstream-` branches.

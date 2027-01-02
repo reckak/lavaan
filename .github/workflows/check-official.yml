@@ -1,9 +1,9 @@
 # R CMD check for the pull requests of this fork whose base is the branch
-# "original" (drafts for the official version, see dev/branches.md). CI.yml
+# "official" (drafts for the official version, see dev/branches.md). CI.yml
 # does not react to them. This file belongs only to the fork: it must never
 # be part of a pull request for the official version.
 #
-# Both events use this file from the default branch, so neither "original" nor
+# Both events use this file from the default branch, so neither "official" nor
 # the pull request needs it. Because the code of the pull request then runs in
 # the context of the default branch, this workflow
 # - accepts only branches of this repository, never of forks,
@@ -12,12 +12,12 @@
 #   pull request could change the packages that the checks of master use.
 on:
   pull_request_target:
-    branches: [original]
+    branches: [official]
     types: [opened, synchronize, reopened]
   workflow_dispatch:
     inputs:
       pr:
-        description: Number of the pull request (base "original")
+        description: Number of the pull request (base "official")
         required: true
         type: string
       all_systems:
@@ -25,7 +25,7 @@ on:
         type: boolean
         default: false
 
-name: check-original
+name: check-official
 run-name: "R CMD check of pull request ${{ inputs.pr || github.event.number }}"
 
 permissions:
@@ -59,8 +59,8 @@ jobs:
           fi
           read -r base repo sha < <(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" \
             --jq '[.base.ref, .head.repo.full_name, .head.sha] | join(" ")')
-          if [[ "$base" != original || "$repo" != "$GITHUB_REPOSITORY" ]]; then
-            echo "::error::not a branch of this repository with base original"
+          if [[ "$base" != official || "$repo" != "$GITHUB_REPOSITORY" ]]; then
+            echo "::error::not a branch of this repository with base official"
             exit 1
           fi
           sha="${EVENT_SHA:-$sha}"
