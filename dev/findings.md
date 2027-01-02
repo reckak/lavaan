@@ -13,19 +13,19 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 
 | Type | Open | Fixed | Fixed in the fork only |
 |---|---|---|---|
-| wrong result | 4 | 95 | 63 |
-| wrong inference | 12 | 35 | 26 |
+| wrong result | 4 | 95 | 61 |
+| wrong inference | 13 | 36 | 24 |
 | crash | 2 | 42 | 25 |
 | unclear message | 1 | 17 | 10 |
-| inaccuracy | 4 | 8 | 6 |
+| inaccuracy | 4 | 8 | 5 |
 | slow | 1 | 11 | 4 |
-| **Total** | 24 | 208 | 134 |
+| **Total** | 25 | 209 | 129 |
 
 | Official version | Findings |
 |---|---|
-| present | 158 |
+| present | 153 |
 | absent | 8 |
-| fixed | 66 |
+| fixed | 73 |
 | unverified | 0 |
 
 "Present" means that the official version has the problem,
@@ -41,7 +41,6 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N194 | wrong result | other | an inequality constraint for one parameter is lost if the variables are rescaled internally | a loading of 0.559 with the constraint a > 1, with converged = TRUE and the degrees of freedom of the model with the constraint | present |
 | N119 | wrong inference | PML | PML: the mean and the variance of the test statistic are only approximated | a model with one degree of freedom has 1.14 or 1.96 adjusted degrees of freedom; the variance can be negative (NA) if the model does not fit | present |
 | N129 | wrong inference | weights and clusters | sampling.weights.type = "frequency" is ignored by the robust standard errors and tests of ML | standard errors of 0.08 more or less than those of the replicated rows, without a message | present |
-| N158 | wrong inference | weights and clusters | sampling weights and clusters, complete data: the expected information is the default | a standard error of 0.138; with the observed information it is 0.323. The manual says that the default is "observed" with sampling weights | present |
 | N171 | wrong inference | other | lavTestLRT(method = "satorra.bentler.2010") with MLR: the test depends on how the models are written, also with the same parameters | -13.4 with a fixed loading, 12.1 with a fixed variance | present |
 | N175 | wrong inference | two levels | two levels, estimator = "WLS": no standard errors if the variables have different units | all standard errors are NA | present |
 | N176 | wrong inference | other | lavTestLRT(method = "satorra.bentler.2010") with a saturated larger model is not scaled | 3.78 instead of 4.34, with a warning | present |
@@ -49,8 +48,10 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N185 | wrong inference | sam | local sam() with equal intercepts in several groups: wrong standard errors if the equal intercepts do not fit | the standard error of a slope is 0.34 instead of 0.18 (bootstrap); it is the default of local sam(), se = "twostep" gives 0.16 | present |
 | N186 | wrong inference | sam | local sam() with constraints across the groups: the test slot has another scaled test than fitMeasures() | lavInspect(fit, "test") gives 1.26, fitMeasures() the corrected value 2.00 | present |
 | N187 | wrong inference | sam | local sam(): one degree of freedom too many with a free mean of a factor in the syntax | df 1 instead of 0; the estimates of the slopes do not change | present |
-| N188 | wrong inference | other | lavTestLRT(method = "satorra.bentler.2010") depends on the order of the factors in the larger model | -2.18 instead of 27.21 (MLR), 27.02 instead of 27.51 (MLM), without a message with MLM | present |
+| N188 | wrong inference | other | lavTestLRT(method = "satorra.bentler.2010") depends on the order of the factors in the larger model | -2.18 instead of 27.21 (MLR), 27.02 instead of 27.51 (MLM), without a message with MLM | fixed |
 | N197 | wrong inference | two levels | two levels, small units: standard errors NA or wrong | a standard error of 0.0137 instead of 0.0350, with warnings about the Hessian | present |
+| N198 | wrong inference | missing data | missing = "ml", clusters, and se = "standard" or "bootstrap": the expected information is the default | a standard error of 0.182 instead of 0.233, which is the one without cluster=, although se = "standard" ignores the clusters; with se = "bootstrap", another scaled test | present |
+| N199 | wrong inference | sam | global sam() with clusters and information = "observed": the standard errors are too large | often 10 to 50% too large, up to two times, compared with the influences of the clusters (24 data sets with missing = "ml", a model that does not fit); with the expected information, the default, they are about 10% too small. Less so if the model fits | present |
 | N131 | crash | lavPredict: ordered data | lavPredict() stops if a covariate is missing for a single case | no scores at all: "initial value in 'vmmin' is not finite" | present |
 | N178 | crash | other | lavResiduals() stops for a model with se = "bootstrap" | "h1 ACOV not available for se = bootstrap" | present |
 | N179 | unclear message | weights and clusters | continuous data with cluster= and GLS, WLS, ULS or DLS stops with an obscure message | "invalid value(s) in test= argument", or "information = first.order not available", although the user set neither of them | present |
@@ -240,7 +241,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N101 | badly scaled covariates: the model-implied covariances of the fixed covariates are zero | wrong result | PR [24](https://github.com/reckak/lavaan/pull/24) | present | U19 |
 | N105 | missing = "ml.x": wrong chi-square if two variables are never observed together | wrong inference | PR [44](https://github.com/reckak/lavaan/pull/44) | present | U42 |
 | N106 | several groups stop if two variables are never observed together | crash | PR [44](https://github.com/reckak/lavaan/pull/44) | present | U42 |
-| N115 | missing = "ml", sampling weights, and a case without any observed value: the weights are shifted | wrong result | PR [44](https://github.com/reckak/lavaan/pull/44) | present | U41 |
+| N115 | missing = "ml", sampling weights, and a case without any observed value: the weights are shifted | wrong result | PR [44](https://github.com/reckak/lavaan/pull/44) | fixed | U41 |
 | N123 | missing = "two.stage" or "robust.two.stage" with GLS, WLS or ULS ignores the clusters | wrong inference | PR [55](https://github.com/reckak/lavaan/pull/55) | present | U50 |
 | N140 | missing = "ml", two strongly related items that are never observed together: the saturated model does not reach its maximum | wrong inference | PR [44](https://github.com/reckak/lavaan/pull/44) | present | U42 |
 | N145 | missing = "two.stage", two items that are never observed together: their arbitrary covariance is used as data | wrong inference | PR [55](https://github.com/reckak/lavaan/pull/55) | present | U50 |
@@ -254,6 +255,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | E8 | cross products of casewise scores with missing values loop over the columns | slow | PR [6](https://github.com/reckak/lavaan/pull/6) | fixed |  |
 | N184 | se = "none" is ignored with clusters (MLR) and with two-stage missing data | slow | **open** | present |  |
 | N193 | missing = "two.stage" and "pairwise": the first-order information is too large | wrong result | PR [70](https://github.com/reckak/lavaan/pull/70) | present | U78 |
+| N198 | missing = "ml", clusters, and se = "standard" or "bootstrap": the expected information is the default | wrong inference | **open** | present |  |
 
 ### MML
 
@@ -286,8 +288,8 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N87 | update() stops if the model was an expression in the call | crash | PR [40](https://github.com/reckak/lavaan/pull/40) | present | U38 |
 | N103 | pd.lv = TRUE with equality constraints: a bound is NA and the optimizer stops | crash | PR [28](https://github.com/reckak/lavaan/pull/28) | present | U22 |
 | N108 | parts of two messages are lost | unclear message | PR [44](https://github.com/reckak/lavaan/pull/44) | present | U45 |
-| N133 | lavTestLRT(method = "satorra.bentler.2010") depends on how the larger model is written | wrong inference | PR [64](https://github.com/reckak/lavaan/pull/64) | present | U58 |
-| N134 | lavTestLRT(method = "satorra.2000") is wrong if the order of the observed variables differs between the models | wrong inference | PR [64](https://github.com/reckak/lavaan/pull/64) | present | U59 |
+| N133 | lavTestLRT(method = "satorra.bentler.2010") depends on how the larger model is written | wrong inference | PR [64](https://github.com/reckak/lavaan/pull/64) | fixed | U58 |
+| N134 | lavTestLRT(method = "satorra.2000") is wrong if the order of the observed variables differs between the models | wrong inference | PR [64](https://github.com/reckak/lavaan/pull/64) | fixed | U59 |
 | N136 | lavTestWald() with se = "none" stops with an obscure message | unclear message | PR [64](https://github.com/reckak/lavaan/pull/64) | present | U60 |
 | N137 | lavScores() for ordered data and WLS: the thresholds have the wrong sign and all the scores have the wrong scale | wrong result | PR [66](https://github.com/reckak/lavaan/pull/66) | present | U63 |
 | N141 | std.ov = TRUE and a fixed covariate: the log-likelihood has the wrong units | wrong result | PR [55](https://github.com/reckak/lavaan/pull/55) | present | U51 |
@@ -302,7 +304,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N178 | lavResiduals() stops for a model with se = "bootstrap" | crash | **open** | present |  |
 | E9 | full matrix products with a sparse Jacobian | slow | PR [8](https://github.com/reckak/lavaan/pull/8) | present | U29 |
 | E10 | DESCRIPTION is read from disk for every call; full products for the loadings | slow | PR [9](https://github.com/reckak/lavaan/pull/9) | present | U29 |
-| N188 | lavTestLRT(method = "satorra.bentler.2010") depends on the order of the factors in the larger model | wrong inference | **open** | present |  |
+| N188 | lavTestLRT(method = "satorra.bentler.2010") depends on the order of the factors in the larger model | wrong inference | **open** | fixed |  |
 | N194 | an inequality constraint for one parameter is lost if the variables are rescaled internally | wrong result | **open** | present |  |
 
 ### PML
@@ -344,6 +346,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N189 | local sam() with equal intercepts in the groups and another estimator than ML, or missing data: the means of the factors are slightly wrong | wrong result | PR [70](https://github.com/reckak/lavaan/pull/70) | present | U75 |
 | N191 | local sam() with an ordered outcome, equal thresholds in the groups and a covariate with a nonzero mean: wrong thresholds and slopes | wrong result | PR [70](https://github.com/reckak/lavaan/pull/70) | present | U77 |
 | N192 | local sam() with estimator = "PML" and equal thresholds in the groups: the means of the factors are slightly wrong | wrong result | **open** | present |  |
+| N199 | global sam() with clusters and information = "observed": the standard errors are too large | wrong inference | **open** | present |  |
 
 ### two levels
 
@@ -351,7 +354,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 |---|---|---|---|---|---|
 | N57 | a covariate that is dependent at the other level: wrong estimates | wrong result | PR [27](https://github.com/reckak/lavaan/pull/27) | fixed | U11 |
 | N62 | several groups with different covariates and fixed.x = FALSE: wrong degrees of freedom | wrong inference | PR [32](https://github.com/reckak/lavaan/pull/32) | fixed | U08 |
-| N71 | "satorra.2000" difference test and lavInspect(, "ugamma"): wrong scale | wrong inference | PR [39](https://github.com/reckak/lavaan/pull/39) | present | U31 |
+| N71 | "satorra.2000" difference test and lavInspect(, "ugamma"): wrong scale | wrong inference | PR [39](https://github.com/reckak/lavaan/pull/39) | fixed | U31 |
 | N84 | a covariance that lavaan writes in another order is added twice | wrong inference | PR [40](https://github.com/reckak/lavaan/pull/40) | present | U36 |
 | N88 | the saturated model is not estimated precisely with nearly singular data | inaccuracy | PR [43](https://github.com/reckak/lavaan/pull/43) | present | U39 |
 | N89 | a saturated level is fixed at the h1 values, which is not the maximum of the likelihood | wrong result | PR [43](https://github.com/reckak/lavaan/pull/43) | present | U39 |
@@ -359,10 +362,10 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N109 | two levels and a covariate of both levels: the log-likelihood contains the density of this covariate | inaccuracy | **open** | present |  |
 | N116 | start = <fit>, two levels: a parameter with the same name at both levels gets the default start value | inaccuracy | PR [39](https://github.com/reckak/lavaan/pull/39) | fixed | U31 |
 | N122 | lavTestLRT(method = "satorra.2000", A.method = "exact") stops for two levels | crash | PR [56](https://github.com/reckak/lavaan/pull/56) | present | U46 |
-| N161 | two levels and ordered items: the implied thresholds ignore the mean of a random covariate | wrong result | PR [67](https://github.com/reckak/lavaan/pull/67) | present | U69 |
+| N161 | two levels and ordered items: the implied thresholds ignore the mean of a random covariate | wrong result | PR [67](https://github.com/reckak/lavaan/pull/67) | fixed | U69 |
 | N172 | two levels: wrong estimates if all the variables have large units | wrong result | PR [71](https://github.com/reckak/lavaan/pull/71) | present | U81 |
 | N175 | two levels, estimator = "WLS": no standard errors if the variables have different units | wrong inference | **open** | present |  |
-| N181 | two levels: a covariate at the within level that is a dependent variable at the between level is fixed at a wrong within variance | inaccuracy | PR [62](https://github.com/reckak/lavaan/pull/62) | present | U71 |
+| N181 | two levels: a covariate at the within level that is a dependent variable at the between level is fixed at a wrong within variance | inaccuracy | PR [62](https://github.com/reckak/lavaan/pull/62) | fixed | U71 |
 | N183 | two levels, conditional.x = TRUE and baseline.type = "nested": the baseline model can not be estimated | crash | PR [70](https://github.com/reckak/lavaan/pull/70) | fixed |  |
 | N195 | two levels: a covariate with a variance below 0.001 has the variance 0.001 in the model | wrong result | PR [71](https://github.com/reckak/lavaan/pull/71) | present | U79 |
 | N196 | two levels, small units: the saturated model has variances of at least 1e-5 | wrong result | PR [71](https://github.com/reckak/lavaan/pull/71) | present | U80 |
@@ -390,7 +393,7 @@ Bugs, inaccuracies and slow code found in lavaan since December 2026. All the fi
 | N144 | missing = "ml" stops if all the cases with one missing pattern have a sampling weight of zero | crash | PR [55](https://github.com/reckak/lavaan/pull/55) | present | U53 |
 | N154 | estimator = "IV" ignores the clusters with two-stage missing data | wrong inference | PR [66](https://github.com/reckak/lavaan/pull/66) | present | U65 |
 | N157 | missing = "ml" with clusters: the scaled test depends on se = "none" | wrong inference | PR [66](https://github.com/reckak/lavaan/pull/66) | present | U66 |
-| N158 | sampling weights and clusters, complete data: the expected information is the default | wrong inference | **open** | present |  |
+| N158 | sampling weights and clusters, complete data: the expected information is the default | wrong inference | PR [73](https://github.com/reckak/lavaan/pull/73) | present | U82 |
 | N179 | continuous data with cluster= and GLS, WLS, ULS or DLS stops with an obscure message | unclear message | **open** | present |  |
 | N180 | likelihood = "wishart" and the least-squares estimators: a mix of the divisors n and n - 1 | wrong inference | PR [62](https://github.com/reckak/lavaan/pull/62) | fixed |  |
 
@@ -424,7 +427,6 @@ The official version still has these problems. "Unit" is the planned pull reques
 | U28 | N111 |
 | U29 | E9, E10 |
 | U30 | N75, N76, N78 |
-| U31 | N71 |
 | U33 | N90 |
 | U34 | N114 |
 | U35 | N81 |
@@ -433,7 +435,6 @@ The official version still has these problems. "Unit" is the planned pull reques
 | U38 | N87 |
 | U39 | N88, N89 |
 | U40 | N72, N73 |
-| U41 | N115 |
 | U42 | N105, N106, N140 |
 | U43 | N104 |
 | U44 | N107 |
@@ -447,8 +448,6 @@ The official version still has these problems. "Unit" is the planned pull reques
 | U53 | N144 |
 | U54 | N148 |
 | U57 | N149 |
-| U58 | N133 |
-| U59 | N134 |
 | U60 | N136, N166 |
 | U61 | N138, N139, N165 |
 | U62 | N155 |
@@ -457,9 +456,7 @@ The official version still has these problems. "Unit" is the planned pull reques
 | U65 | N154 |
 | U66 | N157 |
 | U68 | N159, N160 |
-| U69 | N161 |
 | U70 | L12 |
-| U71 | N181 |
 | U72 | N163, N164, N167 |
 | U73 | N162, N169 |
 | U74 | N168 |
@@ -470,6 +467,7 @@ The official version still has these problems. "Unit" is the planned pull reques
 | U79 | N195 |
 | U80 | N196 |
 | U81 | N172, N173, N174 |
+| U82 | N158 |
 
 ## Index of functions
 
@@ -540,7 +538,7 @@ The official version still has these problems. "Unit" is the planned pull reques
 | `lav_object_gamma()` | N78 |
 | `lav_options_default()` | N149 |
 | `lav_options_est_mml()` | N68 |
-| `lav_options_set()` | L29, L34, N55, N68, N154, N157, N158, N179, N184 |
+| `lav_options_set()` | L29, L34, N55, N68, N154, N157, N158, N179, N184, N198 |
 | `lav_pml_dploglik_dimplied()` | N80, N117 |
 | `lav_pml_plrt()` | N90, N119, N190 |
 | `lav_pml_plrt2()` | N119, N190 |
@@ -593,7 +591,7 @@ The official version still has these problems. "Unit" is the planned pull reques
 | `lav_sam_step1_local_jac()` | N185 |
 | `lav_sam_step2()` | N82, N126, N127, N160, N163, N169 |
 | `lav_sam_step2_int_solve()` | N191 |
-| `lav_sam_step2_se()` | N81, N113, N162, N167 |
+| `lav_sam_step2_se()` | N81, N113, N162, N167, N199 |
 | `lav_sam_step3_joint()` | N126 |
 | `lav_samp_cl_patterns()` | N109 |
 | `lav_samp_from_data()` | N70, N75, N104, N108, N115, N141, N145, N154 |

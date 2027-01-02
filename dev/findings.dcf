@@ -13,7 +13,7 @@ Fork: fixed
 Fork-PR: 10
 Fork-Commit: 6e486121
 Upstream: absent
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U28
 Note: only in the "newton" code of the fork
 
@@ -32,7 +32,7 @@ Fork: fixed
 Fork-PR: 10
 Fork-Commit: f0e184d8
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: same: taken over from the official commit cb40df12
 Note: some extremely small probabilities of pairs and larger blocks remain: N112
 
@@ -50,7 +50,7 @@ Fork: fixed
 Fork-PR: 10
 Fork-Commit: 6e486121
 Upstream: absent
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U28
 Note: only in the "newton" code of the fork
 
@@ -68,7 +68,7 @@ Fork: fixed
 Fork-PR: 10
 Fork-Commit: 6e486121
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U25
 Note: changes the definition of the output
 
@@ -85,7 +85,7 @@ Fork: fixed
 Fork-PR: 10
 Fork-Commit: 1371fc08
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U25
 
 ID: L6
@@ -100,7 +100,7 @@ Fork: fixed
 Fork-PR: 10
 Fork-Commit: 6e486121
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: same: commit 17543b91
 Upstream-PR: U28
 
@@ -118,7 +118,7 @@ Fork: fixed
 Fork-PR: 13
 Fork-Commit: 1ac168c3
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U06
 
 ID: L8
@@ -135,7 +135,7 @@ Fork: fixed
 Fork-PR: 13
 Fork-Commit: 1ac168c3
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U06
 
 ID: L9
@@ -152,7 +152,7 @@ Fork: fixed
 Fork-PR: 13
 Fork-Commit: 1ac168c3
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U15
 
 ID: L10
@@ -168,7 +168,7 @@ Fork: fixed
 Fork-PR: 13
 Fork-Commit: 1ac168c3
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit 99e1bc4c
 Upstream-PR: U05
 
@@ -186,7 +186,7 @@ Fork: fixed
 Fork-PR: 13
 Fork-Commit: 1ac168c3
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U01
 Note: the pull request says "absolute value", but large positive correlations
   are not affected
@@ -204,7 +204,7 @@ Fork: fixed
 Fork-PR: 13
 Fork-Commit: 1ac168c3
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U70
 Note: in the official version, only for optim_method = "bfgs" (its default) and
   "nlminb": the processes load the lavaan of the default library
@@ -222,7 +222,7 @@ Fork: fixed
 Fork-PR: 14
 Fork-Commit: 0f70e636
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit 99e1bc4c
 Upstream-PR: U05
 
@@ -239,7 +239,7 @@ Fork: fixed
 Fork-PR: 14
 Fork-Commit: 0f70e636
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit 99e1bc4c
 Upstream-PR: U05
 
@@ -256,7 +256,7 @@ Fork: fixed
 Fork-PR: 14
 Fork-Commit: 0f70e636
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit 49ae0122
 Upstream-PR: U05
 
@@ -274,7 +274,7 @@ Fork: fixed
 Fork-PR: 15
 Fork-Commit: 1f6634a7
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U16
 
 ID: L17
@@ -290,7 +290,7 @@ Fork: fixed
 Fork-PR: 15
 Fork-Commit: 1f6634a7
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U15
 
 ID: L18
@@ -306,7 +306,7 @@ Fork: fixed
 Fork-PR: 15
 Fork-Commit: 1f6634a7
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U15
 
 ID: L19
@@ -322,7 +322,7 @@ Fork: fixed
 Fork-PR: 15
 Fork-Commit: 1f6634a7
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit 44b20783
 Upstream-PR: U17
 
@@ -340,7 +340,7 @@ Fork: fixed
 Fork-PR: 15
 Fork-Commit: 1f6634a7
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit d0d63eae
 Upstream-PR: U04
 
@@ -357,7 +357,7 @@ Fork: fixed
 Fork-PR: 15
 Fork-Commit: 1f6634a7
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U04
 
 ID: L22
@@ -373,7 +373,7 @@ Fork: fixed
 Fork-PR: 15
 Fork-Commit: 1f6634a7
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U04
 
 ID: L23
@@ -391,7 +391,7 @@ Fork: fixed
 Fork-PR: 16
 Fork-Commit: 7730101d
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit d0d63eae
 Upstream-PR: U13
 
@@ -410,7 +410,7 @@ Fork: fixed
 Fork-PR: 17
 Fork-Commit: c6552e81
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commits 99e1bc4c and 2f7f0012; the ML scores ignore the covariance
   (another definition)
 Upstream-PR: U13
@@ -428,7 +428,7 @@ Fork: fixed
 Fork-PR: 17
 Fork-Commit: c6552e81
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commits 99e1bc4c and 2f7f0012
 Upstream-PR: U13
 Note: the official version still returns reliabilities without a name for the
@@ -447,7 +447,7 @@ Fork: fixed
 Fork-PR: 17
 Fork-Commit: c6552e81
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commits 2f7f0012 and b63a4f5f
 Upstream-PR: U13
 
@@ -464,7 +464,7 @@ Fork: fixed
 Fork-PR: 17
 Fork-Commit: c6552e81
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit 44b20783
 Upstream-PR: U13
 
@@ -482,7 +482,7 @@ Fork: fixed
 Fork-PR: 11
 Fork-Commit: c720d67c
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: same: merged
 
 ID: L29
@@ -498,7 +498,7 @@ Fork: fixed
 Fork-PR: 11
 Fork-Commit: 3b38ed3a
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: same: merged
 
 ID: L30
@@ -513,7 +513,7 @@ Fork: fixed
 Fork-PR: 11
 Fork-Commit: fd5a699f
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: same: merged
 
 ID: L31
@@ -529,7 +529,7 @@ Fork: fixed
 Fork-PR: 11
 Fork-Commit: d9384df1
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: same: merged
 
 ID: L32
@@ -544,7 +544,7 @@ Fork: fixed
 Fork-PR: 11
 Fork-Commit: 29b987bc
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: same: merged
 
 ID: L33
@@ -559,7 +559,7 @@ Fork: fixed
 Fork-PR: 11
 Fork-Commit: 4cc598cb
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: same: merged
 
 ID: L34
@@ -574,7 +574,7 @@ Fork: fixed
 Fork-PR: 11
 Fork-Commit: a5f00cf7
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: same: merged
 
 ID: L35
@@ -589,7 +589,7 @@ Fork: fixed
 Fork-PR: 11
 Fork-Commit: aa33c6f2, d7ca9dbf
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: same: merged
 
 ID: N1
@@ -606,7 +606,7 @@ Fork: fixed
 Fork-PR: 18
 Fork-Commit: 14b3ad7f
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit b63a4f5f
 Upstream-PR: U14
 
@@ -625,7 +625,7 @@ Fork: fixed
 Fork-PR: 18
 Fork-Commit: 14b3ad7f
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U14
 
 ID: N3
@@ -642,7 +642,7 @@ Fork: fixed
 Fork-PR: 20
 Fork-Commit: ef4c8297
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U16
 
 ID: N4
@@ -659,7 +659,7 @@ Fork: fixed
 Fork-PR: 20
 Fork-Commit: ef4c8297
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U16
 
 ID: N5
@@ -676,7 +676,7 @@ Fork: fixed
 Fork-PR: 19
 Fork-Commit: 98a2b3fa
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U15
 
 ID: N6
@@ -692,7 +692,7 @@ Fork: fixed
 Fork-PR: 19
 Fork-Commit: a7032768
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U04
 
 ID: N7
@@ -708,7 +708,7 @@ Fork: fixed
 Fork-PR: 21
 Fork-Commit: e9dadad6
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U24
 
 ID: N8
@@ -724,7 +724,7 @@ Fork: fixed
 Fork-PR: 19
 Fork-Commit: 9ad0ba79
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U17
 Note: partly solved: for a few nearly impossible patterns with loadings of
   0.99 or higher, the Monte Carlo error remains large (0.010 instead of
@@ -743,7 +743,7 @@ Fork: fixed
 Fork-PR: 19
 Fork-Commit: 8152eb67
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U14
 
 ID: N10
@@ -759,7 +759,7 @@ Fork: fixed
 Fork-PR: 25
 Fork-Commit: 0b9e7c73
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U21
 
 ID: N11
@@ -777,7 +777,7 @@ Fork: fixed
 Fork-PR: 19
 Fork-Commit: 81cb27fd
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit d0d63eae
 Upstream-PR: U02
 
@@ -795,7 +795,7 @@ Fork: fixed
 Fork-PR: 18
 Fork-Commit: 14b3ad7f
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit b63a4f5f: based on the observed value of z1; the fork uses
   this definition too
 Upstream-PR: U14
@@ -813,7 +813,7 @@ Fork: fixed
 Fork-PR: 19
 Fork-Commit: b9c59a2a
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit 44b20783
 Upstream-PR: U17
 
@@ -831,7 +831,7 @@ Fork: fixed
 Fork-PR: 19
 Fork-Commit: d9022d8e
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U14
 
 ID: N15
@@ -848,7 +848,7 @@ Fork: fixed
 Fork-PR: 18
 Fork-Commit: 7272352a
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U14
 Note: since the merge of the official version 0bfaa717, the fork uses its
   definition: the predicted value of z2 is based on the observed value of z1.
@@ -868,7 +868,7 @@ Fork: fixed
 Fork-PR: 20
 Fork-Commit: a210b146
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit 99e1bc4c; only type = "lv", "yhat" and "resid" (level 1)
 Upstream-PR: U16
 
@@ -885,7 +885,7 @@ Fork: fixed
 Fork-PR: 20
 Fork-Commit: ef4c8297
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U05
 
 ID: N18
@@ -901,7 +901,7 @@ Fork: fixed
 Fork-PR: 25
 Fork-Commit: 8bab1a8d
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U21
 
 ID: N19
@@ -918,7 +918,7 @@ Fork: fixed
 Fork-PR: 22
 Fork-Commit: ddd81537
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U20
 Note: definition approved by the maintainer of the fork
 
@@ -935,7 +935,7 @@ Fork: fixed
 Fork-PR: 20
 Fork-Commit: dc23591f
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit 44b20783
 Upstream-PR: U17
 
@@ -952,7 +952,7 @@ Fork: fixed
 Fork-PR: 22
 Fork-Commit: e065c46b
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U14
 Note: an error in version 0.7-4, NaN in the current official version
 
@@ -969,7 +969,7 @@ Fork: fixed
 Fork-PR: 22
 Fork-Commit: e0fd46d2
 Upstream: absent
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U25
 Note: follows from the infinite scores of the fork (L4)
 
@@ -986,7 +986,7 @@ Fork: fixed
 Fork-PR: 22
 Fork-Commit: d2b3a15c
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit 44b20783
 Upstream-PR: U17
 
@@ -1005,7 +1005,7 @@ Fork: fixed
 Fork-PR: 22
 Fork-Commit: 7ba8187a
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit 99e1bc4c
 Upstream-PR: U15
 
@@ -1023,7 +1023,7 @@ Fork: fixed
 Fork-PR: 24
 Fork-Commit: 119ac2e5
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commits 58d6bb5b, 20ec58bd and 84ffc6a9
 Upstream-PR: U10
 
@@ -1040,7 +1040,7 @@ Fork: fixed
 Fork-PR: 22
 Fork-Commit: 521c3ea6
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U05
 
 ID: N27
@@ -1057,7 +1057,7 @@ Fork: fixed
 Fork-PR: 25
 Fork-Commit: 43806b97
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U21
 
 ID: N28
@@ -1074,7 +1074,7 @@ Fork: fixed
 Fork-PR: 25
 Fork-Commit: a7eb0b93
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U21
 
 ID: N29
@@ -1091,7 +1091,7 @@ Fork: fixed
 Fork-PR: 23
 Fork-Commit: 16d82236
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U19
 Note: factors with reflective items too, if the variances of the items differ by a
   factor of 1e16 (found by the test series, cfa3.ML.one_units)
@@ -1110,7 +1110,7 @@ Fork: fixed
 Fork-PR: 23
 Fork-Commit: 21e2ce0c
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U20
 
 ID: N31
@@ -1126,7 +1126,7 @@ Fork: fixed
 Fork-PR: 23
 Fork-Commit: 03f637c5
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U19
 
 ID: N32
@@ -1143,7 +1143,7 @@ Fork: fixed
 Fork-PR: 23
 Fork-Commit: a3a8d1a0
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U14
 
 ID: N33
@@ -1159,7 +1159,7 @@ Fork: fixed
 Fork-PR: 23
 Fork-Commit: f8da326f
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit 0bfaa717
 Upstream-PR: U14
 
@@ -1176,7 +1176,7 @@ Fork: fixed
 Fork-PR: 23
 Fork-Commit: 8116e2f9
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U18
 
 ID: N35
@@ -1192,7 +1192,7 @@ Fork: fixed
 Fork-PR: 23
 Fork-Commit: 8aad247e
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U18
 
 ID: N36
@@ -1208,7 +1208,7 @@ Fork: fixed
 Fork-PR: 23
 Fork-Commit: fd0a673f
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U17
 
 ID: N37
@@ -1224,7 +1224,7 @@ Fork: fixed
 Fork-PR: 24
 Fork-Commit: 8cfb17be
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U17
 
 ID: N38
@@ -1240,7 +1240,7 @@ Fork: fixed
 Fork-PR: 24
 Fork-Commit: 80862385
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit 2f7f0012
 Upstream-PR: U17
 
@@ -1257,7 +1257,7 @@ Fork: fixed
 Fork-PR: 24
 Fork-Commit: c9b336f5
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U17
 
 ID: N40
@@ -1274,7 +1274,7 @@ Fork: fixed
 Fork-PR: 24
 Fork-Commit: 9725883d
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U18
 
 ID: N41
@@ -1290,7 +1290,7 @@ Fork: fixed
 Fork-PR: 24
 Fork-Commit: 810afb3d
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U18
 
 ID: N42
@@ -1307,7 +1307,7 @@ Fork: fixed
 Fork-PR: 24
 Fork-Commit: 915c87db
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U14
 
 ID: N43
@@ -1323,7 +1323,7 @@ Fork: fixed
 Fork-PR: 24
 Fork-Commit: 1b7fc442
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U18
 
 ID: N44
@@ -1339,7 +1339,7 @@ Fork: fixed
 Fork-PR: 24
 Fork-Commit: 064c2680
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U19
 
 ID: N45
@@ -1356,7 +1356,7 @@ Fork: fixed
 Fork-PR: 24
 Fork-Commit: 46a7f77f
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U19
 
 ID: N46
@@ -1372,7 +1372,7 @@ Fork: fixed
 Fork-PR: 24
 Fork-Commit: 119ac2e5
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit 58d6bb5b
 Upstream-PR: U10
 
@@ -1390,7 +1390,7 @@ Fork: fixed
 Fork-PR: 26
 Fork-Commit: 8020f75e
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commits 58d6bb5b and 20ec58bd
 Upstream-PR: U10
 
@@ -1407,7 +1407,7 @@ Fork: fixed
 Fork-PR: 26
 Fork-Commit: 3ba0fb3c
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit 58d6bb5b: these models can be fitted now; also merged in the fork
 Upstream-PR: U10
 
@@ -1424,7 +1424,7 @@ Fork: fixed
 Fork-PR: 26
 Fork-Commit: 772ac30e
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U17
 
 ID: N50
@@ -1440,7 +1440,7 @@ Fork: fixed
 Fork-PR: 26
 Fork-Commit: 396c4b69
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U15
 
 ID: N51
@@ -1456,7 +1456,7 @@ Fork: fixed
 Fork-PR: 26
 Fork-Commit: 85f99eaa
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U10
 
 ID: N52
@@ -1473,7 +1473,7 @@ Fork: fixed
 Fork-PR: 26
 Fork-Commit: 4c854659
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commits 20ec58bd and 84ffc6a9
 Upstream-PR: U10
 Note: a small difference between conditional.x = TRUE and FALSE remains
@@ -1493,7 +1493,7 @@ Fork: fixed
 Fork-PR: 25
 Fork-Commit: 91e9f4ba
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U21
 
 ID: N54
@@ -1509,7 +1509,7 @@ Fork: fixed
 Fork-PR: 28
 Fork-Commit: 572dd8cc
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U22
 
 ID: N55
@@ -1525,7 +1525,7 @@ Fork: fixed
 Fork-PR: 28
 Fork-Commit: 6afa1820
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U22
 Note: found in 3 of 3 data sets; whether it shows depends on the data and on
   optim.attempts
@@ -1543,7 +1543,7 @@ Fork: fixed
 Fork-PR: 28
 Fork-Commit: d14ae161
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U22
 
 ID: N57
@@ -1559,7 +1559,7 @@ Fork: fixed
 Fork-PR: 27
 Fork-Commit: 4d13cc8d
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit 74a29a15; a covariate at level 1 that is dependent at level 2 is
   still fixed at level 1 (small differences)
 Upstream-PR: U11
@@ -1577,7 +1577,7 @@ Fork: fixed
 Fork-PR: 27
 Fork-Commit: f2b4299c
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: partial: commit 44b20783; the scores still depend on conditional.x
 Upstream-PR: U26
 Note: changes the definition of the output
@@ -1596,7 +1596,7 @@ Fork: fixed
 Fork-PR: 27
 Fork-Commit: 9116519e
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: partial: commit d0d63eae; "cov.ov", "cov.all" and "gamma" stop if a covariate is
   part of both levels
 Upstream-PR: U12
@@ -1617,7 +1617,7 @@ Fork: fixed
 Fork-PR: 27
 Fork-Commit: 669db0ab
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U16
 Note: in the official version, this problem is hidden by N3: the ML scores of
   two-level models with covariates are wrong for all the cases
@@ -1637,7 +1637,7 @@ Fork: fixed
 Fork-PR: 32
 Fork-Commit: 4817d184
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit c3e724c6; not for the group column of a parameter table
 Upstream-PR: U07
 Note: the fix also concerns numeric labels (the numbers were taken for
@@ -1658,7 +1658,7 @@ Fork: fixed
 Fork-PR: 32
 Fork-Commit: 6d973961
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit 9d04ee18
 Upstream-PR: U08
 
@@ -1677,7 +1677,7 @@ Fork: fixed
 Fork-PR: 32
 Fork-Commit: 06760feb
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U23
 
 ID: N64
@@ -1694,7 +1694,7 @@ Fork: fixed
 Fork-PR: 29
 Fork-Commit: 15c5e041
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit d0d63eae; the covariates are left out
 Upstream-PR: U12
 
@@ -1712,7 +1712,7 @@ Fork: fixed
 Fork-PR: 29
 Fork-Commit: ddd73c46
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U12
 
 ID: N66
@@ -1729,7 +1729,7 @@ Fork: fixed
 Fork-PR: 29
 Fork-Commit: cbfe0e11
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: partial: commit d0d63eae; "wls.obs" stops with several groups
 Upstream-PR: U12
 Note: "ugamma" and "ufromugamma" now stop with a clear message
@@ -1748,7 +1748,7 @@ Fork: fixed
 Fork-PR: 29
 Fork-Commit: 7441c586
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U03
 
 ID: N68
@@ -1765,7 +1765,7 @@ Fork: fixed
 Fork-PR: 28
 Fork-Commit: 69b17e29
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U22
 
 ID: N69
@@ -1782,7 +1782,7 @@ Fork: fixed
 Fork-PR: 29
 Fork-Commit: 36c0e7d6
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U22
 
 ID: N70
@@ -1799,7 +1799,7 @@ Fork: fixed
 Fork-PR: 29
 Fork-Commit: 6e3c3d0f
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit 5904ee09
 Upstream-PR: U09
 
@@ -1815,8 +1815,10 @@ Repro: dev/repro/N71.R
 Fork: fixed
 Fork-PR: 39
 Fork-Commit: 47d8d72c
-Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream: fixed
+Upstream-Checked: fe03fa06 (2027-01-02), example
+Upstream-Fix: own: commit 37e7ce96 (the difference test); the "ugamma" matrix of
+  lavInspect() still has another scale
 Upstream-PR: U31
 Note: the matrices have different scales (cases and clusters)
 
@@ -1834,7 +1836,7 @@ Fork: fixed
 Fork-PR: 43
 Fork-Commit: 1fbad4af
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U40
 
 ID: N73
@@ -1850,7 +1852,7 @@ Fork: fixed
 Fork-PR: 43
 Fork-Commit: 46262e01
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U40
 
 ID: N74
@@ -1866,7 +1868,7 @@ Fork: fixed
 Fork-PR: 40
 Fork-Commit: b542784f
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit d0d63eae
 Upstream-PR: U34
 
@@ -1884,7 +1886,7 @@ Fork: fixed
 Fork-PR: 39
 Fork-Commit: 3e89904e
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U30
 
 ID: N76
@@ -1901,7 +1903,7 @@ Fork: fixed
 Fork-PR: 39
 Fork-Commit: 9dd733a0
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U30
 
 ID: N77
@@ -1919,7 +1921,7 @@ Fork: fixed
 Fork-PR: 39
 Fork-Commit: e9cffb67
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit 19a5da5b
 Upstream-PR: U30
 
@@ -1937,7 +1939,7 @@ Fork: fixed
 Fork-PR: 39
 Fork-Commit: ccdf3bd7
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U30
 
 ID: N79
@@ -1954,7 +1956,7 @@ Fork: fixed
 Fork-PR: 39
 Fork-Commit: d37f4c61
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit d0d63eae
 Upstream-PR: U32
 
@@ -1972,7 +1974,7 @@ Fork: fixed
 Fork-PR: 39
 Fork-Commit: 8f01cb46
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit d0d63eae
 Upstream-PR: U33
 
@@ -1989,7 +1991,7 @@ Fork: fixed
 Fork-PR: 40
 Fork-Commit: 6ab92b4c
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U35
 
 ID: N82
@@ -2006,7 +2008,7 @@ Fork: fixed
 Fork-PR: 40
 Fork-Commit: 1e0b52a0
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit d0d63eae
 Upstream-PR: U34
 Note: with centered covariates, or with the default sam.method = "local", the
@@ -2026,7 +2028,7 @@ Fork: fixed
 Fork-PR: 43
 Fork-Commit: 03e82ab3
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit d0d63eae
 Upstream-PR: U40
 
@@ -2043,7 +2045,7 @@ Fork: fixed
 Fork-PR: 40
 Fork-Commit: 43f2aba3
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U36
 
 ID: N85
@@ -2061,7 +2063,7 @@ Fork: fixed
 Fork-PR: 40
 Fork-Commit: 945a79e8
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U37
 
 ID: N86
@@ -2078,7 +2080,7 @@ Fork: fixed
 Fork-PR: 40
 Fork-Commit: 2ef05603
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U37
 Note: a FIXME in the code mentions it
 
@@ -2095,7 +2097,7 @@ Fork: fixed
 Fork-PR: 40
 Fork-Commit: a04e7eef
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U38
 
 ID: N88
@@ -2112,7 +2114,7 @@ Fork: fixed
 Fork-PR: 43
 Fork-Commit: 627fa0f8
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U39
 Note: the change of the log-likelihood with a stricter tolerance shows it
 
@@ -2130,7 +2132,7 @@ Fork: fixed
 Fork-PR: 43
 Fork-Commit: eb6e5b81
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U39
 Note: a fix changes a documented default
 
@@ -2148,7 +2150,7 @@ Fork: fixed
 Fork-PR: 39
 Fork-Commit: 39bc713a
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U33
 
 ID: N101
@@ -2165,7 +2167,7 @@ Fork: fixed
 Fork-PR: 24
 Fork-Commit: 359f59b5
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U19
 
 ID: N102
@@ -2181,7 +2183,7 @@ Fork: fixed
 Fork-PR: 23
 Fork-Commit: 93ad5413
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U19
 
 ID: N103
@@ -2198,7 +2200,7 @@ Fork: fixed
 Fork-PR: 28
 Fork-Commit: 6afa1820
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U22
 
 ID: N104
@@ -2216,7 +2218,7 @@ Fork: fixed
 Fork-PR: 44
 Fork-Commit: 63609f0f
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U43
 Note: conditional_x and fixed_x are set to FALSE in the loop over the groups
 
@@ -2235,7 +2237,7 @@ Fork: fixed
 Fork-PR: 44
 Fork-Commit: 9a40fa1c
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U42
 
 ID: N106
@@ -2251,7 +2253,7 @@ Fork: fixed
 Fork-PR: 44
 Fork-Commit: 6eaffb61
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U42
 
 ID: N107
@@ -2268,7 +2270,7 @@ Fork: fixed
 Fork-PR: 44
 Fork-Commit: b816cfd8
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U44
 
 ID: N108
@@ -2285,7 +2287,7 @@ Fork: fixed
 Fork-PR: 44
 Fork-Commit: 256c13d5
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U45
 
 ID: N109
@@ -2301,7 +2303,7 @@ Trigger: fixed.x = TRUE or conditional.x = TRUE, x in the regressions of both le
 Repro: dev/repro/N109.R
 Fork: open
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Note: the covariates of a single level are left out, as in one-level models; the
   right definition should be discussed
 
@@ -2316,7 +2318,7 @@ Trigger: missing = "ml", all the items are missing, the covariates are not
 Repro: dev/repro/N110.R
 Fork: open
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Note: both can be defended, but the two settings should agree
 
 ID: N111
@@ -2333,7 +2335,7 @@ Fork: fixed
 Fork-PR: 7
 Fork-Commit: 790ef7e0
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U28
 Note: the default "newton" is accurate enough; it still shows with
   optim_method = "bfgs". Found by the test series (second.WLSMV); no test in tests/
@@ -2352,7 +2354,7 @@ Trigger: optim_method = "bfgs" or "nlminb"; at the start values, the probability
 Repro: dev/repro/N112.R
 Fork: open
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Note: the rest of L2. optim_method = "newton", the default of the fork, is right
 
 ID: N113
@@ -2370,7 +2372,7 @@ Fork: fixed
 Fork-PR: 40
 Fork-Commit: 150811a5
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit d0d63eae
 Upstream-PR: U34
 
@@ -2387,7 +2389,7 @@ Fork: fixed
 Fork-PR: 40
 Fork-Commit: fd2b9255
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U34
 
 ID: N115
@@ -2404,8 +2406,9 @@ Repro: dev/repro/N115.R
 Fork: fixed
 Fork-PR: 44
 Fork-Commit: c4c0a500
-Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream: fixed
+Upstream-Checked: fe03fa06 (2027-01-02), example
+Upstream-Fix: own: commit ee81c697
 Upstream-PR: U41
 
 ID: N116
@@ -2423,7 +2426,7 @@ Fork: fixed
 Fork-PR: 39
 Fork-Commit: d623ebe1
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit 148ea15a
 Upstream-PR: U31
 
@@ -2442,7 +2445,7 @@ Fork: fixed
 Fork-PR: 39
 Fork-Commit: 6cf23a89
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit d0d63eae
 Upstream-PR: U33
 
@@ -2460,7 +2463,7 @@ Fork: fixed
 Fork-PR: 39
 Fork-Commit: 114e2f9d
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit d0d63eae
 Upstream-PR: U33
 
@@ -2475,7 +2478,7 @@ Trigger: estimator = "PML", small samples or models that do not fit
 Repro: dev/repro/N119.R
 Fork: open
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Note: the covariance of the two quadratic forms uses a matrix that is only right if
   the model holds and n is large; the eigenvalues of U Gamma give exactly 1. A
   correction changes every test of PML and should be discussed
@@ -2493,7 +2496,7 @@ Fork: fixed
 Fork-PR: 56
 Fork-Commit: f04b3ca7
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U46
 
 ID: N123
@@ -2510,7 +2513,7 @@ Fork: fixed
 Fork-PR: 55
 Fork-Commit: 27f316b5
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U50
 
 ID: N124
@@ -2526,7 +2529,7 @@ Fork: fixed
 Fork-PR: 56
 Fork-Commit: 7477c61f
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit d0d63eae
 Upstream-PR: U47
 
@@ -2545,7 +2548,7 @@ Fork: fixed
 Fork-PR: 56, 58
 Fork-Commit: d813a1ce, 4689c907
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U48
 
 ID: N126
@@ -2562,7 +2565,7 @@ Fork: fixed
 Fork-PR: 57
 Fork-Commit: 0cfcf7c4
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit d0d63eae
 Upstream-PR: U55
 Note: the standard errors of the right intercepts need the covariance of the two steps
@@ -2582,7 +2585,7 @@ Fork: fixed
 Fork-PR: 57
 Fork-Commit: e69f7781, cf4ead74, 984a1928
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit 1588f16c
 Upstream-PR: U55
 
@@ -2600,7 +2603,7 @@ Fork: fixed
 Fork-PR: 56
 Fork-Commit: 3301c6e4
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U49
 
 ID: N129
@@ -2616,7 +2619,7 @@ Trigger: estimator = "MLR" (the default with sampling weights),
 Repro: dev/repro/N129.R
 Fork: open
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Note: the man page restricts the option to least squares, PML and MML; at least a
   message is needed
 
@@ -2635,7 +2638,7 @@ Fork: fixed
 Fork-PR: 52
 Fork-Commit: a7f9e6c1
 Upstream: absent
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U28
 Note: now on the log scale, and a warning if a case is left to BFGS
 
@@ -2653,7 +2656,7 @@ Fork: fixed
 Fork-PR: 52
 Fork-Commit: a7f9e6c1
 Upstream: absent
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U28
 Note: also for second-order factors (errors up to 0.2 SD). Now the Newton decrement.
   Corrected at the same time: covariance matrices that can not be used, and the Hessian
@@ -2670,7 +2673,7 @@ Trigger: ordered data, conditional.x = FALSE, missing = "pairwise", a missing va
 Repro: dev/repro/N131.R
 Fork: open
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Note: the right score of this case is a matter of definition (NA, or without the
   covariate): ask the user first
 
@@ -2689,7 +2692,7 @@ Fork: fixed
 Fork-PR: 57
 Fork-Commit: d754fdd3
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit 02ad5015
 Upstream-PR: U55
 
@@ -2707,8 +2710,9 @@ Repro: dev/repro/N133.R
 Fork: fixed
 Fork-PR: 64
 Fork-Commit: eceba28f
-Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream: fixed
+Upstream-Checked: fe03fa06 (2027-01-02), example
+Upstream-Fix: own: commits e59cf1da and 37e7ce96
 Upstream-PR: U58
 Note: the same cause as N125 (PML). With MLR and the same parameters in both models,
   see N171
@@ -2726,8 +2730,9 @@ Repro: dev/repro/N134.R
 Fork: fixed
 Fork-PR: 64
 Fork-Commit: 989d983b
-Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream: fixed
+Upstream-Checked: fe03fa06 (2027-01-02), example
+Upstream-Fix: own: commits e59cf1da and 37e7ce96
 Upstream-PR: U59
 Note: PML already uses the argument stat_idx for this
 
@@ -2744,7 +2749,7 @@ Fork: fixed
 Fork-PR: 66
 Fork-Commit: 05b2c14c
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit 9d9818de
 Upstream-PR: U67
 
@@ -2761,7 +2766,7 @@ Fork: fixed
 Fork-PR: 64
 Fork-Commit: 0c42de85
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U60
 
 ID: N137
@@ -2778,7 +2783,7 @@ Fork: fixed
 Fork-PR: 66
 Fork-Commit: 57fde7ad
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U63
 
 ID: N138
@@ -2794,7 +2799,7 @@ Fork: fixed
 Fork-PR: 64
 Fork-Commit: 337f5c80
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U61
 
 ID: N139
@@ -2812,7 +2817,7 @@ Fork: fixed
 Fork-PR: 64
 Fork-Commit: 378cdbef
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U61
 
 ID: N140
@@ -2829,7 +2834,7 @@ Fork: fixed
 Fork-PR: 44
 Fork-Commit: 8d3fc9d7
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U42
 
 ID: N141
@@ -2845,7 +2850,7 @@ Fork: fixed
 Fork-PR: 55
 Fork-Commit: 67fc81e0
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U51
 
 ID: N142
@@ -2861,7 +2866,7 @@ Fork: fixed
 Fork-PR: 55
 Fork-Commit: c3848a26
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U52
 
 ID: N143
@@ -2877,7 +2882,7 @@ Fork: fixed
 Fork-PR: 55
 Fork-Commit: 98b1300b
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U52
 
 ID: N144
@@ -2894,7 +2899,7 @@ Fork: fixed
 Fork-PR: 55
 Fork-Commit: dc8a5270
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U53
 
 ID: N145
@@ -2912,7 +2917,7 @@ Fork: fixed
 Fork-PR: 55
 Fork-Commit: fac42a32
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U50
 
 ID: N146
@@ -2926,7 +2931,7 @@ Trigger: zero coverage
 Repro: dev/repro/N146.R
 Fork: open
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Note: the right definition should be discussed: subtract the pairs, or a warning
 
 ID: N147
@@ -2945,7 +2950,7 @@ Fork: fixed
 Fork-PR: 57
 Fork-Commit: dd8121e4
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit d0d63eae
 Upstream-PR: U56
 
@@ -2965,7 +2970,7 @@ Fork: fixed
 Fork-PR: 55
 Fork-Commit: c8f0ea3a, 473d6f27
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U54
 
 ID: N149
@@ -2999,7 +3004,7 @@ Fork: fixed
 Fork-PR: 52
 Fork-Commit: 5582ec03
 Upstream: absent
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U28
 Note: the loss occurs before optimization, independently of the
   convergence criterion (N121). Solved in U28: the loadings come directly
@@ -3018,7 +3023,7 @@ Trigger: three ordered items with residual correlations of 0.9 and the
 Repro: dev/repro/N151.R
 Fork: open
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Note: a few points carry most of the weight even at the posterior mode.
   The probability does not underflow (N120).
 
@@ -3035,7 +3040,7 @@ Trigger: importance sampling with different random number generators
 Repro: dev/repro/N152.R
 Fork: open
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 
 ID: N153
 Title: lavPredict(assemble = TRUE) stops if not all the groups are selected
@@ -3050,7 +3055,7 @@ Fork: fixed
 Fork-PR: 66
 Fork-Commit: b5896179
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U64
 
 ID: N154
@@ -3067,7 +3072,7 @@ Fork: fixed
 Fork-PR: 66
 Fork-Commit: ce750d2b
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U65
 
 ID: N155
@@ -3083,7 +3088,7 @@ Fork: fixed
 Fork-PR: 64
 Fork-Commit: 363f96c6
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U62
 
 ID: N156
@@ -3099,7 +3104,7 @@ Fork: fixed
 Fork-PR: 66
 Fork-Commit: 1bf2b4e7
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U63
 
 ID: N157
@@ -3115,7 +3120,7 @@ Fork: fixed
 Fork-PR: 66
 Fork-Commit: 23f41125
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U66
 Note: the default information is "expected" with se = "none", and "observed" otherwise
 
@@ -3125,15 +3130,19 @@ Title: sampling weights and clusters, complete data: the expected information is
 Type: wrong inference
 Area: weights and clusters
 Functions: lav_options_set
-Impact: a standard error of 0.138; with the observed information it is 0.323. The
-  manual says that the default is "observed" with sampling weights
+Impact: a standard error of 0.138 instead of 0.323, a scaled test statistic of 13.4
+  instead of 130.6. Only weights, only clusters, and estimator = "MLR" use the observed
+  information
 Trigger: sampling.weights and cluster together, estimator = "ML"
+Test: tests/robusttests.R, sampling weights and clusters together
 Repro: dev/repro/N158.R
-Fork: open
+Fork: fixed
+Fork-PR: 73
+Fork-Commit: e57d5921
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
-Note: for missing = "ml" this is solved in N148. For complete data it changes the
-  default standard errors of all such models: ask the user first
+Upstream-Checked: fe03fa06 (2027-01-02), example
+Upstream-PR: U82
+Note: for missing = "ml" this was solved in N148; the same lines of the code
 
 ID: N159
 Title: local sam() with conditional.x = TRUE: a factor that does not depend on the
@@ -3149,7 +3158,7 @@ Fork: fixed
 Fork-PR: 67
 Fork-Commit: 4e2f53c5
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U68
 
 ID: N160
@@ -3166,7 +3175,7 @@ Fork: fixed
 Fork-PR: 67
 Fork-Commit: 2885a6e2
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U68
 
 ID: N161
@@ -3182,8 +3191,9 @@ Repro: dev/repro/N161.R
 Fork: fixed
 Fork-PR: 67
 Fork-Commit: 4c670cbb
-Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream: fixed
+Upstream-Checked: fe03fa06 (2027-01-02), example
+Upstream-Fix: own: commit d6efc5cc
 Upstream-PR: U69
 Note: the estimates were wrong too, not only the implied moments: the thresholds and
   the item means ignored the means that are implied by the structural part
@@ -3202,7 +3212,7 @@ Fork: fixed
 Fork-PR: 67
 Fork-Commit: 0cd221b9
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U73
 
 ID: N163
@@ -3218,7 +3228,7 @@ Fork: fixed
 Fork-PR: 67
 Fork-Commit: 357e43f0
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U72
 
 ID: N164
@@ -3234,7 +3244,7 @@ Fork: fixed
 Fork-PR: 67
 Fork-Commit: 448df8da
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U72
 
 ID: N165
@@ -3252,7 +3262,7 @@ Fork: fixed
 Fork-PR: 64
 Fork-Commit: 49ea155d
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U61
 Note: the generalized inverse of the information matrix drops eigenvalues that are
   small compared to the largest one
@@ -3270,7 +3280,7 @@ Fork: fixed
 Fork-PR: 64
 Fork-Commit: 165f0458
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U60
 Note: model_names = avoids it
 
@@ -3288,7 +3298,7 @@ Fork: fixed
 Fork-PR: 67
 Fork-Commit: c166358b
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U72
 
 ID: N168
@@ -3306,7 +3316,7 @@ Fork: fixed
 Fork-PR: 61
 Fork-Commit: 902b78b7
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U74
 Note: the seed was stored before the arguments were evaluated, and restored at the end. In
   the code since September 2024. Data that are drawn before the call, or with do.call(),
@@ -3326,7 +3336,7 @@ Fork: fixed
 Fork-PR: 67
 Fork-Commit: e792efe6
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U73
 
 ID: N170
@@ -3344,7 +3354,7 @@ Fork: fixed
 Fork-PR: 67
 Fork-Commit: 071ace2d
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit 1588f16c
 Upstream-PR: U73
 
@@ -3359,7 +3369,7 @@ Trigger: MLR (observed information), two models with the same parameters
 Repro: dev/repro/N171.R
 Fork: open
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Note: debatable. The gradient of the larger model is not zero at the estimates of the smaller
   one, so the second derivatives depend on the parameters. If the parameters differ, the
   derivatives with respect to the moments are used since N133. The same everywhere would
@@ -3379,7 +3389,7 @@ Fork: fixed
 Fork-PR: 71
 Fork-Commit: 4817b8d9
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U81
 Note: the gradient depends on the units, so it is (almost) zero everywhere with large units; the
   scaled attempt used a latent variance of one if there are observed variables in the
@@ -3399,7 +3409,7 @@ Fork: fixed
 Fork-PR: 71
 Fork-Commit: 4817b8d9
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U81
 Note: the same cause as N172. Not in every model: no difference with times 100, or with
   ordered and continuous indicators of the same factors
@@ -3417,7 +3427,7 @@ Fork: fixed
 Fork-PR: 71
 Fork-Commit: 4817b8d9
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U81
 Note: the objective function of ULS depends on the units (times 1e-16 here), and the optimizer
   stopped because it was almost zero. Common units do not change the standardized solution
@@ -3434,7 +3444,7 @@ Trigger: variables times 10, 1 and 0.1
 Repro: dev/repro/N175.R
 Fork: open
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Note: probably the same fixed limit as in N139 (information that is small compared to the
   largest one counts as zero); it is still in these two functions
 
@@ -3448,7 +3458,7 @@ Trigger: the larger model has no degrees of freedom
 Repro: dev/repro/N176.R
 Fork: open
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Note: the scaling factor of the larger model is NA, but it is multiplied by zero degrees of
   freedom
 
@@ -3463,7 +3473,7 @@ Trigger: conditional.x = TRUE, an observed dependent variable besides a factor
 Repro: dev/repro/N177.R
 Fork: open
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 
 ID: N178
 Title: lavResiduals() stops for a model with se = "bootstrap"
@@ -3475,7 +3485,7 @@ Trigger: a model that was fitted with se = "bootstrap"
 Repro: dev/repro/N178.R
 Fork: open
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 
 ID: N179
 Title: continuous data with cluster= and GLS, WLS, ULS or DLS stops with an obscure message
@@ -3488,7 +3498,7 @@ Trigger: cluster=, one level, complete continuous data, a least-squares estimato
 Repro: dev/repro/N179.R
 Fork: open
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Note: missing = "robust.two.stage" works
 
 ID: E1
@@ -3677,7 +3687,7 @@ Fork: fixed
 Fork-PR: 62
 Fork-Commit: f624dff0
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commits f5de17f1, 710b9f06, 19a5da5b, a88e605c, 904753d6 and
   f1c88f6b; merged in the fork
 
@@ -3695,8 +3705,9 @@ Repro: dev/repro/N181.R
 Fork: fixed
 Fork-PR: 62
 Fork-Commit: f624dff0
-Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream: fixed
+Upstream-Checked: fe03fa06 (2027-01-02), example
+Upstream-Fix: own: commit e18e6430
 Upstream-PR: U71
 Note: since the official commit 58d6bb5b, that allows these models with
   conditional.x = TRUE (see N48); the fork never had this problem with
@@ -3715,7 +3726,7 @@ Fork: fixed
 Fork-PR: 62
 Fork-Commit: f624dff0
 Upstream: absent
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Note: only in the function of the fork for the labels
 
 ID: N183
@@ -3733,7 +3744,7 @@ Fork: fixed
 Fork-PR: 70
 Fork-Commit: 9f64b7fa
 Upstream: fixed
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-Fix: own: commit d0d63eae
 Note: taken over from the official version. The slopes of the covariates are free in the
   baseline model, as with one level, so its chi-square is not the one of
@@ -3749,7 +3760,7 @@ Trigger: estimator = "MLR" with cluster=, or missing = "two.stage"
 Repro: dev/repro/N184.R
 Fork: open
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 
 ID: N185
 Title: local sam() with equal intercepts in several groups: wrong standard errors if the equal
@@ -3763,7 +3774,7 @@ Trigger: group.equal = c("loadings", "intercepts"), means with a large misfit
 Repro: dev/repro/N185.R
 Fork: open
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Note: probably the influence of the means on the measurement estimates (JACa) ignores the
   misfit of the means: numerically, the derivative of a loading to a mean is -1.95, in the
   code -3.43
@@ -3779,7 +3790,7 @@ Trigger: several groups with equal loadings, intercepts and regressions
 Repro: dev/repro/N186.R
 Fork: open
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 
 ID: N187
 Title: local sam(): one degree of freedom too many with a free mean of a factor in the syntax
@@ -3791,7 +3802,7 @@ Trigger: x1 ~ 0*1 and f ~ 1 in the syntax, a covariate in the structural part
 Repro: dev/repro/N187.R
 Fork: open
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Note: the covariance of the factor with the covariate is probably missing in the structural
   part
 
@@ -3807,8 +3818,9 @@ Trigger: a free covariance of the smaller model is written in the other order in
   larger one (t ~~ v instead of v ~~ t), for example if the factors have another order
 Repro: dev/repro/N188.R
 Fork: open
-Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream: fixed
+Upstream-Checked: fe03fa06 (2027-01-02), example
+Upstream-Fix: own: commit 37e7ce96
 Note: the larger model should get the estimates of the smaller one, but this covariance is
   zero (0.46 in the example). lav_test_diff_h1_h0() finds the right values, but does not
   use them if the parameters are the same. A trial that always passes these values gives
@@ -3830,7 +3842,7 @@ Fork: fixed
 Fork-PR: 70
 Fork-Commit: 9f64b7fa
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U75
 Note: the means of the first group are fixed to zero, but the estimated means are only
   exactly zero for ML and complete data; the difference was ignored
@@ -3850,7 +3862,7 @@ Fork: fixed
 Fork-PR: 70
 Fork-Commit: 9f64b7fa
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U76
 Note: the rows of Delta for the intercepts of numeric items are those of minus the
   intercept, as for the thresholds. Before the official commit d0d63eae, the
@@ -3872,7 +3884,7 @@ Fork: fixed
 Fork-PR: 70
 Fork-Commit: 9f64b7fa
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U77
 Note: the model is available since the official commit 93531246 (before, it stopped with an
   error); in the fork, the latent response of the outcome has an arbitrary origin,
@@ -3889,7 +3901,7 @@ Trigger: estimator = "PML", group.equal with "thresholds" and "intercepts"
 Repro: dev/repro/N192.R
 Fork: open
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Note: as N189, but the influence of step 1 on the intercepts is not available for PML, so
   the solution of N189 would remove the standard errors of the means
 
@@ -3907,7 +3919,7 @@ Fork: fixed
 Fork-PR: 70
 Fork-Commit: 9f64b7fa
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U78
 Note: new in the official version since commit 3c598e3b: Gamma for missing values is now
   that of the pairwise moments, and it is also used here
@@ -3925,7 +3937,7 @@ Trigger: rescale_data = "auto" (the default) with badly scaled variables (times 
 Repro: dev/repro/N194.R
 Fork: open
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Note: lav_rescale_pt() removes the columns lower and upper, also if they are from the user;
   rescale_data = FALSE respects the constraint
 
@@ -3944,7 +3956,7 @@ Fork: fixed
 Fork-PR: 71
 Fork-Commit: e2c16123
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U79
 
 ID: N196
@@ -3961,7 +3973,7 @@ Fork: fixed
 Fork-PR: 71
 Fork-Commit: 39583973
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Upstream-PR: U80
 Note: em_h1_args = list(min_variance = ) is now relative for variables with a variance
   smaller than one
@@ -3976,5 +3988,37 @@ Trigger: two levels, all variables times 0.003 or less (right with times 0.01)
 Repro: dev/repro/N197.R
 Fork: open
 Upstream: present
-Upstream-Checked: 7c16d80c (2026-12-31), example
+Upstream-Checked: fe03fa06 (2027-01-02), example
 Note: the step of the numerical derivatives (1e-6) is as large as the variances
+
+ID: N198
+Title: missing = "ml", clusters, and se = "standard" or "bootstrap": the expected
+  information is the default
+Type: wrong inference
+Area: missing data
+Functions: lav_options_set
+Impact: a standard error of 0.182 instead of 0.233, which is the one without cluster=,
+  although se = "standard" ignores the clusters; with se = "bootstrap", another scaled test
+Trigger: missing = "ml", cluster = (one level), se = "standard" or "bootstrap"
+Repro: dev/repro/N198.R
+Fork: open
+Upstream: present
+Upstream-Checked: fe03fa06 (2027-01-02), example
+Note: the observed information for every se= in this block was tried in pull request 73
+  and taken back: it is then also the default of global sam(), see N199. Solve N199 first
+
+ID: N199
+Title: global sam() with clusters and information = "observed": the standard errors are
+  too large
+Type: wrong inference
+Area: sam
+Functions: lav_sam_step2_se
+Impact: often 10 to 50% too large, up to two times, compared with the influences of the
+  clusters (24 data sets with missing = "ml", a model that does not fit); with the expected
+  information, the default, they are about 10% too small. Less so if the model fits
+Trigger: sam(sam.method = "global"), cluster =, information = "observed"
+Repro: dev/repro/N199.R
+Fork: open
+Upstream: present
+Upstream-Checked: fe03fa06 (2027-01-02), example
+Note: local sam() agrees with the influences

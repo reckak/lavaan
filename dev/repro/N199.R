@@ -3,7 +3,7 @@
 # squared influences of the clusters, as the derivatives of the estimates to the
 # weights of the clusters.
 
-set.seed(3)
+set.seed(8)
 n <- 600
 id <- rep(1:20, each = 30)
 e <- function() rnorm(20, 0, 0.5)[id] + rnorm(n, 0, sqrt(0.75))
