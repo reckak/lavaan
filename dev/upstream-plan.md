@@ -1,7 +1,7 @@
 # Plan of pull requests for the official version
 
 A plan only. **Nothing here is sent without an explicit order of the user**.
-Only U28 was sent; it is merged there. The units are ordered: small and
+Only U28 (it is merged there) and U82 were sent. The units are ordered: small and
 undisputed fixes first, then larger ones, and at the end faster code and changes of
 a definition.
 
@@ -151,7 +151,7 @@ explicitly asks.
 | [U79](#u79-two-levels-the-variance-of-a-covariate-with-small-units) | two levels: the variance of a covariate with small units | N195 | none | ready to be prepared |
 | [U80](#u80-two-levels-the-limits-for-small-variances-of-the-saturated-model) | two levels: the limits for small variances of the saturated model | N196 | none | ready to be prepared |
 | [U81](#u81-estimation-wrong-solutions-with-large-or-small-units) | estimation: wrong solutions with large or small units | N172, N173, N174 | none | ready to be prepared: ask first |
-| [U82](#u82-sampling-weights-and-clusters-the-observed-information) | sampling weights and clusters: the observed information | N158 | none | ready to be prepared |
+| [U82](#u82-sampling-weights-and-clusters-the-observed-information) | sampling weights and clusters: the observed information | N158 | none | sent: pull request 687 |
 
 The findings N109, N110, N112, N119, N129, N131, N146, N151, N152, N171,
 N175 to N179, N184 to N188, N192, N194, N197, N198 and N199 are still open in the fork and
@@ -2031,7 +2031,7 @@ default, and the results are not those of estimator = "MLR".
 - **Size:** 10 lines
 - **Needs:** none
 - **Source in the fork:** pull request 73
-- **State:** ready to be prepared
+- **State:** sent on 2027-01-02: pull request 687 of the official version
 - **Note:** Changes the default standard errors of these models: say so in the
   description. `sam()` does not change.
 
