@@ -1,9 +1,9 @@
 # Runs the scripts in dev/repro for one version of lavaan, and says for each
 # one whether the bug shows.
 #
-#   Rscript dev/scripts/run_repro.R --version=original [ID ...]
+#   Rscript dev/scripts/run_repro.R --version=official [ID ...]
 #
-# --version  "original", "master", "worktree", or any commit (see libs.R)
+# --version  "official", "master", "worktree", or any commit (see libs.R)
 # --lib      instead of --version: a library where lavaan is installed
 # --store    store the results in dev/repro/status-<version>.csv
 # --jobs     number of processes (default 3, not more than 3)

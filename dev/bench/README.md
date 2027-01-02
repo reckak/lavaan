@@ -10,11 +10,11 @@ Rscript dev/bench/compare.R worktree master --set=quick
 ```
 
 Before a merge, the same with `--set=full` (about 7 minutes for `master`, 20 for
-`original`; run it in the background, and do not edit the scripts meanwhile).
+`official`; run it in the background, and do not edit the scripts meanwhile).
 Set `LAVAAN_DEV_LIBS` to a folder outside the repository first: the installed
 versions and the results are stored there. The results of a version are only
 computed again if the code of the version or the definition of a case changes, so
-an interrupted run can be continued, and `original` is computed once until the
+an interrupted run can be continued, and `official` is computed once until the
 official version moves.
 
 ## What it contains
@@ -88,7 +88,7 @@ standard errors, predictions, reliabilities, distances, warnings and errors.
 - Differences larger than the tolerance are listed: 1e-4 for estimates, moments
   and scores, 1e-3 for standard errors, tests, fit measures and modification
   indices, relative to the largest of 1 and the two values.
-- [known.csv](known.csv) explains the differences between `original` and
+- [known.csv](known.csv) explains the differences between `official` and
   `master`, and the rules that both break, by the numbers in
   [findings.md](../findings.md). For another version everything is listed.
 - `broken only by worktree` is always a problem.
@@ -109,16 +109,16 @@ standard errors, predictions, reliabilities, distances, warnings and errors.
 
 ## State (2026-12-31)
 
-`original` (7c16d80c) against the fork after pull request 71: 2750 outputs of
-581 cases are different, and `known.csv` explains all of them. `original`
+`official` (7c16d80c) against the fork after pull request 71: 2750 outputs of
+581 cases are different, and `known.csv` explains all of them. `official`
 breaks 450 rules (the fork: 26, of which 24 are the examples of the bugs that
 are still open). Without the examples, the fork breaks two: N109 and N110.
-Eleven rules of `sam.means` and `sam.zero` are still broken in `original`,
+Eleven rules of `sam.means` and `sam.zero` are still broken in `official`,
 although the examples of N126, N127 and N132 do not show there any more.
 After a merge of the official version, remove the rows of `known.csv` for bugs
 that are fixed there: they could hide other differences.
 
-All bugs that were fixed in the fork are detected in `original` by their
+All bugs that were fixed in the fork are detected in `official` by their
 examples. These are detected only by their example, so a similar bug in another
 model would not be noticed by the other cases: L6, L21, L22, N6, N8, N9, N11,
 N15, N21, N26, N33, N35, N40 to N43, N48, N51, N55, N67, N69, N101 to N103,

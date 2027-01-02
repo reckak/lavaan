@@ -3,7 +3,7 @@
 #   Rscript dev/scripts/lint.R [--base=origin/master]
 #
 # --base  compare with this branch; for a pull request for the official
-#         version: origin/original
+#         version: origin/official
 #
 # Committed and other changes are checked, except files that git does not know.
 # Needs the packages lintr and cyclocomp. The exit status is 1 if there are problems.

@@ -7,11 +7,11 @@ a definition.
 
 State of the official version: 7c16d80c (2026-12-31). All findings with a unit
 were checked there with the examples in `dev/repro/`
-(`Rscript dev/scripts/run_repro.R --version=original`).
+(`Rscript dev/scripts/run_repro.R --version=official`).
 
 ## Rules for a unit
 
-1. The branch starts from `original`, never from `master`. The commits of the
+1. The branch starts from `official`, never from `master`. The commits of the
    fork are a source, not something to merge: most of them touch other units.
 2. One commit for each part in the list below. Tests are a separate, last
    commit, because the official version has no folder `tests/`; ask whether they
@@ -19,9 +19,9 @@ were checked there with the examples in `dev/repro/`
 3. The description consists of the draft, the example (from `dev/repro/`,
    without the helper functions) with the results before and after, and the
    checks that were made. The change was made with the help of an AI tool: say so.
-4. Before it is sent: run the test series for the branch against `original`,
+4. Before it is sent: run the test series for the branch against `official`,
    `R CMD check` (on GitHub: see
-   [branches.md](branches.md#checks-of-a-pull-request-with-base-original)), and
+   [branches.md](branches.md#checks-of-a-pull-request-with-base-official)), and
    the examples of the unit. All differences must belong to the unit.
 5. Then write the number of the pull request (without a link) into the state here.
 

@@ -1,7 +1,7 @@
 # Compares the stored results of two versions (see run.R).
 #
 #   Rscript dev/bench/compare.R worktree master
-#   Rscript dev/bench/compare.R original master --set=full
+#   Rscript dev/bench/compare.R official master --set=full
 #
 # --set      "quick" or "full"; default: all the cases with two results
 # --only     a regular expression: only the cases with these names
@@ -116,7 +116,7 @@ compare_case <- function(id, a, b) {
 }
 
 # known.csv: pattern of the case, pattern of the output (or rule), the versions
-# in which it shows ("original", "master" or "both"), and the findings
+# in which it shows ("official", "master" or "both"), and the findings
 explained <- function(x, version, known) {
   known <- known[known$version %in% c("both", version), ]
   vapply(seq_len(NROW(x)), function(i) {

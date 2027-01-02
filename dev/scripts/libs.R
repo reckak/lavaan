@@ -1,7 +1,7 @@
 # Installs versions of the package into libraries of their own, so that they
 # can be compared.
 #
-#   Rscript dev/scripts/libs.R original master worktree
+#   Rscript dev/scripts/libs.R official master worktree
 #
 # prints the library of each version, and installs what is missing.
 # "worktree" is the current state of the files, committed or not. Any other
