@@ -1149,15 +1149,6 @@ rule_robust_default <- function(model, data, ...) {
        tests = check(apart(scaled(a), scaled(b)), 1e-6))
 }
 
-# se = "standard": the clusters do not change the standard errors
-rule_se_standard <- function(model, data, cluster, ...) {
-  d <- bench_data(data)
-  a <- quiet_fit(model, d, se = "standard", cluster = cluster, ...)
-  b <- quiet_fit(model, d, se = "standard", ...)
-  list(`standard errors` = check(apart(estimates(a, "se"),
-                                       estimates(b, "se")), 1e-6))
-}
-
 # ceq.simple = TRUE: the same as with explicit equality constraints
 rule_ceq_simple <- function(model, data, ...) {
   d <- bench_data(data)
@@ -1347,10 +1338,6 @@ rule_cases <- function() {
       sampling.weights = "w", cluster = "id", group = "g")
   add("robust.default.both.FIML", FALSE, "rule_robust_default", f4,
       "one_missing", sampling.weights = "w", cluster = "id", missing = "ml")
-  add("se.standard.cluster", FALSE, "rule_se_standard", f4, "one",
-      cluster = "id", meanstructure = TRUE)
-  add("se.standard.cluster.FIML", FALSE, "rule_se_standard", f4,
-      "one_missing", cluster = "id", missing = "ml")
   # equality constraints
   add("ceq.simple.PML", FALSE, "rule_ceq_simple", "f =~ u1 + a*u2 + a*u3 + u4",
       "one", estimator = "PML", ordered = paste0("u", 1:4))

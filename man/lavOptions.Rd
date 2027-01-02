@@ -960,8 +960,9 @@ Estimation options:
       \code{h1_information} and \code{observed_information} for
       further control. If \code{"default"}, the value is set depending 
       on the estimator, the missing argument, and the mimic option. For ML,
-      it is \code{"observed"} if \code{missing = "ml"}, or if the standard
-      errors are of the (Huber-White) sandwich type, as is the case for
+      it is \code{"observed"} if \code{missing = "ml"} (without clusters), or
+      if the standard errors are of the (Huber-White) sandwich type, as is the
+      case by default for
       \code{estimator = "MLR"}, with sampling weights, and with clustered
       data; otherwise, it is \code{"expected"}. If
       the argument is a vector with two elements, the first element
